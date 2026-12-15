@@ -23,6 +23,10 @@
   {
     "name": "河南省政府采购网固始分网",
     "url": "https://xinyang.zfcg.henan.gov.cn/gushi",
+    "fallback_urls": [
+      "https://zfcg.henan.gov.cn/gushi",
+      "https://gushi.zfcg.henan.gov.cn/gushi"
+    ],
     "link_selector": "li a[href*='infoId='][href*='D840501'], li a[href*='infoId='][href*='D840301'], li a[href*='infoId='][href*='D840503']",
     "article_selector": "#content",
     "fragment_prefix": "/cmsweb35rc67w/gushi/",

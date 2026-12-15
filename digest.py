@@ -208,18 +208,28 @@ def article_text(article, article_url, source, origin):
     return ""
 
 
+def fetch_listing(source):
+    last_error = ValueError("请设置有效的 HTTPS 栏目")
+    for url in (source["url"], *source.get("fallback_urls", [])):
+        try:
+            base_url = https_url(url)
+            if not base_url:
+                raise ValueError("请设置有效的 HTTPS 栏目")
+            origin = urlsplit(base_url).netloc.lower()
+            try:
+                page, final_url = fetch_page(base_url, origin)
+            except requests.Timeout:
+                page, final_url = fetch_page(base_url, origin)
+            if links := page.select(source["link_selector"]):
+                return base_url, final_url, origin, links
+            raise ValueError("未匹配到栏目链接，请检查页面结构")
+        except (requests.RequestException, ValueError) as error:
+            last_error = error
+    raise last_error
+
+
 def discover(source, today):
-    base_url = https_url(source["url"])
-    if not base_url:
-        raise ValueError("请设置有效的 HTTPS 栏目")
-    origin = urlsplit(base_url).netloc.lower()
-    try:
-        page, final_url = fetch_page(base_url, origin)
-    except requests.Timeout:
-        page, final_url = fetch_page(base_url, origin)
-    links = page.select(source["link_selector"])
-    if not links:
-        raise ValueError("未匹配到栏目链接，请检查页面结构")
+    base_url, final_url, origin, links = fetch_listing(source)
     listing_date = source.get("date_in_listing")
     regions = source.get("region", ["固始"])
     cutoff = today - timedelta(days=source.get("recent_days", 7) - 1)
