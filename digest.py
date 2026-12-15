@@ -383,7 +383,11 @@ def prepare_drafts(leads, confirmed, key, day):
         "additionalProperties": False,
     }
     request = {
-        "models": ["google/gemma-4-31b-it:free", "openrouter/free"],
+        "models": [
+            "z-ai/glm-5.2:free",
+            "google/gemma-4-31b-it:free",
+            "openrouter/free",
+        ],
         "provider": {"require_parameters": True},
         "max_tokens": 8000,
         "reasoning": {"effort": "none", "exclude": True},
@@ -460,7 +464,10 @@ def prepare_drafts(leads, confirmed, key, day):
                     and 1 <= len(headline) <= 60 and 1 <= len(paragraphs) <= 2
                     and all(1 <= len(p) <= 360 for p in paragraphs)):
                 drafts[index] = {"headline": headline, "paragraphs": paragraphs, "evidence": evidence}
-        return drafts, f"生成 {len(drafts)} 篇带原文摘录的待核对短稿"
+        status = f"生成 {len(drafts)} 篇带原文摘录的待核对短稿"
+        if model := clean(reply.get("model")):
+            status += f" · 实际模型 {model}"
+        return drafts, status
     except requests.HTTPError as error:
         return {}, f"OpenRouter 返回 HTTP {error.response.status_code}，已保留原文线索。"
     except requests.Timeout:
