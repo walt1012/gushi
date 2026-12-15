@@ -27,10 +27,12 @@ CHINA = timezone(timedelta(hours=8))
 DEMO_DAY = date(2026, 12, 15)
 ISSUE_STORY_TARGET = 7
 MODEL_CANDIDATE_LIMIT = 16
+NEMOTRON_ULTRA_MODEL = "nvidia/nemotron-3-ultra-550b-a55b:free"
 OPENROUTER_MODELS = (
     ("~z-ai/glm-latest:free", "low"),
     ("z-ai/glm-5.3:free", "low"),
     ("meta/muse-ember-1.1:free", None),
+    (NEMOTRON_ULTRA_MODEL, None),
     ("openrouter/free", "none"),
 )
 
@@ -419,6 +421,15 @@ def prepare_drafts(leads, confirmed, key, day):
         payload = {**request, "model": model}
         if effort is not None:
             payload["reasoning"] = {"effort": effort, "exclude": True}
+        if model == NEMOTRON_ULTRA_MODEL:
+            draft_format = payload.pop("response_format")["json_schema"]
+            function = {
+                "name": draft_format["name"],
+                "description": "提交本期整理好的新闻短稿及对应的原文摘录。",
+                "parameters": draft_format["schema"],
+            }
+            payload["tools"] = [{"type": "function", "function": function}]
+            payload["tool_choice"] = {"type": "function", "function": {"name": function["name"]}}
         drafts, status = drafts_from_openrouter(batch, key, payload, retry=model == "openrouter/free")
         if drafts:
             if attempts:
@@ -459,8 +470,16 @@ def drafts_from_openrouter(batch, key, request, *, retry):
             return {}, f"接口错误{detail}"
         choice = reply["choices"][0]
         try:
-            returned = json.loads(choice["message"]["content"])["items"]
-        except (KeyError, TypeError, ValueError):
+            message = choice["message"]
+            if "tool_choice" in request:
+                function = message["tool_calls"][0]["function"]
+                if function["name"] != request["tool_choice"]["function"]["name"]:
+                    raise ValueError("Unexpected draft function")
+                content = function["arguments"]
+            else:
+                content = message["content"]
+            returned = json.loads(content)["items"]
+        except (IndexError, KeyError, TypeError, ValueError):
             if choice.get("finish_reason") == "length":
                 return {}, "达到输出上限"
             raise
