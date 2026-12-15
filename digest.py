@@ -19,7 +19,10 @@ import requests
 from bs4 import BeautifulSoup
 
 from history_today import DEMO_HISTORY, history_event_for
-from news_layout import COVER, MASTHEAD, issue_date, preview_html, render_history, render_stories, wechat_html
+from news_layout import (
+    ASSETS, COVER_FILENAME, MASTHEAD, cover_credit, cover_for, issue_date, preview_html,
+    render_history, render_stories, wechat_html,
+)
 
 
 ROOT = Path(__file__).resolve().parent
@@ -644,14 +647,19 @@ def main():
         article += "\n" + render_history(now.date(), history)
     else:
         problems.append("No usable entry was found for On This Day.")
+    cover = cover_for(now.date(), demo=options.demo)
+    article += (
+        '\n<p style="margin:24px 0 0;color:#52646b;font-size:12px;line-height:1.6">'
+        f'{cover_credit(cover)}</p>'
+    )
     options.out.mkdir(parents=True, exist_ok=True)
     (options.out / "wechat.html").write_text(
         wechat_html(now.date(), article), encoding="utf-8"
     )
     (options.out / "preview.html").write_text(
-        preview_html(now.date(), items, history), encoding="utf-8"
+        preview_html(now.date(), items, history, cover), encoding="utf-8"
     )
-    copyfile(COVER, options.out / COVER.name)
+    copyfile(ASSETS / cover["file"], options.out / COVER_FILENAME)
     (options.out / "review.md").write_text(
         review_text(checks, leads, problems, model_status, drafts, selected), encoding="utf-8"
     )

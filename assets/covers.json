@@ -1,0 +1,204 @@
+{
+  "demo": {
+    "file": "cover.jpg",
+    "title": "固始史河七一大桥河段",
+    "artist": "Sinopitt",
+    "year": 2022,
+    "source_url": "https://commons.wikimedia.org/wiki/File:Shi_River_Qiyi_Bridge_North_to_South_View.jpg",
+    "license": "CC BY-SA 4.0",
+    "license_url": "https://creativecommons.org/licenses/by-sa/4.0/",
+    "focus_y": 69
+  },
+  "rotation": [
+    {
+      "file": "covers/bagua-pavilion.jpg",
+      "title": "八卦亭",
+      "artist": "Sinopitt Xu",
+      "year": 2012,
+      "source_url": "https://commons.wikimedia.org/wiki/File:%E5%85%AB%E5%8D%A6%E4%BA%AD_-_panoramio.jpg",
+      "license": "CC BY-SA 3.0",
+      "license_url": "https://creativecommons.org/licenses/by-sa/3.0/",
+      "focus_y": 57
+    },
+    {
+      "file": "covers/zhongshan-street.jpg",
+      "title": "中山大街东端",
+      "artist": "武铁辆玻",
+      "year": 2010,
+      "source_url": "https://commons.wikimedia.org/wiki/File:Gushi-city-view-04.jpg",
+      "license": "CC BY-SA 2.0",
+      "license_url": "https://creativecommons.org/licenses/by-sa/2.0/",
+      "focus_y": 52
+    },
+    {
+      "file": "covers/taohuawu-reservoir.jpg",
+      "title": "桃花坞水库",
+      "artist": "Sinopitt",
+      "year": 2011,
+      "source_url": "https://commons.wikimedia.org/wiki/File:Taohuawu_Reservoir.jpg",
+      "license": "CC BY-SA 3.0",
+      "license_url": "https://creativecommons.org/licenses/by-sa/3.0/",
+      "focus_y": 51
+    },
+    {
+      "file": "covers/rapeseed-fields.jpg",
+      "title": "固始的油菜花",
+      "artist": "Sinopitt Xu",
+      "year": 2012,
+      "source_url": "https://commons.wikimedia.org/wiki/File:%E6%B2%B9%E8%8F%9C%E8%8A%B1_-_panoramio_(2).jpg",
+      "license": "CC BY-SA 3.0",
+      "license_url": "https://creativecommons.org/licenses/by-sa/3.0/",
+      "focus_y": 67
+    },
+    {
+      "file": "covers/xiushui-park.jpg",
+      "title": "秀水公园东门",
+      "artist": "Sinopitt",
+      "year": 2009,
+      "source_url": "https://commons.wikimedia.org/wiki/File:Xiushui_Park.JPG",
+      "license": "CC BY 3.0",
+      "license_url": "https://creativecommons.org/licenses/by/3.0/",
+      "focus_y": 51
+    },
+    {
+      "file": "covers/xingying-ferry.jpg",
+      "title": "淮河邢郢渡口",
+      "artist": "Sinopitt",
+      "year": 2011,
+      "source_url": "https://commons.wikimedia.org/wiki/File:Huaihe_Xingying_Ferry.jpg",
+      "license": "CC BY-SA 3.0",
+      "license_url": "https://creativecommons.org/licenses/by-sa/3.0/",
+      "focus_y": 54
+    },
+    {
+      "file": "covers/gushi-museum.jpg",
+      "title": "固始博物馆、文化馆和图书馆",
+      "artist": "Sinopitt Xu",
+      "year": 2011,
+      "source_url": "https://commons.wikimedia.org/wiki/File:%E5%9B%BA%E5%A7%8B%E5%8D%9A%E7%89%A9%E9%A6%86-%E6%96%87%E5%8C%96%E9%A6%86-%E5%9B%BE%E4%B9%A6%E9%A6%86_-_panoramio.jpg",
+      "license": "CC BY-SA 3.0",
+      "license_url": "https://creativecommons.org/licenses/by-sa/3.0/",
+      "focus_y": 51
+    },
+    {
+      "file": "covers/shi-river-shallows.jpg",
+      "title": "史河浅滩",
+      "artist": "Sinopitt Xu",
+      "year": 2012,
+      "source_url": "https://commons.wikimedia.org/wiki/File:%E5%8F%B2%E6%B2%B3_-_panoramio.jpg",
+      "license": "CC BY-SA 3.0",
+      "license_url": "https://creativecommons.org/licenses/by-sa/3.0/",
+      "focus_y": 61
+    },
+    {
+      "file": "covers/liaobei-road-lanterns.jpg",
+      "title": "元宵夜的蓼北路",
+      "artist": "Sinopitt Xu",
+      "year": 2011,
+      "source_url": "https://commons.wikimedia.org/wiki/File:%E5%85%83%E5%AE%B5%E4%B9%8B%E5%A4%9C%E2%80%94%E8%93%BC%E5%8C%97%E8%B7%AF_-_panoramio.jpg",
+      "license": "CC BY-SA 3.0",
+      "license_url": "https://creativecommons.org/licenses/by-sa/3.0/",
+      "focus_y": 57
+    },
+    {
+      "file": "covers/little-shi-river.jpg",
+      "title": "小史河",
+      "artist": "Sinopitt Xu",
+      "year": 2011,
+      "source_url": "https://commons.wikimedia.org/wiki/File:%E5%B0%8F%E5%8F%B2%E6%B2%B3_-_panoramio.jpg",
+      "license": "CC BY-SA 3.0",
+      "license_url": "https://creativecommons.org/licenses/by-sa/3.0/",
+      "focus_y": 57
+    },
+    {
+      "file": "covers/square-sunset.jpg",
+      "title": "县城广场日落",
+      "artist": "Sinopitt Xu",
+      "year": 2011,
+      "source_url": "https://commons.wikimedia.org/wiki/File:%E5%B9%BF%E5%9C%BA%E6%97%A5%E8%90%BD_-_panoramio.jpg",
+      "license": "CC BY-SA 3.0",
+      "license_url": "https://creativecommons.org/licenses/by-sa/3.0/",
+      "focus_y": 50
+    },
+    {
+      "file": "covers/little-shi-riverside-lane.jpg",
+      "title": "小史河岸边的小路",
+      "artist": "Sinopitt Xu",
+      "year": 2011,
+      "source_url": "https://commons.wikimedia.org/wiki/File:%E6%B2%BF%E5%B0%8F%E5%8F%B2%E6%B2%B3%E5%B2%B8%E8%BE%B9%E7%9A%84%E5%B0%8F%E8%B7%AF_-_panoramio.jpg",
+      "license": "CC BY-SA 3.0",
+      "license_url": "https://creativecommons.org/licenses/by-sa/3.0/",
+      "focus_y": 51
+    },
+    {
+      "file": "covers/qiyi-bridge-south-bank.jpg",
+      "title": "史河七一大桥河段，由南向北",
+      "artist": "Sinopitt",
+      "year": 2022,
+      "source_url": "https://commons.wikimedia.org/wiki/File:Shi_River_Qiyi_Bridge_South_to_North_View.jpg",
+      "license": "CC BY-SA 4.0",
+      "license_url": "https://creativecommons.org/licenses/by-sa/4.0/",
+      "focus_y": 55
+    },
+    {
+      "file": "covers/old-city-park.jpg",
+      "title": "古城公园南望",
+      "artist": "Sinopitt Xu",
+      "year": 2011,
+      "source_url": "https://commons.wikimedia.org/wiki/File:%E5%8F%A4%E5%9F%8E%E5%85%AC%E5%9B%AD%E5%8D%97%E6%9C%9B_-_panoramio.jpg",
+      "license": "CC BY-SA 3.0",
+      "license_url": "https://creativecommons.org/licenses/by-sa/3.0/",
+      "focus_y": 61
+    },
+    {
+      "file": "covers/gushi-countryside.jpg",
+      "title": "固始田野",
+      "artist": "Sinopitt",
+      "year": 2009,
+      "source_url": "https://commons.wikimedia.org/wiki/File:A_country_view_of_Gushi.JPG",
+      "license": "CC BY-SA 4.0",
+      "license_url": "https://creativecommons.org/licenses/by-sa/4.0/",
+      "focus_y": 47
+    },
+    {
+      "file": "covers/hongbu-guan-river-bridge.jpg",
+      "title": "洪埠灌河大桥",
+      "artist": "Sinopitt Xu",
+      "year": 2011,
+      "source_url": "https://commons.wikimedia.org/wiki/File:%E6%B4%AA%E5%9F%A0%E7%81%8C%E6%B2%B3%E5%A4%A7%E6%A1%A5_-_panoramio.jpg",
+      "license": "CC BY-SA 3.0",
+      "license_url": "https://creativecommons.org/licenses/by-sa/3.0/",
+      "focus_y": 55
+    },
+    {
+      "file": "covers/huaihe-road.jpg",
+      "title": "淮河路",
+      "artist": "Sinopitt Xu",
+      "year": 2012,
+      "source_url": "https://commons.wikimedia.org/wiki/File:%E6%B7%AE%E6%B2%B3%E8%B7%AF_-_panoramio.jpg",
+      "license": "CC BY-SA 3.0",
+      "license_url": "https://creativecommons.org/licenses/by-sa/3.0/",
+      "focus_y": 54
+    },
+    {
+      "file": "covers/shi-river-west-bank.jpg",
+      "title": "史河西岸",
+      "artist": "Sinopitt Xu",
+      "year": 2012,
+      "source_url": "https://commons.wikimedia.org/wiki/File:%E5%8F%B2%E6%B2%B3%E8%A5%BF%E5%B2%B8_-_panoramio.jpg",
+      "license": "CC BY-SA 3.0",
+      "license_url": "https://creativecommons.org/licenses/by-sa/3.0/",
+      "focus_y": 49
+    },
+    {
+      "file": "covers/wangliu-ferry-road.jpg",
+      "title": "往流至邢郢渡口的路",
+      "artist": "Sinopitt Xu",
+      "year": 2011,
+      "source_url": "https://commons.wikimedia.org/wiki/File:%E5%BE%80%E6%B5%81%E8%87%B3%E9%82%A2%E9%83%A2%E6%B8%A1%E5%8F%A3_-_panoramio.jpg",
+      "license": "CC BY-SA 3.0",
+      "license_url": "https://creativecommons.org/licenses/by-sa/3.0/",
+      "focus_y": 60
+    }
+  ]
+}

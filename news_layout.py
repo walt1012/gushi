@@ -1,5 +1,6 @@
 """Render a short local news edition for browsers and WeChat."""
 
+import json
 from html import escape
 from pathlib import Path
 from string import Template
@@ -9,7 +10,7 @@ MASTHEAD = "固始生活速报"
 MASTHEAD_FONT = "'Noto Serif SC','Songti SC','STSong',SimSun,serif"
 TEXT_FONT = "'Noto Sans SC','PingFang SC','Microsoft YaHei',sans-serif"
 ASSETS = Path(__file__).resolve().parent / "assets"
-COVER = ASSETS / "cover.jpg"
+COVER_FILENAME = "cover.jpg"
 INK = "#1e3037"
 MUTED = "#52646b"
 LINK = "#17656d"
@@ -18,6 +19,27 @@ RULE = "#d1dcde"
 
 def issue_date(day):
     return f"{day.year}年{day.month}月{day.day}日"
+
+
+def cover_for(day, demo=False):
+    catalog = json.loads((ASSETS / "covers.json").read_text(encoding="utf-8"))
+    if demo:
+        return catalog["demo"]
+    photos = catalog["rotation"]
+    return photos[day.toordinal() % len(photos)]
+
+
+def cover_credit(cover):
+    year = f"，{cover['year']}年" if cover.get("year") else ""
+    title = escape(cover["title"])
+    author = escape(cover["artist"])
+    original = escape(cover["source_url"], quote=True)
+    license_url = escape(cover["license_url"], quote=True)
+    license_name = escape(cover["license"])
+    return (
+        f'封面照片 <a class="link" href="{original}">{title}</a> · {author}{year} · '
+        f'<a class="link" href="{license_url}">{license_name}</a> · 裁切显示'
+    )
 
 
 def render_stories(stories):
@@ -96,7 +118,7 @@ def browser_history(day, history):
     )
 
 
-def preview_html(day, stories, history):
+def preview_html(day, stories, history, cover):
     sections = []
     links = []
     for number, story in enumerate(stories, 1):
@@ -128,6 +150,9 @@ def preview_html(day, stories, history):
         date_iso=day.isoformat(),
         date_label=day_label,
         weekday=f"星期{'一二三四五六日'[day.weekday()]}",
+        cover_alt=escape(cover["title"], quote=True),
+        cover_focus=cover["focus_y"],
+        cover_credit=cover_credit(cover),
         directory=directory,
         stories="\n".join(sections),
     )

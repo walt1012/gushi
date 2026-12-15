@@ -8,7 +8,9 @@
 2. 在仓库的 **Settings → Secrets and variables → Actions** 添加 `OPENROUTER_API_KEY`。[GitHub Actions Secrets](https://docs.github.com/en/actions/how-tos/write-workflows/choose-what-workflows-do/use-secrets) · [OpenRouter 免费模型](https://openrouter.ai/openrouter/free)
 3. 在 **Actions → Gushi Life Digest → Run workflow** 手动跑一期。正式采集使用默认选项。定时任务每天北京时间 07:17 触发。[GitHub Actions 定时任务](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#schedule)
 
-每次运行的 **Artifacts** 里有一个 `gushi-digest-…` 压缩包。解压后打开 `preview.html` 看完整排版，打开 `wechat.html` 复制正文，读 `review.md` 核对各篇的链接和模型引用的原文片段。`cover.jpg` 是样刊用的史河照片，可以用作封面。`edition.json` 供公众号草稿接口使用。
+每次运行的 **Artifacts** 里有一个 `gushi-digest-…` 压缩包。解压后打开 `preview.html` 看完整排版，打开 `wechat.html` 复制正文，读 `review.md` 核对各篇的链接和模型引用的原文片段。`cover.jpg` 是当期封面，`edition.json` 供公众号草稿接口使用。
+
+正式稿按刊期在固始实景照片中轮换，同一天重跑使用同一张。照片的署名、拍摄年份和许可随稿附上。可以在 [封面清单](assets/covers.json) 中补充照片，样刊使用原来的史河照片。
 
 ## 本地预览 12 月 15 日样刊
 
@@ -35,18 +37,16 @@ OpenRouter 从候选报道中选材、起标题、写正文，附上一段可以
 
 生成的 `wechat.html` 可以复制到公众号后台。要从 Actions 自动同步，先为有草稿接口权限的公众号准备以下设置。
 
-- 在仓库 Secrets 添加 `WECHAT_APP_ID`、`WECHAT_APP_SECRET` 和 `WECHAT_THUMB_MEDIA_ID`。最后一项是已上传的永久封面素材 ID。
+- 在仓库 Secrets 添加 `WECHAT_APP_ID` 和 `WECHAT_APP_SECRET`。同步时会用当期的 `cover.jpg` 上传永久素材，再用返回的素材 ID 创建草稿。[微信上传永久素材接口](https://developers.weixin.qq.com/doc/subscription/api/material/permanent/api_addmaterial.html)
 - 在仓库 Variables 设置 `WECHAT_RUNNER_LABEL`，填能访问公众号接口的 runner 标签。将该 runner 的固定公网出口加入公众号 IP 白名单。[公众号网络出口配置](https://cloud.tencent.cn/document/product/1301/100187)
 
 设置完成后，定时运行会同步当期草稿。手动运行时勾选 `sync_wechat_draft` 可测试同步。需要至少一条本地新闻和历史栏目都已生成。草稿箱已有同标题时保留那一份，方便继续编辑。发表在公众号后台操作。[微信新增草稿接口](https://developers.weixin.qq.com/doc/subscription/api/draftbox/draftmanage/api_draft_add.html)
 
-也可以在符合公众号 IP 白名单的电脑上设置上述三个 `WECHAT_` 环境变量，下载正式稿件后手动同步。
+也可以在符合公众号 IP 白名单的电脑上设置上述两个 `WECHAT_` 环境变量，解压正式稿件后手动同步。`edition.json` 和 `cover.jpg` 放在同一目录。
 
 ```sh
 python wechat_draft.py dist/edition.json
 ```
-
-史河照片来自 Sinopitt，2022 年拍摄，样刊对照片作了裁切显示。保留封面时请一并保留署名和许可链接。[照片出处](https://commons.wikimedia.org/wiki/File:Shi_River_Qiyi_Bridge_North_to_South_View.jpg) · [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)
 
 ## 编辑参考
 
