@@ -1,0 +1,54 @@
+[
+  {
+    "name": "河南县域经济网信阳频道",
+    "url": "https://xy.henance.com/",
+    "link_selector": "a[href*='/show-'][href$='.html']",
+    "article_selector": "#article",
+    "date_selector": "#text_content > span",
+    "title_selector": "h2.f32",
+    "recent_days": 7,
+    "region": ["固始"]
+  },
+  {
+    "name": "大河财立方固始频道",
+    "url": "https://dahecube.com/channel/39.html",
+    "link_selector": ".newCon > a.title[href^='/article/']",
+    "article_selector": ".articleWrap",
+    "date_in_listing": ".date",
+    "date_selector": "time.time",
+    "title_selector": "h1.articleTitle",
+    "recent_days": 7,
+    "region": []
+  },
+  {
+    "name": "河南省政府采购网固始分网",
+    "url": "https://xinyang.zfcg.henan.gov.cn/gushi",
+    "link_selector": "li a[href*='infoId='][href*='D840501'], li a[href*='infoId='][href*='D840301'], li a[href*='infoId='][href*='D840503']",
+    "article_selector": "#content",
+    "fragment_prefix": "/cmsweb35rc67w/gushi/",
+    "date_in_listing": ".Right.Gray",
+    "date_selector": "#print-content .BorderTopDot > .Gray:nth-of-type(2)",
+    "publisher_selector": "#print-content .BorderTopDot > .Gray:first-of-type",
+    "title_selector": "#print-content h1",
+    "recent_days": 7,
+    "region": []
+  },
+  {
+    "name": "国际在线河南频道",
+    "url": "https://hn.cri.cn/",
+    "link_selector": "a.aImg[href$='.html']",
+    "article_selector": "#abody",
+    "date_selector": "#apublishtime",
+    "recent_days": 7,
+    "region": ["固始"]
+  },
+  {
+    "name": "教育在线河南站",
+    "url": "https://www.eol.cn/henan/henjc/",
+    "link_selector": ".fline a[href$='.shtml']",
+    "article_selector": ".TRS_Editor",
+    "date_selector": ".time",
+    "recent_days": 7,
+    "region": ["固始"]
+  }
+]

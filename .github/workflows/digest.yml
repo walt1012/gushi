@@ -1,0 +1,117 @@
+name: 固始生活速报
+
+on:
+  schedule:
+    # UTC 23:17 is 07:17 the next day in China.
+    - cron: '17 23 * * *'
+  workflow_dispatch:
+    inputs:
+      demo:
+        description: 生成真实消息编写的样刊
+        type: boolean
+        default: false
+      sync_wechat_draft:
+        description: 将本次正式稿同步到微信公众号草稿箱
+        type: boolean
+        default: false
+      notice_text:
+        description: 粘贴一条适合公开的通知或海报原文
+        type: string
+        required: false
+      notice_url:
+        description: 通知的公开原文链接
+        type: string
+        required: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: gushi-life-digest
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    outputs:
+      artifact: ${{ steps.issue.outputs.artifact }}
+      entries: ${{ steps.issue.outputs.entries }}
+      history: ${{ steps.issue.outputs.history }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: 安装依赖
+        run: python -m pip install -r requirements.txt
+      - name: 生成简报
+        id: issue
+        env:
+          DEMO: ${{ inputs.demo }}
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+          DIGEST_NOTICE_TEXT: ${{ inputs.notice_text }}
+          DIGEST_NOTICE_URL: ${{ inputs.notice_url }}
+        shell: bash
+        run: |
+          if [[ "$DEMO" == 'true' ]]; then
+            python digest.py --demo
+          else
+            python digest.py
+          fi
+          python - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+
+          edition = json.loads(Path("dist/edition.json").read_text(encoding="utf-8"))
+          artifact = f"gushi-digest-{os.environ['GITHUB_RUN_ID']}-{os.environ['GITHUB_RUN_ATTEMPT']}"
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
+              print(f"artifact={artifact}", file=output)
+              print(f"entries={edition['entries']}", file=output)
+              print(f"history={str(edition['history']).lower()}", file=output)
+          history = "已生成" if edition["history"] else "待补"
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as summary:
+              print(f"## {edition['title']}\n", file=summary)
+              print(f"本期 {edition['entries']} 条新闻，其中 {edition['modeled']} 条由 OpenRouter 整理。", file=summary)
+              print(f"历史上的今天 · {history}", file=summary)
+              print(f"下载产物 `{artifact}` 查看排版、公众号稿和核对记录。", file=summary)
+          PY
+      - name: 保存简报与核对记录
+        uses: actions/upload-artifact@v7
+        with:
+          name: ${{ steps.issue.outputs.artifact }}
+          path: dist/
+          if-no-files-found: error
+          retention-days: 7
+
+  draft:
+    name: 同步到微信公众号草稿箱
+    needs: build
+    if: >-
+      ${{ !inputs.demo && needs.build.outputs.entries != '0' &&
+          needs.build.outputs.history == 'true' && vars.WECHAT_RUNNER_LABEL != '' &&
+          (github.event_name == 'schedule' || inputs.sync_wechat_draft) }}
+    runs-on: ${{ vars.WECHAT_RUNNER_LABEL }}
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: 安装依赖
+        run: python -m pip install -r requirements.txt
+      - uses: actions/download-artifact@v8
+        with:
+          name: ${{ needs.build.outputs.artifact }}
+          path: dist/
+      - name: 创建公众号草稿
+        env:
+          WECHAT_APP_ID: ${{ secrets.WECHAT_APP_ID }}
+          WECHAT_APP_SECRET: ${{ secrets.WECHAT_APP_SECRET }}
+          WECHAT_THUMB_MEDIA_ID: ${{ secrets.WECHAT_THUMB_MEDIA_ID }}
+        run: python wechat_draft.py dist/edition.json
