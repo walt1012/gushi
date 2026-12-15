@@ -383,10 +383,10 @@ def prepare_drafts(leads, confirmed, key, day):
         "additionalProperties": False,
     }
     request = {
-        "model": "openrouter/free",
+        "models": ["google/gemma-4-31b-it:free", "openrouter/free"],
         "provider": {"require_parameters": True},
         "max_tokens": 8000,
-        "reasoning": {"effort": "low", "exclude": True},
+        "reasoning": {"effort": "none", "exclude": True},
         "response_format": {
             "type": "json_schema",
             "json_schema": {"name": "local_news_drafts", "strict": True, "schema": schema},
@@ -437,10 +437,12 @@ def prepare_drafts(leads, confirmed, key, day):
             detail = f"（{error_code}）" if type(error_code) is int else ""
             return {}, f"OpenRouter 报告接口错误{detail}，已保留原文线索。"
         choice = reply["choices"][0]
-        if choice.get("finish_reason") == "length":
-            return {}, "OpenRouter 草稿未写完便达到输出上限，已保留原文线索。"
-        content = choice["message"]["content"]
-        returned = json.loads(content)["items"]
+        try:
+            returned = json.loads(choice["message"]["content"])["items"]
+        except (KeyError, TypeError, ValueError):
+            if choice.get("finish_reason") == "length":
+                return {}, "OpenRouter 草稿未写完便达到输出上限，已保留原文线索。"
+            raise
         drafts = {}
         for row in returned:
             if not isinstance(row, dict):
