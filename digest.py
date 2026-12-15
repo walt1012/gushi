@@ -384,13 +384,14 @@ def prepare_drafts(leads, confirmed, key, day):
     }
     request = {
         "models": [
-            "z-ai/glm-5.2:free",
-            "google/gemma-4-31b-it:free",
+            "~z-ai/glm-latest:free",
+            "z-ai/glm-5.3:free",
+            "meta/muse-ember-1.1:free",
             "openrouter/free",
         ],
         "provider": {"require_parameters": True},
         "max_tokens": 8000,
-        "reasoning": {"effort": "none", "exclude": True},
+        "reasoning": {"effort": "low", "exclude": True},
         "response_format": {
             "type": "json_schema",
             "json_schema": {"name": "local_news_drafts", "strict": True, "schema": schema},
