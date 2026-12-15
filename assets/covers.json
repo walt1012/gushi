@@ -200,5 +200,88 @@
       "license_url": "https://creativecommons.org/licenses/by-sa/3.0/",
       "focus_y": 60
     }
+  ],
+  "weeks": {
+    "2026-12-21": [
+      "covers/commons-82401743.jpg",
+      "covers/commons-60242135.jpg",
+      "covers/commons-60241911.jpg",
+      "covers/commons-60241907.jpg",
+      "covers/commons-58050471.jpg",
+      "covers/commons-54508710.jpg",
+      "covers/commons-54508695.jpg"
+    ]
+  },
+  "weekly_photos": [
+    {
+      "file": "covers/commons-82401743.jpg",
+      "title": "Gushi Yihe Avenue Street View",
+      "artist": "Sinopitt",
+      "year": 2018,
+      "source_url": "https://commons.wikimedia.org/wiki/File:Gushi_Yihe_Avenue_Street_View.jpg",
+      "license": "CC BY-SA 4.0",
+      "license_url": "https://creativecommons.org/licenses/by-sa/4.0",
+      "focus_y": 55
+    },
+    {
+      "file": "covers/commons-60242135.jpg",
+      "title": "乡村气息日落",
+      "artist": "飞帆陈",
+      "year": null,
+      "source_url": "https://commons.wikimedia.org/wiki/File:%E4%B9%A1%E6%9D%91%E6%B0%94%E6%81%AF%E6%97%A5%E8%90%BD_-_panoramio.jpg",
+      "license": "CC BY-SA 3.0",
+      "license_url": "https://creativecommons.org/licenses/by-sa/3.0",
+      "focus_y": 55
+    },
+    {
+      "file": "covers/commons-60241911.jpg",
+      "title": "秀水公园八卦亭夜景",
+      "artist": "飞帆陈",
+      "year": null,
+      "source_url": "https://commons.wikimedia.org/wiki/File:%E7%A7%80%E6%B0%B4%E5%85%AC%E5%9B%AD%E5%85%AB%E5%8D%A6%E4%BA%AD%E5%A4%9C%E6%99%AF_-_panoramio.jpg",
+      "license": "CC BY-SA 3.0",
+      "license_url": "https://creativecommons.org/licenses/by-sa/3.0",
+      "focus_y": 55
+    },
+    {
+      "file": "covers/commons-60241907.jpg",
+      "title": "秀水公园八卦亭",
+      "artist": "飞帆陈",
+      "year": null,
+      "source_url": "https://commons.wikimedia.org/wiki/File:%E7%A7%80%E6%B0%B4%E5%85%AC%E5%9B%AD%E5%85%AB%E5%8D%A6%E4%BA%AD_-_panoramio_(1).jpg",
+      "license": "CC BY-SA 3.0",
+      "license_url": "https://creativecommons.org/licenses/by-sa/3.0",
+      "focus_y": 55
+    },
+    {
+      "file": "covers/commons-58050471.jpg",
+      "title": "天福 公园首府",
+      "artist": "Sinopitt Xu",
+      "year": null,
+      "source_url": "https://commons.wikimedia.org/wiki/File:%E5%A4%A9%E7%A6%8F_%E5%85%AC%E5%9B%AD%E9%A6%96%E5%BA%9C_-_panoramio.jpg",
+      "license": "CC BY-SA 3.0",
+      "license_url": "https://creativecommons.org/licenses/by-sa/3.0",
+      "focus_y": 55
+    },
+    {
+      "file": "covers/commons-54508710.jpg",
+      "title": "史河七一大桥东桥头",
+      "artist": "Sinopitt Xu",
+      "year": null,
+      "source_url": "https://commons.wikimedia.org/wiki/File:%E5%8F%B2%E6%B2%B3%E4%B8%83%E4%B8%80%E5%A4%A7%E6%A1%A5%E4%B8%9C%E6%A1%A5%E5%A4%B4_-_panoramio.jpg",
+      "license": "CC BY-SA 3.0",
+      "license_url": "https://creativecommons.org/licenses/by-sa/3.0",
+      "focus_y": 55
+    },
+    {
+      "file": "covers/commons-54508695.jpg",
+      "title": "从七一大桥看史河",
+      "artist": "Sinopitt Xu",
+      "year": null,
+      "source_url": "https://commons.wikimedia.org/wiki/File:%E4%BB%8E%E4%B8%83%E4%B8%80%E5%A4%A7%E6%A1%A5%E7%9C%8B%E5%8F%B2%E6%B2%B3_-_panoramio.jpg",
+      "license": "CC BY-SA 3.0",
+      "license_url": "https://creativecommons.org/licenses/by-sa/3.0",
+      "focus_y": 55
+    }
   ]
 }
