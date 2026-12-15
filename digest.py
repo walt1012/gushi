@@ -385,7 +385,8 @@ def prepare_drafts(leads, confirmed, key, day):
     request = {
         "model": "openrouter/free",
         "provider": {"require_parameters": True},
-        "max_tokens": 4200,
+        "max_tokens": 8000,
+        "reasoning": {"effort": "low", "exclude": True},
         "response_format": {
             "type": "json_schema",
             "json_schema": {"name": "local_news_drafts", "strict": True, "schema": schema},
@@ -398,7 +399,7 @@ def prepare_drafts(leads, confirmed, key, day):
                     "按和读者的关系、时效及题材多样性排列。同一件事只选一篇，以信息最完整的出处为准。"
                     "可选各类与当地人有关的具体消息，跳过没有实际信息的会议、口号和宣传。"
                     "需要行动的消息先讲清地点、时间和谁受影响。人物故事要说清具体发生了什么。"
-                    "每篇用一个具体的标题和一至两段正文，讲清发生的事和有用的细节。资料少就写短。"
+                    "每篇用具体的标题和一至两段正文，通常100至180字，讲清发生的事和有用的细节。资料少就写短。"
                     "用日常的中文，省去套话、结论和重复。用自己的话写，保持人名、地名、日期、数字和限制条件。"
                     "区分发布日期和事发日期，区分计划、招标和已完成事项，不编引语、影响或缺失信息。"
                     "跳过已经到期的服务安排。保留每篇原来的 id，evidence 填 body 中连续的8至72个字，能佐证导语。"
