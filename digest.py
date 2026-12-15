@@ -411,12 +411,18 @@ def prepare_drafts(leads, confirmed, key, day):
     }
     try:
         for attempt in range(2):
-            response = requests.post(
-                "https://openrouter.ai/api/v1/chat/completions",
-                headers={"Authorization": f"Bearer {key}"},
-                json=request,
-                timeout=(5, 75),
-            )
+            try:
+                response = requests.post(
+                    "https://openrouter.ai/api/v1/chat/completions",
+                    headers={"Authorization": f"Bearer {key}"},
+                    json=request,
+                    timeout=(5, 75),
+                )
+            except (requests.Timeout, requests.ConnectionError):
+                if attempt:
+                    raise
+                sleep(4)
+                continue
             if response.status_code not in (429, 502, 503, 504) or attempt:
                 break
             retry_after = response.headers.get("Retry-After", "")
@@ -424,7 +430,15 @@ def prepare_drafts(leads, confirmed, key, day):
                 break
             sleep(int(retry_after or "4"))
         response.raise_for_status()
-        content = response.json()["choices"][0]["message"]["content"]
+        reply = response.json()
+        if reply.get("error"):
+            error_code = reply["error"].get("code")
+            detail = f"（{error_code}）" if type(error_code) is int else ""
+            return {}, f"OpenRouter 报告接口错误{detail}，已保留原文线索。"
+        choice = reply["choices"][0]
+        if choice.get("finish_reason") == "length":
+            return {}, "OpenRouter 草稿未写完便达到输出上限，已保留原文线索。"
+        content = choice["message"]["content"]
         returned = json.loads(content)["items"]
         drafts = {}
         for row in returned:
@@ -446,8 +460,12 @@ def prepare_drafts(leads, confirmed, key, day):
         return drafts, f"生成 {len(drafts)} 篇带原文摘录的待核对短稿"
     except requests.HTTPError as error:
         return {}, f"OpenRouter 返回 HTTP {error.response.status_code}，已保留原文线索。"
-    except (requests.RequestException, KeyError, IndexError, TypeError, ValueError):
-        return {}, "OpenRouter 未返回可用结果，已保留原文线索。"
+    except requests.Timeout:
+        return {}, "OpenRouter 请求超时，已保留原文线索。"
+    except requests.RequestException:
+        return {}, "OpenRouter 网络请求失败，已保留原文线索。"
+    except (AttributeError, KeyError, IndexError, TypeError, ValueError):
+        return {}, "OpenRouter 回包里没有可解析的草稿，已保留原文线索。"
 
 
 def draft_stories(leads, drafts, confirmed):
