@@ -10,7 +10,13 @@ Gushi Life Digest collects local news from Gushi County and uses OpenRouter to a
 
 Download the `gushi-digest-*` archive from the run's **Artifacts**. Open `preview.html` to see the complete layout, open `wechat.html` to copy the article, and read `review.md` to verify source links and excerpts. The archive also includes the issue's `cover.jpg` and the `edition.json` payload for WeChat draft sync.
 
-Live editions rotate through photos of Gushi by issue date. Rebuilding an issue on the same date keeps its photo. Each issue includes the photographer's name, the year, and the license. Add new photos and credits to the [cover catalog](assets/covers.json). The demo uses the original Shi River photo.
+Live editions use a different photo of Gushi for each day of a prepared week and use the photo rotation when a weekly batch is unavailable. Rebuilding an issue on the same date keeps its photo. Each issue includes the photographer's name, the year, and the license. The demo uses the original Shi River photo.
+
+## Weekly maintenance
+
+**Weekly Cover and Runner IP Update** runs on Sundays at 06:41 China Standard Time (UTC+8). It prepares seven different covers for the following Monday through Sunday. It adds licensed images from Wikimedia Commons and fills any remaining days from the [cover catalog](assets/covers.json). The workflow keeps each week's cover selection once it is set. [Gushi County photos on Wikimedia Commons](https://commons.wikimedia.org/wiki/Category:Gushi_County)
+
+The job also writes [`github-actions-ipv4.json`](github-actions-ipv4.json) with the published IPv4 CIDR ranges from GitHub Meta, merged without changing address coverage, and the public IPv4 observed by that run of the maintenance job. Use **Actions → Weekly Cover and Runner IP Update → Run workflow** to refresh the snapshot manually. [GitHub Meta API](https://docs.github.com/en/rest/meta/meta?apiVersion=2026-03-10#get-github-meta-information)
 
 ## Preview the December 15, 2026 demo locally
 

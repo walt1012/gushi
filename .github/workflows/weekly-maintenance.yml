@@ -1,0 +1,43 @@
+name: Weekly Cover and Runner IP Update
+
+on:
+  schedule:
+    # Saturday 22:41 UTC is Sunday 06:41 in China.
+    - cron: '41 22 * * 6'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: weekly-maintenance
+  cancel-in-progress: false
+
+jobs:
+  refresh:
+    if: github.ref_name == github.event.repository.default_branch
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Install dependencies
+        run: python -m pip install -r requirements.txt
+      - name: Prepare covers and capture runner IPv4 data
+        run: python weekly_maintenance.py
+      - name: Commit refreshed files
+        shell: bash
+        run: |
+          git add -- assets/covers.json assets/covers github-actions-ipv4.json
+          if git diff --cached --quiet; then
+            exit 0
+          fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -m 'Refresh weekly covers and Actions IPv4 data'
+          git pull --rebase origin "$GITHUB_REF_NAME"
+          git push origin "HEAD:$GITHUB_REF_NAME"

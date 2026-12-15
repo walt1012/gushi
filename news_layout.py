@@ -1,6 +1,7 @@
 """Render a short local news edition for browsers and WeChat."""
 
 import json
+from datetime import date
 from html import escape
 from pathlib import Path
 from string import Template
@@ -26,7 +27,18 @@ def cover_for(day, demo=False):
     if demo:
         return catalog["demo"]
     photos = catalog["rotation"]
-    return photos[day.toordinal() % len(photos)]
+    weeks = catalog.get("weeks", {})
+    latest = max((week for week in weeks if week <= day.isoformat()), default=None)
+    if latest is None:
+        return photos[day.toordinal() % len(photos)]
+
+    batch = weeks[latest]
+    offset = (day - date.fromisoformat(latest)).days
+    if offset < len(batch):
+        filename = batch[offset]
+        return next(photo for photo in photos + catalog.get("weekly_photos", []) if photo["file"] == filename)
+    last = next((index for index, photo in enumerate(photos) if photo["file"] == batch[-1]), -1)
+    return photos[(last + offset - len(batch) + 1) % len(photos)]
 
 
 def cover_credit(cover):
