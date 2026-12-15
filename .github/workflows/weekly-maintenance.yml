@@ -32,7 +32,7 @@ jobs:
       - name: Commit refreshed files
         shell: bash
         run: |
-          git add -- assets/covers.json assets/covers github-actions-ipv4.json
+          git add -- assets/covers.json assets/covers github-actions-ipv4.json github-actions-ipv4.txt
           if git diff --cached --quiet; then
             exit 0
           fi

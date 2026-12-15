@@ -18,6 +18,8 @@ Live editions use a different photo of Gushi for each day of a prepared week and
 
 The job also writes [`github-actions-ipv4.json`](github-actions-ipv4.json) with the published IPv4 CIDR ranges from GitHub Meta, merged without changing address coverage, and the public IPv4 observed by that run of the maintenance job. Use **Actions → Weekly Cover and Runner IP Update → Run workflow** to refresh the snapshot manually. [GitHub Meta API](https://docs.github.com/en/rest/meta/meta?apiVersion=2026-03-10#get-github-meta-information)
 
+The [plain-text IPv4 export](github-actions-ipv4.txt) is formatted for the WeChat API IP allowlist field, with one IPv4 address or CIDR range per line.
+
 ## Preview the December 15, 2026 demo locally
 
 ```sh

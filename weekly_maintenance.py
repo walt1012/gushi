@@ -30,6 +30,11 @@ def write_json(path, data):
     path.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8", newline="\n")
 
 
+def write_ipv4_allowlist(cidrs):
+    lines = [cidr.removesuffix("/32") for cidr in cidrs]
+    IP_SNAPSHOT.with_suffix(".txt").write_text("\n".join(lines) + "\n", encoding="ascii", newline="\n")
+
+
 def observed_runner_ipv4(session):
     if os.getenv("RUNNER_ENVIRONMENT") != "github-hosted":
         return None
@@ -66,6 +71,7 @@ def update_ipv4_snapshot(session, checked_at):
         "ipv4_cidrs": cidrs,
     }
     write_json(IP_SNAPSHOT, snapshot)
+    write_ipv4_allowlist(cidrs)
     print(f"GitHub Actions IPv4 ranges: {len(ipv4)} source ranges, {len(cidrs)} merged.")
 
 
