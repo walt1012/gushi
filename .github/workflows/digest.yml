@@ -74,7 +74,7 @@ jobs:
               print(f"history={str(edition['history']).lower()}", file=output)
           history = "ready" if edition["history"] else "missing"
           with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as summary:
-              print(f"## {edition['title']}\n", file=summary)
+              print(f"## Gushi Life Digest - {edition['date']}\n", file=summary)
               print(f"Stories · {edition['entries']} total · {edition['modeled']} drafted by OpenRouter", file=summary)
               print(f"On This Day · {history}", file=summary)
               print(f"Download `{artifact}` for the preview, WeChat draft, and editorial notes.", file=summary)
