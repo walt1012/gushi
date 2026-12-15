@@ -27,6 +27,12 @@ CHINA = timezone(timedelta(hours=8))
 DEMO_DAY = date(2026, 12, 15)
 ISSUE_STORY_TARGET = 7
 MODEL_CANDIDATE_LIMIT = 16
+OPENROUTER_MODELS = (
+    ("~z-ai/glm-latest:free", "low"),
+    ("z-ai/glm-5.3:free", "low"),
+    ("meta/muse-ember-1.1:free", None),
+    ("openrouter/free", "none"),
+)
 
 
 def clean(value):
@@ -383,15 +389,8 @@ def prepare_drafts(leads, confirmed, key, day):
         "additionalProperties": False,
     }
     request = {
-        "models": [
-            "~z-ai/glm-latest:free",
-            "z-ai/glm-5.3:free",
-            "meta/muse-ember-1.1:free",
-            "openrouter/free",
-        ],
         "provider": {"require_parameters": True},
         "max_tokens": 8000,
-        "reasoning": {"effort": "low", "exclude": True},
         "response_format": {
             "type": "json_schema",
             "json_schema": {"name": "local_news_drafts", "strict": True, "schema": schema},
@@ -415,8 +414,25 @@ def prepare_drafts(leads, confirmed, key, day):
             {"role": "user", "content": json.dumps(list(batch.values()), ensure_ascii=False)},
         ],
     }
+    attempts = []
+    for model, effort in OPENROUTER_MODELS:
+        payload = {**request, "model": model}
+        if effort is not None:
+            payload["reasoning"] = {"effort": effort, "exclude": True}
+        drafts, status = drafts_from_openrouter(batch, key, payload, retry=model == "openrouter/free")
+        if drafts:
+            if attempts:
+                status += "\n\n" + "\n".join(attempts)
+            return drafts, status
+        attempts.append(f"- `{model}` · {status}")
+    return {}, "\n\n".join(["本期暂未生成模型稿件，原文线索已保留。", "\n".join(attempts)])
+
+
+def drafts_from_openrouter(batch, key, request, *, retry):
     try:
-        for attempt in range(2):
+        attempt_count = 2 if retry else 1
+        for attempt in range(attempt_count):
+            last_attempt = attempt + 1 == attempt_count
             try:
                 response = requests.post(
                     "https://openrouter.ai/api/v1/chat/completions",
@@ -425,11 +441,11 @@ def prepare_drafts(leads, confirmed, key, day):
                     timeout=(5, 75),
                 )
             except (requests.Timeout, requests.ConnectionError):
-                if attempt:
+                if last_attempt:
                     raise
                 sleep(4)
                 continue
-            if response.status_code not in (429, 502, 503, 504) or attempt:
+            if last_attempt or response.status_code not in (429, 502, 503, 504):
                 break
             retry_after = response.headers.get("Retry-After", "")
             if retry_after and (not retry_after.isdecimal() or int(retry_after) > 10):
@@ -440,13 +456,13 @@ def prepare_drafts(leads, confirmed, key, day):
         if reply.get("error"):
             error_code = reply["error"].get("code")
             detail = f"（{error_code}）" if type(error_code) is int else ""
-            return {}, f"OpenRouter 报告接口错误{detail}，已保留原文线索。"
+            return {}, f"接口错误{detail}"
         choice = reply["choices"][0]
         try:
             returned = json.loads(choice["message"]["content"])["items"]
         except (KeyError, TypeError, ValueError):
             if choice.get("finish_reason") == "length":
-                return {}, "OpenRouter 草稿未写完便达到输出上限，已保留原文线索。"
+                return {}, "达到输出上限"
             raise
         drafts = {}
         for row in returned:
@@ -465,18 +481,20 @@ def prepare_drafts(leads, confirmed, key, day):
                     and 1 <= len(headline) <= 60 and 1 <= len(paragraphs) <= 2
                     and all(1 <= len(p) <= 360 for p in paragraphs)):
                 drafts[index] = {"headline": headline, "paragraphs": paragraphs, "evidence": evidence}
+        if not drafts:
+            return {}, "没有通过原文摘录校验的短稿"
         status = f"生成 {len(drafts)} 篇带原文摘录的待核对短稿"
         if model := clean(reply.get("model")):
             status += f" · 实际模型 {model}"
         return drafts, status
     except requests.HTTPError as error:
-        return {}, f"OpenRouter 返回 HTTP {error.response.status_code}，已保留原文线索。"
+        return {}, f"HTTP {error.response.status_code}"
     except requests.Timeout:
-        return {}, "OpenRouter 请求超时，已保留原文线索。"
+        return {}, "请求超时"
     except requests.RequestException:
-        return {}, "OpenRouter 网络请求失败，已保留原文线索。"
+        return {}, "网络请求失败"
     except (AttributeError, KeyError, IndexError, TypeError, ValueError):
-        return {}, "OpenRouter 回包里没有可解析的草稿，已保留原文线索。"
+        return {}, "回包里没有可解析的草稿"
 
 
 def draft_stories(leads, drafts, confirmed):
