@@ -1,4 +1,4 @@
-name: 固始生活速报
+name: Gushi Life Digest
 
 on:
   schedule:
@@ -7,19 +7,19 @@ on:
   workflow_dispatch:
     inputs:
       demo:
-        description: 生成真实消息编写的样刊
+        description: Build the fixed-date sample edition
         type: boolean
         default: false
       sync_wechat_draft:
-        description: 将本次正式稿同步到微信公众号草稿箱
+        description: Sync this edition to the WeChat draft box
         type: boolean
         default: false
       notice_text:
-        description: 粘贴一条适合公开的通知或海报原文
+        description: Paste a public notice or flyer for review
         type: string
         required: false
       notice_url:
-        description: 通知的公开原文链接
+        description: Public URL for the original notice
         type: string
         required: false
 
@@ -45,9 +45,9 @@ jobs:
       - uses: actions/setup-python@v6
         with:
           python-version: '3.12'
-      - name: 安装依赖
+      - name: Install dependencies
         run: python -m pip install -r requirements.txt
-      - name: 生成简报
+      - name: Build digest
         id: issue
         env:
           DEMO: ${{ inputs.demo }}
@@ -72,14 +72,14 @@ jobs:
               print(f"artifact={artifact}", file=output)
               print(f"entries={edition['entries']}", file=output)
               print(f"history={str(edition['history']).lower()}", file=output)
-          history = "已生成" if edition["history"] else "待补"
+          history = "ready" if edition["history"] else "missing"
           with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as summary:
               print(f"## {edition['title']}\n", file=summary)
-              print(f"本期 {edition['entries']} 条新闻，其中 {edition['modeled']} 条由 OpenRouter 整理。", file=summary)
-              print(f"历史上的今天 · {history}", file=summary)
-              print(f"下载产物 `{artifact}` 查看排版、公众号稿和核对记录。", file=summary)
+              print(f"Stories · {edition['entries']} total · {edition['modeled']} drafted by OpenRouter", file=summary)
+              print(f"On This Day · {history}", file=summary)
+              print(f"Download `{artifact}` for the preview, WeChat draft, and editorial notes.", file=summary)
           PY
-      - name: 保存简报与核对记录
+      - name: Upload the digest and review notes
         uses: actions/upload-artifact@v7
         with:
           name: ${{ steps.issue.outputs.artifact }}
@@ -88,7 +88,7 @@ jobs:
           retention-days: 7
 
   draft:
-    name: 同步到微信公众号草稿箱
+    name: Sync to WeChat draft box
     needs: build
     if: >-
       ${{ !inputs.demo && needs.build.outputs.entries != '0' &&
@@ -103,13 +103,13 @@ jobs:
       - uses: actions/setup-python@v6
         with:
           python-version: '3.12'
-      - name: 安装依赖
+      - name: Install dependencies
         run: python -m pip install -r requirements.txt
       - uses: actions/download-artifact@v8
         with:
           name: ${{ needs.build.outputs.artifact }}
           path: dist/
-      - name: 创建公众号草稿
+      - name: Create WeChat draft
         env:
           WECHAT_APP_ID: ${{ secrets.WECHAT_APP_ID }}
           WECHAT_APP_SECRET: ${{ secrets.WECHAT_APP_SECRET }}

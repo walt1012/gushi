@@ -24,13 +24,14 @@ def wechat_post(endpoint, data, token=None):
         response.raise_for_status()
         payload = response.json()
         if not isinstance(payload, dict):
-            raise ValueError("响应格式异常")
+            raise ValueError("Unexpected response format")
     except (requests.RequestException, ValueError) as error:
         raise RuntimeError(
-            f"{endpoint} 未收到有效响应。若刚提交草稿，请先查看公众号后台。"
+            f"{endpoint} returned an invalid response. "
+            "Check the WeChat dashboard before retrying a draft submission."
         ) from error
     if payload.get("errcode", 0) != 0:
-        raise RuntimeError(f"{endpoint} 返回微信错误码 {payload['errcode']}")
+        raise RuntimeError(f"{endpoint} returned WeChat error {payload['errcode']}")
     return payload
 
 
@@ -51,23 +52,23 @@ def create_draft(path):
     raw = path.read_bytes()
     edition = json.loads(raw)
     if edition["demo"]:
-        raise ValueError("请使用正式稿同步")
+        raise ValueError("Use a live edition for WeChat sync")
     if edition["entries"] == 0:
-        print("本期暂无可入稿条目。")
+        print("This edition has no stories to sync.")
         return
     if edition.get("history") is False:
-        raise ValueError("请补齐本期历史栏目后再同步")
+        raise ValueError("Add the On This Day item before syncing this edition")
     app_id = os.getenv("WECHAT_APP_ID", "").strip()
     app_secret = os.getenv("WECHAT_APP_SECRET", "").strip()
     thumb = os.getenv("WECHAT_THUMB_MEDIA_ID", "").strip()
     if not all((app_id, app_secret, thumb)):
-        raise ValueError("请设置 WECHAT_APP_ID、WECHAT_APP_SECRET 和 WECHAT_THUMB_MEDIA_ID")
+        raise ValueError("Set WECHAT_APP_ID, WECHAT_APP_SECRET, and WECHAT_THUMB_MEDIA_ID")
     credentials = {"grant_type": "client_credential", "appid": app_id,
                    "secret": app_secret, "force_refresh": False}
     token = wechat_post("stable_token", credentials)["access_token"]
     media_id = draft_with_title(edition["title"], token)
     if media_id:
-        print("草稿箱已有同一期，可在公众号后台继续编辑。")
+        print("This edition is already in the WeChat draft box.")
         return
     article = {
         "article_type": "news",
@@ -80,7 +81,7 @@ def create_draft(path):
     receipt.write_text(json.dumps({
         "app_id": app_id, "fingerprint": hashlib.sha256(raw).hexdigest(), "media_id": media_id,
     }, indent=2) + "\n", encoding="utf-8")
-    print("稿件已同步到公众号草稿箱。")
+    print("Edition synced to the WeChat draft box.")
 
 
 def main():
