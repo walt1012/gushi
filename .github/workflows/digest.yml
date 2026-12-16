@@ -71,6 +71,8 @@ jobs:
           PREVIOUS: ${{ inputs.redraft_run_id }}
           DEMO: ${{ inputs.demo }}
           QIANFAN_API_KEY: ${{ secrets.QIANFAN_API_KEY }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GEMINI_MODEL: ${{ vars.GEMINI_MODEL }}
           OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
           DIGEST_NOTICE_TEXT: ${{ inputs.notice_text }}
           DIGEST_NOTICE_URL: ${{ inputs.notice_url }}
@@ -102,7 +104,9 @@ jobs:
               print(f"Selection · {edition['leads']} leads · {edition['candidates']} candidates", file=summary)
               for channel, totals in edition["search"].items():
                   print(f"- Qianfan {channel} · {totals.get('calls', 0)} queries · {totals.get('hits', 0)} results · {totals.get('errors', 0)} errors", file=summary)
-              print(f"\nStories · {edition['entries']} total · {edition['modeled']} drafted by OpenRouter", file=summary)
+              print(f"\nStories · {edition['entries']} total · {edition['modeled']} model drafts", file=summary)
+              for provider, count in edition["providers"].items():
+                  print(f"- {provider} · {count} selected", file=summary)
               print(f"On This Day · {history}", file=summary)
               print(f"Download `{artifact}` for the preview, WeChat draft, and editorial notes.", file=summary)
           PY

@@ -1,10 +1,16 @@
 """Offline regression tests for the daily digest."""
 
+import json
 from datetime import date
 import unittest
 from unittest.mock import Mock, patch
 
-from digest import clean_draft_copy, editorial_pool, model_candidates, supported_details
+import requests
+
+from digest import (
+    DEFAULT_GEMINI_MODEL, GEMINI_ENDPOINT, OPENROUTER_ENDPOINT, OPENROUTER_MODELS,
+    clean_draft_copy, editorial_pool, model_candidates, prepare_drafts, supported_details,
+)
 from history_today import historical_facts, history_event_for
 from qianfan import MAX_CALLS, Search, find_news, news_queries, public_url
 
@@ -14,6 +20,79 @@ DAY = date(2026, 12, 16)
 def report(title, url, text, published="2026-12-15"):
     return {"title": title, "url": url, "published_on": published, "text": text,
             "host": url.split("/")[2], "source": "Example", "feed": "Example", "detail": "article_read"}
+
+
+
+@patch("digest.requests.post")
+class EditorialProviderTests(unittest.TestCase):
+    def setUp(self):
+        self.leads = [report(f"Title {i}", f"https://example.org/{i}", f"Source text for story {i} and its details.")
+                      for i in range(7)]
+        self.rows = [{"id": i, "headline": f"Story {i}", "evidence": f"Source text for story {i}",
+                      "paragraphs": [f"This is story {i}."]} for i in range(7)]
+
+    @staticmethod
+    def reply(rows):
+        result = Mock(status_code=200)
+        content = json.dumps({"items": rows})
+        result.json.return_value = {"choices": [{"message": {"content": content}}]}
+        return result
+
+    def generate(self, primary="primary", backup="backup"):
+        return prepare_drafts(self.leads, [], DAY, list(range(7)), gemini_key=primary, openrouter_key=backup)
+
+    @patch.dict("os.environ", {"GEMINI_MODEL": ""})
+    def test_gemini_only_when_complete(self, post):
+        post.return_value = self.reply(self.rows)
+        drafts, status = self.generate()
+        self.assertEqual(len(drafts), 7)
+        post.assert_called_once()
+        self.assertEqual(post.call_args.args[0], GEMINI_ENDPOINT)
+        options = post.call_args.kwargs
+        self.assertEqual(options["headers"]["Authorization"], "Bearer primary")
+        self.assertFalse(options["allow_redirects"])
+        self.assertEqual(options["json"]["model"], DEFAULT_GEMINI_MODEL)
+        self.assertNotIn("provider", options["json"])
+        self.assertIn("Google AI Studio", status)
+        self.assertNotIn("OpenRouter", status)
+
+    def test_invalid_evidence_only_resubmits_rejected_story(self, post):
+        initial = [*self.rows[:6], {**self.rows[6], "evidence": "unsupported"}]
+        post.side_effect = [self.reply(initial), self.reply([self.rows[6]])]
+        drafts, _ = self.generate()
+        self.assertEqual(post.call_count, 2)
+        self.assertEqual(drafts[0]["provider"], "Google AI Studio")
+        self.assertEqual(drafts[6]["provider"], "OpenRouter")
+        self.assertEqual(post.call_args.args[0], OPENROUTER_ENDPOINT)
+        self.assertEqual(post.call_args.kwargs["headers"]["Authorization"], "Bearer backup")
+        payload = post.call_args.kwargs["json"]
+        self.assertEqual(payload["model"], OPENROUTER_MODELS[0][0])
+        self.assertNotIn("reasoning_effort", payload)
+        self.assertEqual([r["id"] for r in json.loads(payload["messages"][1]["content"])], [6])
+        self.assertIn("Choose 1 distinct", payload["messages"][0]["content"])
+
+    def test_rate_limit_timeout_and_malformed_response_fail_over(self, post):
+        limited = Mock(status_code=429)
+        limited.raise_for_status.side_effect = requests.HTTPError(response=limited)
+        for failure in [limited, requests.Timeout(), Mock(status_code=200)]:
+            with self.subTest(failure=failure):
+                post.reset_mock()
+                post.side_effect = [failure, self.reply(self.rows)]
+                drafts, status = self.generate()
+                self.assertEqual(len(drafts), 7)
+                self.assertEqual(post.call_count, 2)
+                self.assertEqual(drafts[0]["provider"], "OpenRouter")
+                self.assertNotIn("Bearer", status)
+
+    @patch.dict("os.environ", {"GEMINI_MODEL": "override-model"})
+    def test_single_provider_and_no_keys(self, post):
+        post.return_value = self.reply(self.rows)
+        self.assertEqual(len(self.generate(backup="")[0]), 7)
+        self.assertEqual(post.call_args.kwargs["json"]["model"], "override-model")
+        self.assertEqual(len(self.generate(primary="")[0]), 7)
+        self.assertEqual(post.call_args.args[0], OPENROUTER_ENDPOINT)
+        self.assertEqual(self.generate("", "")[0], {})
+        self.assertEqual(post.call_count, 2)
 
 
 class SearchTests(unittest.TestCase):

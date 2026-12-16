@@ -1,11 +1,11 @@
 # Gushi Life Digest
 
-Gushi Life Digest collects local news from Gushi County and uses OpenRouter to assemble about seven short stories each day. Every story links to its original report. An On This Day item closes the edition. The web preview includes a local cover photo, a masthead, and a linked table of contents.
+Gushi Life Digest collects local news from Gushi County and uses the Gemini API from Google AI Studio to assemble about seven short stories each day. Every story links to its original report. An On This Day item closes the edition. The web preview includes a local cover photo, a masthead, and a linked table of contents.
 
 ## Set up on GitHub
 
 1. Put the project files in the root of the repository's default branch, including `.github/workflows/digest.yml`.
-2. In **Settings → Secrets and variables → Actions**, add `OPENROUTER_API_KEY` and `QIANFAN_API_KEY` as separate repository secrets. [Baidu Qianfan search](https://cloud.baidu.com/doc/qianfan/s/nmweljpt3) · [GitHub Actions secrets](https://docs.github.com/en/actions/how-tos/write-workflows/choose-what-workflows-do/use-secrets) · [OpenRouter free models](https://openrouter.ai/openrouter/free)
+2. In **Settings → Secrets and variables → Actions**, add `GEMINI_API_KEY` for editing, `OPENROUTER_API_KEY` for fallback, and `QIANFAN_API_KEY` for search as separate repository secrets. [Google AI Studio keys](https://aistudio.google.com/apikey) · [Baidu Qianfan search](https://cloud.baidu.com/doc/qianfan/s/nmweljpt3) · [GitHub Actions secrets](https://docs.github.com/en/actions/how-tos/write-workflows/choose-what-workflows-do/use-secrets) · [OpenRouter free models](https://openrouter.ai/openrouter/free)
 3. Open **Actions → Gushi Life Digest → Run workflow** and use the default inputs to collect live reports. The workflow is scheduled for 07:17 China Standard Time (UTC+8) every day. [GitHub Actions schedule](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#schedule)
 
 Download the `gushi-digest-*` archive from the run's **Artifacts**. Open `preview.html` to see the complete layout, open `wechat.html` to copy the article, and read `review.md` to verify source links and excerpts. Use `candidates.json` to see the shortlist and which reports were selected. The archive also includes the issue's `cover.jpg` and the `edition.json` payload for WeChat draft sync.
@@ -29,7 +29,7 @@ python -m pip install -r requirements.txt
 python digest.py --demo
 ```
 
-Open `dist/preview.html` or `dist/wechat.html` in a browser. The `--demo` flag uses the same seven stories and On This Day item each time. Run `python digest.py` to collect live reports locally. The script reads the OpenRouter key from the `OPENROUTER_API_KEY` environment variable.
+Open `dist/preview.html` or `dist/wechat.html` in a browser. The `--demo` flag uses the same seven stories and On This Day item each time. Run `python digest.py` to collect live reports locally. Use the same environment variable names as the repository secrets.
 
 ## Collect and edit stories
 
@@ -39,9 +39,15 @@ The five fixed feeds in [sources.json](sources.json) run alongside Baidu Qianfan
 
 Raw search hits include repeats. The review notes keep local leads with a recent date, including social posts that need confirmation. Douyin posts and unreadable pages stay out of the draft. The search client reads public articles without forwarding credentials and compares the body with the search result. An accessible article found through a follow-up query can qualify on its own.
 
-The editor aims for 20–30 candidates and seven distinct stories. It removes repeated links, titles and near-identical articles, distinguishes projects with shared procurement titles, and interleaves sources up to 30 candidates. OpenRouter ranks these by relevance, freshness and variety. Drafts must include a matching source excerpt. The renderer attaches the source link from the original record. The issue can be shorter if evidence or model availability is limited.
+The editor aims for 20–30 candidates and seven distinct stories. It removes repeated links, titles and near-identical articles, distinguishes projects with shared procurement titles, and interleaves sources up to 30 candidates. The editorial model ranks these by relevance, freshness and variety. Drafts must include a matching source excerpt. The renderer attaches the source link from the original record. The issue can be shorter if evidence or model availability is limited.
 
-Before drafting, the editor sets aside routine meetings and commentary, groups snow removal coverage and limits procurement stories. OpenRouter can provide two reserves for the seven slots. When the first model supplies too few usable drafts, additional free models can fill the gaps.
+Before drafting, the editor sets aside routine meetings and commentary, groups snow removal coverage and limits procurement stories. The model can provide two reserves for the seven slots.
+
+### Editorial providers
+
+Google AI Studio is the first choice for both live editions and redrafts. The default model is `gemini-4-hydrogen`. Set the optional Actions variable `GEMINI_MODEL` to override it. Check the project's [Google pricing tier](https://aistudio.google.com/docs/pricing#gemini-4-hydrogen) and quota before using a billing-enabled project.
+
+If Gemini is unavailable, rate-limited, unconfigured or returns too few verified stories, the existing OpenRouter free models handle the remaining candidates in order. The same source checks apply to both providers. The build summary counts selected stories by provider. See `review.md` for individual attempts and `candidates.json` for the provider of each selected story.
 
 To re-edit today's shortlist without new Qianfan requests, set `redraft_run_id` to the numeric ID of a successful live run on the default branch. The job re-reads the original pages, keeps the previous history item, and generates a preview only. A source that is no longer accessible can drop out of the shortlist.
 
@@ -51,7 +57,7 @@ On This Day uses Qianfan without the news time filter. It looks for an earlier y
 
 Existing stories using the `text` field can also be exported. Service outages and time-limited events can include `start`, `end`, and `cancelled`. Keep the same `id` when an arrangement changes. For public notices and on-the-ground reporting, use the status each source can confirm.
 
-To build locally, export both API keys in the process environment and run `python digest.py`. Run `python -m unittest -v` for offline tests.
+To build locally, export the search key and the available editorial keys in the process environment and run `python digest.py`. Run `python -m unittest -v` for offline tests.
 
 ## Sync to the WeChat draft box
 
