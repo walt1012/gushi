@@ -45,9 +45,14 @@ Before drafting, the editor sets aside routine meetings and commentary, groups s
 
 ### Editorial providers
 
-Google AI Studio is the first choice for both live editions and redrafts. The default model is `gemini-4-hydrogen`. Set the optional Actions variable `GEMINI_MODEL` to override it. Check the project's [Google pricing tier](https://aistudio.google.com/docs/pricing#gemini-4-hydrogen) and quota before using a billing-enabled project.
+Google AI Studio handles selection and drafting first. Customize the order in **Settings → Secrets and variables → Actions → Variables**. Enter one model ID per line or separate IDs with commas. The first model has the highest priority. Each variable replaces its provider's default list. Remove the variable to restore defaults.
 
-If Gemini is unavailable, rate-limited, unconfigured or returns too few verified stories, the existing OpenRouter free models handle the remaining candidates in order. The same source checks apply to both providers. The build summary counts selected stories by provider. See `review.md` for individual attempts and `candidates.json` for the provider of each selected story.
+- `GEMINI_MODELS` defaults to `gemini-3.8-flash, gemini-3.5-flash-lite, gemini-4-hydrogen`. The legacy `GEMINI_MODEL` setting still works when `GEMINI_MODELS` is blank.
+- `OPENROUTER_MODELS` defaults to `~z-ai/glm-latest:free, z-ai/glm-5.3:free, meta/muse-ember-1.1:free, nvidia/nemotron-3-ultra-550b-a55b:free, openrouter/free`.
+
+Only use model IDs in these variables. Store credentials in Secrets. Check [Google model pricing](https://aistudio.google.com/docs/pricing) and [OpenRouter model pricing](https://openrouter.ai/models) before adding paid models.
+
+The editor keeps verified drafts and sends only remaining candidates to the next model on errors, rate limits or incomplete results. OpenRouter runs after the configured Gemini models. The build summary counts selected stories by provider. See `review.md` for individual attempts and `candidates.json` for the provider and requested model of each selected story.
 
 To re-edit today's shortlist without new Qianfan requests, set `redraft_run_id` to the numeric ID of a successful live run on the default branch. The job re-reads the original pages, keeps the previous history item, and generates a preview only. A source that is no longer accessible can drop out of the shortlist.
 

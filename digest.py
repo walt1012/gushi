@@ -31,7 +31,7 @@ CHINA = timezone(timedelta(hours=8))
 DEMO_DAY = date(2026, 12, 15)
 ISSUE_STORY_TARGET = 7
 MODEL_CANDIDATE_LIMIT = 30
-DEFAULT_GEMINI_MODEL = "gemini-4-hydrogen"
+DEFAULT_GEMINI_MODELS = ("gemini-3.8-flash", "gemini-3.5-flash-lite", "gemini-4-hydrogen")
 GEMINI_ENDPOINT = "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions"
 OPENROUTER_ENDPOINT = "https://openrouter.ai/api/v1/chat/completions"
 NEMOTRON_ULTRA_MODEL = "nvidia/nemotron-3-ultra-550b-a55b:free"
@@ -440,14 +440,22 @@ def editorial_pool(leads, indices):
     return pool
 
 
+def configured_models(value, defaults):
+    """Parse model IDs in priority order and skip blank or repeated entries."""
+    models = [model for model in re.split(r"[\s,，;；]+", value.strip()) if model]
+    return tuple(dict.fromkeys(models)) or tuple(defaults)
+
+
 def editorial_models(gemini_key, openrouter_key):
     """Keep credentials bound to the API that issued them."""
     if gemini_key:
-        model = os.getenv("GEMINI_MODEL", "").strip() or DEFAULT_GEMINI_MODEL
-        yield "Google AI Studio", GEMINI_ENDPOINT, gemini_key, model, None
+        setting = os.getenv("GEMINI_MODELS", "").strip() or os.getenv("GEMINI_MODEL", "")
+        for model in configured_models(setting, DEFAULT_GEMINI_MODELS):
+            yield "Google AI Studio", GEMINI_ENDPOINT, gemini_key, model, None
     if openrouter_key:
-        for model, effort in OPENROUTER_MODELS:
-            yield "OpenRouter", OPENROUTER_ENDPOINT, openrouter_key, model, effort
+        efforts = dict(OPENROUTER_MODELS)
+        for model in configured_models(os.getenv("OPENROUTER_MODELS", ""), efforts):
+            yield "OpenRouter", OPENROUTER_ENDPOINT, openrouter_key, model, efforts.get(model)
 
 
 def prepare_drafts(leads, confirmed, day, indices, *, gemini_key, openrouter_key):
@@ -547,7 +555,10 @@ def prepare_drafts(leads, confirmed, day, indices, *, gemini_key, openrouter_key
             }
             payload["tools"] = [{"type": "function", "function": function}]
             payload["tool_choice"] = {"type": "function", "function": {"name": function["name"]}}
-        drafts, status = drafts_from_chat(pending, endpoint, key, payload, retry=model == "openrouter/free")
+        drafts, status = drafts_from_chat(
+            pending, endpoint, key, payload, retry=endpoint == OPENROUTER_ENDPOINT and model == "openrouter/free"
+        )
+        print(f"Editorial model · {provider} · {model} · {status}", flush=True)
         attempts.append(f"- {provider} · `{model}` · {status}")
         for index, draft in drafts.items():
             if not batch[index]["submitted"]:
@@ -556,7 +567,7 @@ def prepare_drafts(leads, confirmed, day, indices, *, gemini_key, openrouter_key
                     continue
                 titles.add(title)
                 needed -= 1
-            best[index] = {**draft, "provider": provider}
+            best[index] = {**draft, "provider": provider, "model": model}
         if best and needed <= 0:
             break
     if not best:
@@ -827,7 +838,8 @@ def main():
         {"title": leads[i]["title"], "source": leads[i]["source"], "url": leads[i]["url"],
          "channel": leads[i].get("channel", "fixed"), "date": leads[i]["published_on"],
          "excerpt": candidate_text(leads[i])[:140], "selected": i in selected,
-         "provider": drafts[i]["provider"] if i in selected else None}
+         "provider": drafts[i]["provider"] if i in selected else None,
+         "model": drafts[i]["model"] if i in selected else None}
         for i in candidates
     ]
     (options.out / "candidates.json").write_text(

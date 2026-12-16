@@ -38,7 +38,7 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 22
+    timeout-minutes: 30
     outputs:
       artifact: ${{ steps.issue.outputs.artifact }}
       entries: ${{ steps.issue.outputs.entries }}
@@ -72,6 +72,8 @@ jobs:
           DEMO: ${{ inputs.demo }}
           QIANFAN_API_KEY: ${{ secrets.QIANFAN_API_KEY }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GEMINI_MODELS: ${{ vars.GEMINI_MODELS }}
+          OPENROUTER_MODELS: ${{ vars.OPENROUTER_MODELS }}
           GEMINI_MODEL: ${{ vars.GEMINI_MODEL }}
           OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
           DIGEST_NOTICE_TEXT: ${{ inputs.notice_text }}

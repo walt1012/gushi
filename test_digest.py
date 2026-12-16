@@ -8,8 +8,8 @@ from unittest.mock import Mock, patch
 import requests
 
 from digest import (
-    DEFAULT_GEMINI_MODEL, GEMINI_ENDPOINT, OPENROUTER_ENDPOINT, OPENROUTER_MODELS,
-    clean_draft_copy, editorial_pool, model_candidates, prepare_drafts, supported_details,
+    DEFAULT_GEMINI_MODELS, GEMINI_ENDPOINT, OPENROUTER_ENDPOINT, OPENROUTER_MODELS,
+    clean_draft_copy, editorial_models, editorial_pool, model_candidates, prepare_drafts, supported_details,
 )
 from history_today import historical_facts, history_event_for
 from qianfan import MAX_CALLS, Search, find_news, news_queries, public_url
@@ -26,6 +26,9 @@ def report(title, url, text, published="2026-12-15"):
 @patch("digest.requests.post")
 class EditorialProviderTests(unittest.TestCase):
     def setUp(self):
+        config = patch.dict("os.environ", {"GEMINI_MODELS": "gemini-3.8-flash", "OPENROUTER_MODELS": ""})
+        config.start()
+        self.addCleanup(config.stop)
         self.leads = [report(f"Title {i}", f"https://example.org/{i}", f"Source text for story {i} and its details.")
                       for i in range(7)]
         self.rows = [{"id": i, "headline": f"Story {i}", "evidence": f"Source text for story {i}",
@@ -41,7 +44,7 @@ class EditorialProviderTests(unittest.TestCase):
     def generate(self, primary="primary", backup="backup"):
         return prepare_drafts(self.leads, [], DAY, list(range(7)), gemini_key=primary, openrouter_key=backup)
 
-    @patch.dict("os.environ", {"GEMINI_MODEL": ""})
+    @patch.dict("os.environ", {"GEMINI_MODELS": "", "GEMINI_MODEL": ""})
     def test_gemini_only_when_complete(self, post):
         post.return_value = self.reply(self.rows)
         drafts, status = self.generate()
@@ -52,10 +55,20 @@ class EditorialProviderTests(unittest.TestCase):
         self.assertEqual(options["headers"]["Authorization"], "Bearer primary")
         self.assertFalse(options["allow_redirects"])
         self.assertEqual(options["timeout"], (10, 240))
-        self.assertEqual(options["json"]["model"], DEFAULT_GEMINI_MODEL)
+        self.assertEqual(options["json"]["model"], DEFAULT_GEMINI_MODELS[0])
         self.assertNotIn("provider", options["json"])
         self.assertIn("Google AI Studio", status)
         self.assertNotIn("OpenRouter", status)
+
+    @patch.dict("os.environ", {"GEMINI_MODELS": "first,second\nfirst，third",
+                               "GEMINI_MODEL": "ignored", "OPENROUTER_MODELS": "backup-a\nbackup-b"})
+    def test_configured_priority(self, post):
+        self.assertEqual([m[3] for m in editorial_models("a", "b")],
+                         ["first", "second", "third", "backup-a", "backup-b"])
+        post.side_effect = [requests.Timeout(), self.reply(self.rows[:3]), self.reply(self.rows[3:])]
+        drafts, _ = self.generate()
+        self.assertEqual([call.args[0] for call in post.call_args_list], [GEMINI_ENDPOINT] * 3)
+        self.assertEqual([d["model"] for d in drafts.values()], ["second"] * 3 + ["third"] * 4)
 
     def test_invalid_evidence_only_resubmits_rejected_story(self, post):
         initial = [*self.rows[:6], {**self.rows[6], "evidence": "unsupported"}]
@@ -85,7 +98,7 @@ class EditorialProviderTests(unittest.TestCase):
                 self.assertEqual(drafts[0]["provider"], "OpenRouter")
                 self.assertNotIn("Bearer", status)
 
-    @patch.dict("os.environ", {"GEMINI_MODEL": "override-model"})
+    @patch.dict("os.environ", {"GEMINI_MODELS": "", "GEMINI_MODEL": "override-model"})
     def test_single_provider_and_no_keys(self, post):
         post.return_value = self.reply(self.rows)
         self.assertEqual(len(self.generate(backup="")[0]), 7)
