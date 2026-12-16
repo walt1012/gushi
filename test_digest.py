@@ -1,0 +1,96 @@
+"""Offline regression tests for the daily digest."""
+
+from datetime import date
+import unittest
+from unittest.mock import Mock, patch
+
+from digest import editorial_pool, model_candidates
+from history_today import historical_facts, history_event_for
+from qianfan import MAX_CALLS, Search, find_news, news_queries, public_url
+
+DAY = date(2026, 12, 16)
+
+
+def report(title, url, text, published="2026-12-15"):
+    return {"title": title, "url": url, "published_on": published, "text": text,
+            "host": url.split("/")[2], "source": "Example", "feed": "Example", "detail": "article_read"}
+
+
+class SearchTests(unittest.TestCase):
+    def test_site_scope_and_recency(self):
+        search = Search("test")
+        search.session = Mock()
+        response = search.session.post.return_value
+        response.status_code = 200
+        response.json.return_value = {"references": [
+            {"url": "https://mp.weixin.qq.com/s/example"},
+            {"url": "https://mp.weixin.qq.com.example.com/other"},
+        ]}
+        self.assertEqual(len(search.query("wechat", "test")), 1)
+        body = search.session.post.call_args.kwargs["json"]
+        self.assertEqual(body["search_filter"]["match"]["site"], ["mp.weixin.qq.com"])
+        self.assertEqual(body["search_recency_filter"], "week")
+        self.assertEqual(public_url("http://www.example.com/p"), "https://www.example.com/p")
+        for bad in ("https://example.org@localhost/x", "file:///etc/test", "https://127.0.0.1/x"):
+            self.assertFalse(public_url(bad))
+
+    def test_queries_and_budget(self):
+        queries = list(news_queries(DAY))
+        self.assertEqual({channel for channel, _ in queries}, {"web", "wechat", "douyin"})
+        self.assertLessEqual(len(queries) + 4, MAX_CALLS)
+        search = Search("test")
+        search.session = Mock()
+        search.calls = MAX_CALLS
+        self.assertFalse(search.query("web", "test"))
+        search.session.post.assert_not_called()
+
+    @patch("qianfan.article_body", return_value="")
+    def test_social_and_unreadable_results_stay_out_of_the_draft(self, fetch):
+        search = Mock()
+        search.query.return_value = [
+            report("固始新闻", "https://www.douyin.com/note/1", "x" * 92),
+            report("固始公告", "https://mp.weixin.qq.com/s/2", "x" * 92),
+            report("外地消息", "https://example.org/3", "x" * 92),
+            report("固始旧闻", "https://example.org/4", "x" * 92, "2026-12-09"),
+        ]
+        rows = find_news(search, DAY)
+        self.assertEqual(len(rows), 2)
+        fetch.assert_called_once_with("https://mp.weixin.qq.com/s/2")
+        self.assertEqual(model_candidates(rows, []), [])
+
+    def test_reprints_and_same_title_different_projects(self):
+        text = " ".join(f"word{i}" for i in range(60))
+        title = "固始县水利局政府采购意向"
+        leads = [report("First", "https://example.org/1", text),
+                 report("Reprint", "https://example.org/2", text),
+                 report(title, "https://example.org/3", text + " 备注 1 供水管网"),
+                 report(title, "https://example.org/4", text + " 备注 1 渡槽维修")]
+        self.assertEqual(model_candidates(leads, []), [0, 2, 3])
+
+    def test_distinct_topics(self):
+        titles = ["道路除雪", "城管清雪", "雪天送热饭", "调研时强调", "直播招聘"]
+        rows = [report(t, f"https://example.org/{i}", "x" * 90) for i, t in enumerate(titles)]
+        selected = editorial_pool(rows, list(range(len(rows))))
+        self.assertEqual(set(selected), {0, 2, 4})
+
+    def test_cap(self):
+        leads = [report(f"Title {i}", f"https://example.org/{i}", str(i) * 55) for i in range(35)]
+        self.assertEqual(len(model_candidates(leads, [])), 30)
+
+    @patch("history_today.article_body")
+    def test_history_needs_an_exact_anniversary_and_support(self, fetch):
+        text = "1978年12月16日，中美两国政府发表建交公报。"
+        row = report("History", "https://example.org/1", text)
+        search = Mock()
+        search.query.return_value = [row]
+        fetch.return_value = ""
+        self.assertIsNone(history_event_for(DAY, search))
+        fetch.return_value = text
+        event = history_event_for(DAY, search)
+        self.assertEqual((event.year, event.url), (1978, row["url"]))
+        for other in ("2026年12月16日", "1978年12月15日", "1978年11月16日"):
+            self.assertEqual(list(historical_facts(other + text[11:], DAY)), [])
+
+
+if __name__ == "__main__":
+    unittest.main()

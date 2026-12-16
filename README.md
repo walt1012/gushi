@@ -5,10 +5,10 @@ Gushi Life Digest collects local news from Gushi County and uses OpenRouter to a
 ## Set up on GitHub
 
 1. Put the project files in the root of the repository's default branch, including `.github/workflows/digest.yml`.
-2. In **Settings → Secrets and variables → Actions**, add `OPENROUTER_API_KEY`. [GitHub Actions secrets](https://docs.github.com/en/actions/how-tos/write-workflows/choose-what-workflows-do/use-secrets) · [OpenRouter free models](https://openrouter.ai/openrouter/free)
+2. In **Settings → Secrets and variables → Actions**, add `OPENROUTER_API_KEY` and `QIANFAN_API_KEY` as separate repository secrets. [Baidu Qianfan search](https://cloud.baidu.com/doc/qianfan/s/nmweljpt3) · [GitHub Actions secrets](https://docs.github.com/en/actions/how-tos/write-workflows/choose-what-workflows-do/use-secrets) · [OpenRouter free models](https://openrouter.ai/openrouter/free)
 3. Open **Actions → Gushi Life Digest → Run workflow** and use the default inputs to collect live reports. The workflow is scheduled for 07:17 China Standard Time (UTC+8) every day. [GitHub Actions schedule](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#schedule)
 
-Download the `gushi-digest-*` archive from the run's **Artifacts**. Open `preview.html` to see the complete layout, open `wechat.html` to copy the article, and read `review.md` to verify source links and excerpts. The archive also includes the issue's `cover.jpg` and the `edition.json` payload for WeChat draft sync.
+Download the `gushi-digest-*` archive from the run's **Artifacts**. Open `preview.html` to see the complete layout, open `wechat.html` to copy the article, and read `review.md` to verify source links and excerpts. Use `candidates.json` to see the shortlist and which reports were selected. The archive also includes the issue's `cover.jpg` and the `edition.json` payload for WeChat draft sync.
 
 Live editions use a different photo of Gushi for each day of a prepared week and use the photo rotation when a weekly batch is unavailable. Rebuilding an issue on the same date keeps its photo. Each issue includes the photographer's name, the year, and the license. The demo uses the original Shi River photo.
 
@@ -33,15 +33,25 @@ Open `dist/preview.html` or `dist/wechat.html` in a browser. The `--demo` flag u
 
 ## Collect and edit stories
 
-The public sources are listed in `sources.json`. The defaults are the Xinyang channel of Henan County Economy Network, the Gushi channel of Dahe Cailifang, the Gushi section of the Henan Government Procurement Network, the Henan channel of CRI Online, and the Henan site of China Education Online. The workflow looks for reports from the past seven days with a publication date and article text.
+The five fixed feeds in [sources.json](sources.json) run alongside Baidu Qianfan Standard search. The defaults are the Xinyang channel of Henan County Economy Network, the Gushi channel of Dahe Cailifang, the Gushi section of the Henan Government Procurement Network, the Henan channel of CRI Online, and the Henan site of China Education Online. The workflow looks for reports from the past seven days with a publication date and article text.
 
-OpenRouter selects stories, writes headlines and copy, and returns a short excerpt from each source for fact-checking. Headlines lead with what happened and use full proper names where needed. The script takes original links from the collected reports and adds the edited copy to the draft. An issue can contain fewer than seven stories when there are fewer usable reports. If the key is missing or the models are unavailable, `review.md` still lists the reports collected for review.
+[Search queries](search_queries.json) cover the open web, public WeChat articles on `mp.weixin.qq.com`, and public Douyin pages on `douyin.com`. Two topics rotate each day. Social leads can trigger up to two follow-up web searches. The shared budget for news and history is 23 requests per live build, including manual builds. A missing key, quota error or outage leaves the fixed feeds available. Check the provider console for your actual quota and billing settings.
+
+Raw search hits include repeats. The review notes keep local leads with a recent date, including social posts that need confirmation. Douyin posts and unreadable pages stay out of the draft. The search client reads public articles without forwarding credentials and compares the body with the search result. An accessible article found through a follow-up query can qualify on its own.
+
+The editor aims for 20–30 candidates and seven distinct stories. It removes repeated links, titles and near-identical articles, distinguishes projects with shared procurement titles, and interleaves sources up to 30 candidates. OpenRouter ranks these by relevance, freshness and variety. Drafts must include a matching source excerpt. The renderer attaches the source link from the original record. The issue can be shorter if evidence or model availability is limited.
+
+Before drafting, the editor sets aside routine meetings and commentary, groups snow removal coverage and limits procurement stories. OpenRouter can provide two reserves for the seven slots. When the first model supplies too few usable drafts, additional free models can fill the gaps.
+
+To re-edit today's shortlist without new Qianfan requests, set `redraft_run_id` to the numeric ID of a successful live run on the default branch. The job re-reads the original pages, keeps the previous history item, and generates a preview only. A source that is no longer accessible can drop out of the shortlist.
 
 To give a verified story priority, add it to `inbox.json` with `title`, `posted_on`, `source`, `url`, and `paragraphs`. Set `"lead": true` for a lead story. See `demo.json` for examples. When running manually, use `notice_text` and `notice_url` to submit a flyer or notice for review. The result appears in `review.md`.
 
-At the end of each issue, On This Day features one event from Chinese Wikipedia for the issue's month and day, along with its source. Rebuilding the same date selects the same event when the available entries are the same.
+On This Day uses Qianfan without the news time filter. It looks for an earlier year with the exact month and day, checks the event against its source page or a second publication, and uses the edition date to seed the draw. If no event passes, the preview flags the missing item in `review.md` and draft sync is skipped. The fixed demo uses no search calls.
 
 Existing stories using the `text` field can also be exported. Service outages and time-limited events can include `start`, `end`, and `cancelled`. Keep the same `id` when an arrangement changes. For public notices and on-the-ground reporting, use the status each source can confirm.
+
+To build locally, export both API keys in the process environment and run `python digest.py`. Run `python -m unittest -v` for offline tests.
 
 ## Sync to the WeChat draft box
 

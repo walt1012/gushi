@@ -4,7 +4,7 @@ import argparse
 import json
 import os
 import re
-from collections import defaultdict
+from collections import Counter, defaultdict
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta, timezone
@@ -402,9 +402,45 @@ def model_candidates(leads, confirmed):
     return mixed[:MODEL_CANDIDATE_LIMIT] + submissions
 
 
+# Sources can describe the same event with entirely different headlines.
+ROUTINE = re.compile(r"会议召开|会召开|召开.*会|研讨会|培训会|调研时|督导检查|党建|理论学习|梦想|随笔|评论[：:]")
+SNOW = re.compile(r"清雪|除雪|扫雪|扫冰|闻雪而动|融雪|铲雪")
+PUBLIC_SERVICE = re.compile(r"就业|招聘|带岗|停水|供水|供气|停电|通车|绕行|维修|招生|助学|义诊|补贴|救援|受困|送热饭|纠纷|地块|林地|排水|沟渠|农田")
+
+
+def editorial_pool(leads, indices):
+    """Retain different angles on local life while keeping repeated coverage out."""
+    def rank(i):
+        row = leads[i]
+        title = row["title"]
+        return (bool(PUBLIC_SERVICE.search(title)), row.get("published_on", ""), len(row["text"]))
+
+    pool = []
+    topics = Counter()
+    for i in sorted(indices, key=rank, reverse=True):
+        row = leads[i]
+        if row.get("submitted"):
+            pool.append(i)
+            continue
+        if ROUTINE.search(row["title"]):
+            continue
+        group = ""
+        if SNOW.search(row["title"]):
+            group = "snow"
+        elif "采购" in row["feed"]:
+            group = "procurement"
+        if group:
+            topics[group] += 1
+            if topics[group] > (2 if group == "procurement" else 1):
+                continue
+        pool.append(i)
+    return pool
+
+
 def prepare_drafts(leads, confirmed, key, day, indices):
     if not key:
         return {}, "OpenRouter is not configured. The original reports are listed below."
+    indices = editorial_pool(leads, indices)
     remaining = ISSUE_STORY_TARGET - len(confirmed)
     batch = {
         i: {"id": i, "headline": leads[i]["title"], "published_on": leads[i].get("published_on"),
@@ -436,7 +472,7 @@ def prepare_drafts(leads, confirmed, key, day, indices):
     }
     request = {
         "provider": {"require_parameters": True},
-        "max_tokens": 8000,
+        "max_tokens": 12000,
         "response_format": {
             "type": "json_schema",
             "json_schema": {"name": "local_news_drafts", "strict": True, "schema": schema},
@@ -446,7 +482,10 @@ def prepare_drafts(leads, confirmed, key, day, indices):
                 "role": "system",
                 "content": (
                     f"Edit the {day.isoformat()} local news digest for residents of Gushi County. "
-                    f"Select {remaining} distinct public stories whenever the sources support that many. "
+                    f"Choose {remaining} distinct public stories plus up to two reserve stories, in order of merit. "
+                    "Put concrete local facts first. No official praise, policy boilerplate or generic lessons. "
+                    "Return the exact evidence string including the original punctuation. "
+                    "Keep follow-up context and explain the outcome in plain language. "
                     "Rank by concrete impact on residents, freshness and variety. When several outlets describe "
                     "one incident or several departments respond to one storm, choose one account. "
                     "Prioritize useful local information, people and specific neighborhoods. Avoid a cluster "
@@ -490,7 +529,11 @@ def prepare_drafts(leads, confirmed, key, day, indices):
             payload["tool_choice"] = {"type": "function", "function": {"name": function["name"]}}
         drafts, status = drafts_from_openrouter(batch, key, payload, retry=model == "openrouter/free")
 
-        if drafts and (not best or usable(drafts) > usable(best)):
+        if best:
+            best.update({i: draft for i, draft in drafts.items() if i not in best})
+            if drafts:
+                best_status += "\n" + status
+        elif drafts:
             best, best_status = drafts, status
         if best and usable(best) >= min(remaining, usable(batch)):
             break
@@ -628,7 +671,7 @@ def review_text(checks, leads, problems, model_status, drafts, selected, candida
             parts.append(published)
         parts.append(LEAD_DETAIL_LABELS.get(lead["detail"], lead["detail"]))
         if index in candidates:
-            parts.append("已送审")
+            parts.append("已进入候选池")
         if index in selected:
             parts.append("已进入本期草稿")
         if lead["url"]:
@@ -645,6 +688,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--demo", action="store_true", help="Build the edition from the fixed-date sample stories")
     parser.add_argument("--date", type=date.fromisoformat, help="Build for the specified date at local midnight")
+    parser.add_argument("--redraft", type=Path, help="Re-read a same-day candidate archive")
     parser.add_argument("--out", type=Path, default=ROOT / "dist")
     options = parser.parse_args()
     if options.demo and options.date:
@@ -660,7 +704,11 @@ def main():
     items = confirmed[:ISSUE_STORY_TARGET]
     checks, leads, candidates = [], [], []
     history = DEMO_HISTORY if options.demo else None
-    if not options.demo:
+    search_stats = {}
+    if options.redraft and not options.demo:
+        from redraft import replay
+        checks, leads, history = replay(options.redraft, now.date())
+    elif not options.demo:
         with ThreadPoolExecutor(max_workers=1) as pool:
             fixed = pool.submit(collect, load_list(ROOT / "sources.json"), now.date())
             search = Search(os.getenv("QIANFAN_API_KEY", "").strip())
@@ -675,6 +723,8 @@ def main():
             checks, fixed_leads = fixed.result()
         leads = fixed_leads + leads
         checks.extend(search.reports())
+        search_stats = search.stats
+    if not options.demo:
         leads.sort(key=lambda entry: entry.get("published_on", ""), reverse=True)
         raw = os.getenv("DIGEST_NOTICE_TEXT", "")
         try:
@@ -729,7 +779,7 @@ def main():
             "title": headline, "content": article, "date": str(now.date()),
             "demo": options.demo, "entries": len(items), "modeled": len(model_items),
             "history": bool(history), "candidates": len(candidates), "leads": len(leads),
-            "search": {} if options.demo else search.stats,
+            "search": search_stats,
         }, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
     )
     print(f"Edition {now.date()} · {len(items)} stories ({len(model_items)} drafted by OpenRouter) · {len(candidates)} candidates · {len(leads)} leads")
