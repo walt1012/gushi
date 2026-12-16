@@ -605,7 +605,7 @@ def drafts_from_chat(batch, endpoint, key, request, *, retry):
                     headers={"Authorization": f"Bearer {key}"},
                     json=request,
                     allow_redirects=False,
-                    timeout=(5, 75),
+                    timeout=(10, 240) if endpoint == GEMINI_ENDPOINT else (5, 75),
                 )
             except (requests.Timeout, requests.ConnectionError):
                 if last_attempt:

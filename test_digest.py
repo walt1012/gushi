@@ -51,6 +51,7 @@ class EditorialProviderTests(unittest.TestCase):
         options = post.call_args.kwargs
         self.assertEqual(options["headers"]["Authorization"], "Bearer primary")
         self.assertFalse(options["allow_redirects"])
+        self.assertEqual(options["timeout"], (10, 240))
         self.assertEqual(options["json"]["model"], DEFAULT_GEMINI_MODEL)
         self.assertNotIn("provider", options["json"])
         self.assertIn("Google AI Studio", status)

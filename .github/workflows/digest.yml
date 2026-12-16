@@ -38,7 +38,7 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 16
+    timeout-minutes: 22
     outputs:
       artifact: ${{ steps.issue.outputs.artifact }}
       entries: ${{ steps.issue.outputs.entries }}
