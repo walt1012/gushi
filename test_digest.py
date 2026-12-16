@@ -4,7 +4,7 @@ from datetime import date
 import unittest
 from unittest.mock import Mock, patch
 
-from digest import editorial_pool, model_candidates, supported_details
+from digest import clean_draft_copy, editorial_pool, model_candidates, supported_details
 from history_today import historical_facts, history_event_for
 from qianfan import MAX_CALLS, Search, find_news, news_queries, public_url
 
@@ -79,6 +79,12 @@ class SearchTests(unittest.TestCase):
         self.assertFalse(supported_details("三场招聘", ["累计3900个岗位"], source))
         self.assertFalse(supported_details("徐集镇招聘", ["提供1365个岗位"], source))
         self.assertFalse(supported_details("雪夜招聘", ["提供1365个岗位"], source))
+
+    def test_quote_and_registration_cleanup(self):
+        source = "她说，孩子没事就好。"
+        self.assertEqual(clean_draft_copy("她说：“孩子没事就好”。", source), "她说：“孩子没事就好”。")
+        self.assertEqual(clean_draft_copy("她说：“孩子平安就好”。", source), "她说，孩子平安就好。")
+        self.assertEqual(clean_draft_copy("企业收到罚单。注册地址在小区。", source), "企业收到罚单。")
 
     def test_cap(self):
         leads = [report(f"Title {i}", f"https://example.org/{i}", str(i) * 55) for i in range(35)]

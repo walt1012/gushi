@@ -485,6 +485,8 @@ def prepare_drafts(leads, confirmed, key, day, indices):
                     f"Choose {remaining} distinct public stories plus up to two reserve stories, in order of merit. "
                     "Put concrete local facts first. No official praise, policy boilerplate or generic lessons. "
                     "Each story can use only its own source. Never invent a township, time of day or quote. "
+                    "Prefer indirect speech. Omit business registration details, street numbers, financial "
+                    "speculation, slogans and generic assessments. End with a concrete detail. "
                     "Copy numeric values precisely including decimals. Do not combine totals or round numbers. "
                     "Return the exact evidence string including the original punctuation. "
                     "Keep follow-up context and explain the outcome in plain language. "
@@ -543,6 +545,17 @@ def prepare_drafts(leads, confirmed, key, day, indices):
     if best:
         return best, "\n".join([best_status, *attempts])
     return {}, "\n\n".join(["No model drafts were generated. The original reports are listed below.", "\n".join(attempts)])
+
+
+def clean_draft_copy(text, source):
+    # Paraphrases must not be presented as verbatim quotations.
+    def quote(match):
+        words = match[1]
+        return f"“{words}”" if words in source else words
+
+    text = re.sub(r'[“"]([^“”"]{1,300})[”"]', quote, text)
+    text = re.sub(r"说：(?=[^“])", "说，", text)
+    return re.sub(r"(^|(?<=。))[^。]*(?:注册地址|统一社会信用代码|注册资本|财务冲击)[^。]*(?:。|$)", "", text).strip()
 
 
 def supported_details(headline, paragraphs, report):
@@ -620,7 +633,8 @@ def drafts_from_openrouter(batch, key, request, *, retry):
             paragraphs = row.get("paragraphs")
             if not isinstance(paragraphs, list):
                 continue
-            paragraphs = [clean(p) for p in paragraphs]
+            paragraphs = [clean_draft_copy(clean(p), batch[index]["body"]) for p in paragraphs]
+            paragraphs = [p for p in paragraphs if p]
             if (8 <= len(evidence) <= 72 and evidence in batch[index]["body"]
                     and 1 <= len(headline) <= 60 and 1 <= len(paragraphs) <= 2
                     and all(1 <= len(p) <= 360 for p in paragraphs)
