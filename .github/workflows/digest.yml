@@ -33,7 +33,7 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 12
+    timeout-minutes: 16
     outputs:
       artifact: ${{ steps.issue.outputs.artifact }}
       entries: ${{ steps.issue.outputs.entries }}
@@ -51,6 +51,7 @@ jobs:
         id: issue
         env:
           DEMO: ${{ inputs.demo }}
+          QIANFAN_API_KEY: ${{ secrets.QIANFAN_API_KEY }}
           OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
           DIGEST_NOTICE_TEXT: ${{ inputs.notice_text }}
           DIGEST_NOTICE_URL: ${{ inputs.notice_url }}
@@ -75,7 +76,10 @@ jobs:
           history = "ready" if edition["history"] else "missing"
           with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as summary:
               print(f"## Gushi Life Digest - {edition['date']}\n", file=summary)
-              print(f"Stories · {edition['entries']} total · {edition['modeled']} drafted by OpenRouter", file=summary)
+              print(f"Selection · {edition['leads']} leads · {edition['candidates']} candidates", file=summary)
+              for channel, totals in edition["search"].items():
+                  print(f"- Qianfan {channel} · {totals.get('calls', 0)} queries · {totals.get('hits', 0)} results · {totals.get('errors', 0)} errors", file=summary)
+              print(f"\nStories · {edition['entries']} total · {edition['modeled']} drafted by OpenRouter", file=summary)
               print(f"On This Day · {history}", file=summary)
               print(f"Download `{artifact}` for the preview, WeChat draft, and editorial notes.", file=summary)
           PY

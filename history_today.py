@@ -1,12 +1,10 @@
-"""Choose one past event for the issue's calendar date."""
+"""Pick a dated event from historical sources discovered through Qianfan."""
 
 import re
 from dataclasses import dataclass
 from random import Random
-from urllib.parse import quote
 
-import requests
-from bs4 import BeautifulSoup
+from qianfan import QUERIES, article_body, channel_for, grams
 
 
 @dataclass(frozen=True)
@@ -26,59 +24,49 @@ DEMO_HISTORY = HistoryEvent(
 )
 
 
-def history_event_for(day):
-    title = f"{day.month}月{day.day}日"
-    try:
-        response = requests.get(
-            "https://zh.wikipedia.org/w/api.php",
-            params={
-                "action": "parse",
-                "page": title,
-                "prop": "text",
-                "variant": "zh-hans",
-                "redirects": 1,
-                "format": "json",
-                "formatversion": 2,
-            },
-            headers={"User-Agent": "GushiLifeDigest/1.0 (editorial digest; https://openai.com/codex/)"},
-            timeout=(4, 8),
-        )
-        response.raise_for_status()
-        text = response.json()["parse"]["text"]
-    except (requests.RequestException, KeyError, TypeError, ValueError):
-        return None
-    if not isinstance(text, str):
-        return None
-
-    page = BeautifulSoup(text, "html.parser")
-    heading = page.select_one('h2[id="大事记"], h2[id="大事記"]')
-    if heading is None:
-        return None
-
-    events = set()
-    for entry in heading.find_all_next(["h2", "li"]):
-        if entry.name == "h2":
-            break
-        if entry.find_parent("li") or entry.find("li"):
+def historical_facts(text, day):
+    stamp = rf"(?<!\d)([1-9]\d{{2,3}})年\s*0?{day.month}月\s*0?{day.day}日"
+    for match in re.finditer(stamp, text):
+        year = int(match[1])
+        if year >= day.year:
             continue
-        for footnote in entry.select("sup.reference, .mw-editsection"):
-            footnote.decompose()
-        line = " ".join(entry.get_text().split())
-        match = re.fullmatch(r"(前?[0-9]{1,4})年\s*[：:]\s*(.{1,160})", line)
-        if match:
-            year_text, description = match.groups()
-            year = int(year_text.replace("前", "-"))
-            if year and year < day.year:
-                events.add((year, description))
+        tail = text[match.end():].lstrip(" ，、,:：-")
+        sentence = re.match(r"([^。！？…\n]{9,80})[。！]", tail)
+        if not sentence:
+            continue
+        body = sentence[1].strip()
+        if (re.search(r"\d{3,4}年\d{1,2}月\d{1,2}日|[\[\]#@<>]|http|扫码|关注|点击|来源|记者|编辑|广告|转发|农历|星期|(?:今日|今天|昨日|日前)", body)
+                or len(re.findall(r"[\u4e00-\u9fff]", body)) < 8):
+            continue
+        yield year, body.replace(",", "，") + "。"
 
-    if not events:
-        return None
 
-    year, description = Random(day.isoformat()).choice(sorted(events))
-    return HistoryEvent(
-        year,
-        description,
-        "中文维基百科",
-        f"https://zh.wikipedia.org/zh-cn/{quote(title)}#{quote(heading['id'])}",
-        "https://creativecommons.org/licenses/by-sa/4.0/",
-    )
+def history_event_for(day, search):
+    label = f"{day.month}月{day.day}日"
+    refs = {}
+    for query in QUERIES["history"]:
+        for row in search.query("history", query.format(date=label)):
+            if channel_for(row["host"]) != "douyin" and "weibo." not in row["host"]:
+                refs[row["url"]] = row
+    candidates = [(year, text, ref) for ref in refs.values()
+                  for year, text in historical_facts(ref["text"], day)]
+    rng = Random(day.isoformat())
+    rng.shuffle(candidates)
+    # Prefer accessible publications. A date in a search snippet alone is insufficient.
+    checked = {}
+    for year, text, ref in sorted(candidates, key=lambda item: channel_for(item[2]["host"]) != "web"):
+        url = ref["url"]
+        if url not in checked and len(checked) < 5:
+            checked[url] = list(historical_facts(article_body(url), day))
+        for other_year, sentence in checked.get(url, []):
+            if other_year == year and len(grams(text, 3) & grams(sentence, 3)) >= 5:
+                return HistoryEvent(year, sentence, ref["source"], url)
+    # Look for a second publication explicitly recording the same event and date.
+    for year, text, ref in candidates[:2]:
+        for other in search.query("history", f"{year}年{label} {text[:18]}"):
+            if other["host"] == ref["host"] or channel_for(other["host"]) != "web":
+                continue
+            for y, sentence in historical_facts(other["text"], day):
+                if y == year and len(grams(text, 3) & grams(sentence, 3)) >= 5:
+                    return HistoryEvent(year, sentence, other["source"], other["url"])
+    return None

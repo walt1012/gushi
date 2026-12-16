@@ -19,6 +19,7 @@ import requests
 from bs4 import BeautifulSoup
 
 from history_today import DEMO_HISTORY, history_event_for
+from qianfan import Search, find_news, grams
 from news_layout import (
     ASSETS, COVER_FILENAME, MASTHEAD, cover_credit, cover_for, issue_date, preview_html,
     render_history, render_stories, wechat_html,
@@ -29,7 +30,7 @@ ROOT = Path(__file__).resolve().parent
 CHINA = timezone(timedelta(hours=8))
 DEMO_DAY = date(2026, 12, 15)
 ISSUE_STORY_TARGET = 7
-MODEL_CANDIDATE_LIMIT = 16
+MODEL_CANDIDATE_LIMIT = 30
 NEMOTRON_ULTRA_MODEL = "nvidia/nemotron-3-ultra-550b-a55b:free"
 OPENROUTER_MODELS = (
     ("~z-ai/glm-latest:free", "low"),
@@ -39,6 +40,7 @@ OPENROUTER_MODELS = (
     ("openrouter/free", "none"),
 )
 LEAD_DETAIL_LABELS = {
+    "search_snippet": "搜索线索，未核实正文，不入稿",
     "listing_summary": "栏目摘要",
     "article_unavailable": "正文读取失败，保留栏目原文",
     "article_read": "正文已读取",
@@ -356,19 +358,43 @@ def submitted_lead(text, url):
     }
 
 
+def story_title_key(title):
+    return re.sub(r"[^\w]+", "", local_headline(title)).casefold()
+
+
+def candidate_text(lead):
+    # A procurement office can post several different projects with the same listing title.
+    if "政府采购意向" in lead["title"] and "备注 1 " in lead["text"]:
+        return lead["text"].split("备注 1 ", 1)[1].split("本次公开", 1)[0].strip()
+    return lead["text"]
+
+
 def model_candidates(leads, confirmed):
     published_urls = {item.url for item in confirmed}
     published_titles = {story_title_key(item.title) for item in confirmed}
     feeds = defaultdict(list)
     submissions = []
+    seen = []
     for index, lead in enumerate(leads):
         if lead.get("submitted"):
             submissions.append(index)
             continue
-        title = story_title_key(lead["title"])
-        if (lead["detail"] != "article_read" or not lead.get("published_on") or len(lead["text"]) < 45
-                or lead["url"] in published_urls or title in published_titles):
+        if (lead["detail"] != "article_read" or not lead.get("published_on")
+                or len(lead["text"]) < 45 or lead["url"] in published_urls):
             continue
+        text = candidate_text(lead)
+        title = story_title_key(lead["title"])
+        if text != lead["text"]:
+            title += story_title_key(text[:55])
+        if not title or title in published_titles:
+            continue
+        words = grams(text[:1100], 7)
+        if len(words) > 40 and any(
+            len(words & other) > 0.54 * min(len(words), len(other)) for other in seen
+        ):
+            continue
+        if len(words) > 40:
+            seen.append(words)
         published_urls.add(lead["url"])
         published_titles.add(title)
         feeds[lead["feed"]].append(index)
@@ -376,14 +402,9 @@ def model_candidates(leads, confirmed):
     return mixed[:MODEL_CANDIDATE_LIMIT] + submissions
 
 
-def story_title_key(title):
-    return re.sub(r"[^\w]+", "", local_headline(title)).casefold()
-
-
-def prepare_drafts(leads, confirmed, key, day):
+def prepare_drafts(leads, confirmed, key, day, indices):
     if not key:
         return {}, "OpenRouter is not configured. The original reports are listed below."
-    indices = model_candidates(leads, confirmed)
     remaining = ISSUE_STORY_TARGET - len(confirmed)
     batch = {
         i: {"id": i, "headline": leads[i]["title"], "published_on": leads[i].get("published_on"),
@@ -425,7 +446,12 @@ def prepare_drafts(leads, confirmed, key, day):
                 "role": "system",
                 "content": (
                     f"Edit the {day.isoformat()} local news digest for residents of Gushi County. "
-                    f"Choose up to {remaining} public reports based on local relevance, timeliness, and variety. "
+                    f"Select {remaining} distinct public stories whenever the sources support that many. "
+                    "Rank by concrete impact on residents, freshness and variety. When several outlets describe "
+                    "one incident or several departments respond to one storm, choose one account. "
+                    "Prioritize useful local information, people and specific neighborhoods. Avoid a cluster "
+                    "of procurement items. Budget proposals are not approved projects, job openings or contracts. "
+                    "Never infer that a place is in Gushi just because a local agency was involved. "
                     "Use the most informative source for each event. Skip routine meetings, slogans, and publicity "
                     "without concrete news. For notices, lead with where, when, and who is affected. "
                     "For stories about people, explain what happened. Write a specific headline and one or two "
@@ -443,7 +469,12 @@ def prepare_drafts(leads, confirmed, key, day):
             {"role": "user", "content": json.dumps(list(batch.values()), ensure_ascii=False)},
         ],
     }
+    def usable(result):
+        return sum(not leads[i].get("submitted") for i in result)
+
     attempts = []
+    best = {}
+    best_status = ""
     for model, effort in OPENROUTER_MODELS:
         payload = {**request, "model": model}
         if effort is not None:
@@ -458,11 +489,14 @@ def prepare_drafts(leads, confirmed, key, day):
             payload["tools"] = [{"type": "function", "function": function}]
             payload["tool_choice"] = {"type": "function", "function": {"name": function["name"]}}
         drafts, status = drafts_from_openrouter(batch, key, payload, retry=model == "openrouter/free")
-        if drafts:
-            if attempts:
-                status += "\n\n" + "\n".join(attempts)
-            return drafts, status
+
+        if drafts and (not best or usable(drafts) > usable(best)):
+            best, best_status = drafts, status
+        if best and usable(best) >= min(remaining, usable(batch)):
+            break
         attempts.append(f"- `{model}` · {status}")
+    if best:
+        return best, "\n".join([best_status, *attempts])
     return {}, "\n\n".join(["No model drafts were generated. The original reports are listed below.", "\n".join(attempts)])
 
 
@@ -572,7 +606,7 @@ def format_local_time(value):
     return f"{day} {value:%H:%M}" if isinstance(value, datetime) else day
 
 
-def review_text(checks, leads, problems, model_status, drafts, selected):
+def review_text(checks, leads, problems, model_status, drafts, selected, candidates):
     lines = ["# 采集与核对", "", model_status, "", "## 栏目状态", ""]
     for name, status in checks:
         lines.extend([f"{name} · {status}", ""])
@@ -587,12 +621,14 @@ def review_text(checks, leads, problems, model_status, drafts, selected):
             for paragraph in draft["paragraphs"]:
                 lines.extend([escape(paragraph), ""])
             lines.extend([f"原文摘录「{escape(draft['evidence'])}」", ""])
-        elif lead.get("submitted"):
+        elif lead.get("submitted") or lead["detail"] == "search_snippet":
             lines.extend([escape(lead["text"][:320]), ""])
         parts = [escape(lead["source"])]
         if published := lead.get("published_on"):
             parts.append(published)
         parts.append(LEAD_DETAIL_LABELS.get(lead["detail"], lead["detail"]))
+        if index in candidates:
+            parts.append("已送审")
         if index in selected:
             parts.append("已进入本期草稿")
         if lead["url"]:
@@ -622,8 +658,23 @@ def main():
     else:
         confirmed, problems = confirmed_notices(load_list(ROOT / "inbox.json"), now)
     items = confirmed[:ISSUE_STORY_TARGET]
-    checks, leads = ([], []) if options.demo else collect(load_list(ROOT / "sources.json"), now.date())
+    checks, leads, candidates = [], [], []
+    history = DEMO_HISTORY if options.demo else None
     if not options.demo:
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            fixed = pool.submit(collect, load_list(ROOT / "sources.json"), now.date())
+            search = Search(os.getenv("QIANFAN_API_KEY", "").strip())
+            try:
+                if not search.key:
+                    problems.append("Qianfan search is not configured.")
+                else:
+                    history = history_event_for(now.date(), search)
+                    leads = find_news(search, now.date())
+            finally:
+                search.session.close()
+            checks, fixed_leads = fixed.result()
+        leads = fixed_leads + leads
+        checks.extend(search.reports())
         leads.sort(key=lambda entry: entry.get("published_on", ""), reverse=True)
         raw = os.getenv("DIGEST_NOTICE_TEXT", "")
         try:
@@ -637,16 +688,17 @@ def main():
     if options.demo:
         drafts, model_status = {}, "This edition uses the manually written sample stories."
     else:
-        drafts, model_status = prepare_drafts(leads, items, key, now.date())
+        indices = model_candidates(leads, items)
+        candidates = [i for i in indices if not leads[i].get("submitted")]
+        drafts, model_status = prepare_drafts(leads, items, key, now.date(), indices)
     model_items, selected = draft_stories(leads, drafts, items)
     items.extend(model_items)
     headline = f"{MASTHEAD} · {issue_date(now.date())}"
     article = render_stories(items)
-    history = DEMO_HISTORY if options.demo else history_event_for(now.date())
     if history:
         article += "\n" + render_history(now.date(), history)
     else:
-        problems.append("No usable entry was found for On This Day.")
+        problems.append("No dated Qianfan source could be verified for On This Day.")
     cover = cover_for(now.date(), demo=options.demo)
     article += (
         '\n<p style="margin:24px 0 0;color:#52646b;font-size:12px;line-height:1.6">'
@@ -661,16 +713,26 @@ def main():
     )
     copyfile(ASSETS / cover["file"], options.out / COVER_FILENAME)
     (options.out / "review.md").write_text(
-        review_text(checks, leads, problems, model_status, drafts, selected), encoding="utf-8"
+        review_text(checks, leads, problems, model_status, drafts, selected, candidates), encoding="utf-8"
+    )
+    audit = [
+        {"title": leads[i]["title"], "source": leads[i]["source"], "url": leads[i]["url"],
+         "channel": leads[i].get("channel", "fixed"), "date": leads[i]["published_on"],
+         "excerpt": candidate_text(leads[i])[:140], "selected": i in selected}
+        for i in candidates
+    ]
+    (options.out / "candidates.json").write_text(
+        json.dumps(audit, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
     )
     (options.out / "edition.json").write_text(
         json.dumps({
             "title": headline, "content": article, "date": str(now.date()),
             "demo": options.demo, "entries": len(items), "modeled": len(model_items),
-            "history": bool(history),
+            "history": bool(history), "candidates": len(candidates), "leads": len(leads),
+            "search": {} if options.demo else search.stats,
         }, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
     )
-    print(f"Edition {now.date()} · {len(items)} stories ({len(model_items)} drafted by OpenRouter) · {len(leads)} leads")
+    print(f"Edition {now.date()} · {len(items)} stories ({len(model_items)} drafted by OpenRouter) · {len(candidates)} candidates · {len(leads)} leads")
     for name, status in checks:
         print(f"{name} · {status}")
 
