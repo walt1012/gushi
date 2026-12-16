@@ -61,23 +61,14 @@ jobs:
   notify:
     needs: check
     if: needs.check.outputs.sha != ''
-    runs-on: ubuntu-latest
-    timeout-minutes: 3
-    steps:
-      - name: Mention the repository owner on the new commit
-        env:
-          GH_TOKEN: ${{ github.token }}
-          SHA: ${{ needs.check.outputs.sha }}
-          ADDED: ${{ needs.check.outputs.added }}
-          REMOVED: ${{ needs.check.outputs.removed }}
-          TOTAL: ${{ needs.check.outputs.total }}
-        shell: bash
-        run: |
-          url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY"
-          body="@$GITHUB_REPOSITORY_OWNER GitHub Actions IPv4 ranges changed.
+    permissions:
+      issues: write
+    uses: ./.github/workflows/urgent-issue.yml
+    with:
+      subject: GitHub Actions IPv4 allowlist changed (+${{ needs.check.outputs.added }}, -${{ needs.check.outputs.removed }}) · ${{ needs.check.outputs.sha }}
+      message: |
+        Review the WeChat IP allowlist. GitHub Actions IPv4 ranges have changed.
 
-          **Allowlist entries** · $ADDED added · $REMOVED removed · $TOTAL total
+        **Allowlist entries** · ${{ needs.check.outputs.added }} added · ${{ needs.check.outputs.removed }} removed · ${{ needs.check.outputs.total }} total
 
-          [Copy the updated TXT]($url/raw/$SHA/github-actions-ipv4.txt) · [Review changes]($url/commit/$SHA)"
-          gh api --method POST "repos/$GITHUB_REPOSITORY/commits/$SHA/comments" \
-            -f body="$body" --jq .html_url
+        [Copy the updated TXT](${{ github.server_url }}/${{ github.repository }}/raw/${{ needs.check.outputs.sha }}/github-actions-ipv4.txt) · [Review changes](${{ github.server_url }}/${{ github.repository }}/commit/${{ needs.check.outputs.sha }})

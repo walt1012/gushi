@@ -12,7 +12,7 @@ Download the `gushi-digest-*` archive from the run's **Artifacts**. Open `previe
 
 Live editions use a different photo of Gushi for each day of a prepared week and use the photo rotation when a weekly batch is unavailable. Rebuilding an issue on the same date keeps its photo. Each issue includes the photographer's name, the year, and the license. The demo uses the original Shi River photo.
 
-## Editorial failure alerts
+## Urgent notifications
 
 If eligible public reports need editing and neither Google AI Studio nor OpenRouter produces a usable story, the build saves the review files, blocks WeChat sync, and fails. Missing API keys count as unavailable providers. A partial edition, a successful fallback, an empty shortlist, and demo runs do not trigger this alert.
 
@@ -24,7 +24,7 @@ On the default branch a separate job opens one public issue per failed run with 
 
 The workflow only commits when the merged [plain-text allowlist](github-actions-ipv4.txt) changes. It contains one IPv4 address or CIDR per line for the WeChat IP allowlist field. The [JSON snapshot](github-actions-ipv4.json) records the time, source counts, and observed runner IPv4 of the last change. A different runner IP or timestamp alone never triggers a commit.
 
-After a successful push, the bot mentions the repository owner in a commit comment with entry counts and links to the TXT and diff. Enable **Email** for **Participating, @mentions and custom** in [GitHub notification settings](https://github.com/settings/notifications) to receive these alerts at your GitHub notification address. If the comment fails, re-run the failed notification job.
+After pushing a changed allowlist, the bot opens an `[URGENT]` issue and mentions the owner using the same notification settings as editorial failures. The issue includes entry counts, a direct TXT link and the commit diff. The commit SHA prevents duplicate mentions when retrying the notification job.
 
 **Weekly Cover Update** runs on Sundays at 06:41 China Standard Time (UTC+8). It prepares seven different covers for the following Monday through Sunday. It adds licensed images from Wikimedia Commons and fills any remaining days from the [cover catalog](assets/covers.json). The workflow keeps each week's cover selection once it is set. [Gushi County photos on Wikimedia Commons](https://commons.wikimedia.org/wiki/Category:Gushi_County)
 
@@ -48,6 +48,14 @@ Raw search hits include repeats. The review notes keep local leads with a recent
 The editor aims for 20–30 candidates and seven distinct stories. It removes repeated links, titles and near-identical articles, distinguishes projects with shared procurement titles, and interleaves sources up to 30 candidates. The editorial model ranks these by relevance, freshness and variety. Drafts must include a matching source excerpt. The renderer attaches the source link from the original record. The issue can be shorter if evidence or model availability is limited.
 
 Before drafting, the editor sets aside routine meetings and commentary, groups snow removal coverage and limits procurement stories. The model can provide two reserves for the seven slots.
+
+### Repeat checks
+
+Each live build checks the past 30 days of selected stories from successful default-branch runs. A small `gushi-stories-*` artifact carries the rolling list across runners. The first build can import selected stories from older digest archives that are still available. The archive tracks stories included in finished editions, since the final WeChat publication happens outside this workflow. Demo builds, shortlist re-edits and unselected candidates do not add records. A same-day rebuild can revise the same issue. The Actions demo runs the tests and verifies read access to previous editions without filtering the sample or saving it to history.
+
+The editor checks original URLs, normalized source and final headlines, and overlapping passages before ranking and again during editing. It shares earlier headlines with the model to catch rewritten accounts. A cancellation can update a previous notice. When only a few new reports qualify, the edition stays short. If all stories are repeats, the workflow skips WeChat sync without raising a provider alert. The build summary counts skipped repeats and `review.md` shows matched dates for excluded leads.
+
+Local builds reuse `dist/story-history.json` automatically. To use an archive from Actions, pass `--story-history path/to/story-history.json`.
 
 ### Editorial providers
 

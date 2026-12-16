@@ -18,6 +18,7 @@ from urllib.parse import urljoin, urlsplit
 import requests
 from bs4 import BeautifulSoup
 
+from story_history import FILENAME, StoryIndex, canonical_url, previous, record
 from history_today import DEMO_HISTORY, history_event_for
 from qianfan import Search, find_news, grams
 from news_layout import (
@@ -372,8 +373,8 @@ def candidate_text(lead):
     return lead["text"]
 
 
-def model_candidates(leads, confirmed):
-    published_urls = {item.url for item in confirmed}
+def model_candidates(leads, confirmed, seen_stories=None):
+    published_urls = {canonical_url(item.url) for item in confirmed}
     published_titles = {story_title_key(item.title) for item in confirmed}
     feeds = defaultdict(list)
     submissions = []
@@ -383,9 +384,12 @@ def model_candidates(leads, confirmed):
             submissions.append(index)
             continue
         if (lead["detail"] != "article_read" or not lead.get("published_on")
-                or len(lead["text"]) < 45 or lead["url"] in published_urls):
+                or len(lead["text"]) < 45 or canonical_url(lead["url"]) in published_urls):
             continue
         text = candidate_text(lead)
+        if seen_stories and (day := seen_stories.match(lead["url"], lead["title"], text)):
+            seen_stories.excluded[index] = day
+            continue
         title = story_title_key(lead["title"])
         if text != lead["text"]:
             title += story_title_key(text[:55])
@@ -398,7 +402,7 @@ def model_candidates(leads, confirmed):
             continue
         if len(words) > 40:
             seen.append(words)
-        published_urls.add(lead["url"])
+        published_urls.add(canonical_url(lead["url"]))
         published_titles.add(title)
         feeds[lead["feed"]].append(index)
     mixed = [index for row in zip_longest(*feeds.values()) for index in row if index is not None]
@@ -458,7 +462,7 @@ def editorial_models(gemini_key, openrouter_key):
             yield "OpenRouter", OPENROUTER_ENDPOINT, openrouter_key, model, efforts.get(model)
 
 
-def prepare_drafts(leads, confirmed, day, indices, *, gemini_key, openrouter_key):
+def prepare_drafts(leads, confirmed, day, indices, *, gemini_key, openrouter_key, seen_stories=None):
     if not gemini_key and not openrouter_key:
         return {}, "No editorial API key configured. The original reports are listed below."
     remaining = ISSUE_STORY_TARGET - len(confirmed)
@@ -531,13 +535,20 @@ def prepare_drafts(leads, confirmed, day, indices, *, gemini_key, openrouter_key
     best = {}
     titles = {story_title_key(item.title) for item in confirmed}
     needed = min(remaining, sum(not item["submitted"] for item in batch.values()))
+    repeated = set()
     for provider, endpoint, key, model, effort in editorial_models(gemini_key, openrouter_key):
-        pending = {i: row for i, row in batch.items() if i not in best}
+        pending = {i: row for i, row in batch.items() if i not in best and i not in repeated}
         if not pending:
             break
+        prompt = instruction.format(count=needed)
+        data = list(pending.values())
+        if seen_stories and seen_stories.headlines:
+            prompt += (" Skip events in already_covered, including other outlets and rewritten headlines. "
+                       "A follow-up needs a specific new outcome. Use only the candidates as sources.")
+            data = {"already_covered": seen_stories.headlines, "candidates": data}
         payload = {**request, "model": model, "messages": [
-            {"role": "system", "content": instruction.format(count=needed)},
-            {"role": "user", "content": json.dumps(list(pending.values()), ensure_ascii=False)},
+            {"role": "system", "content": prompt},
+            {"role": "user", "content": json.dumps(data, ensure_ascii=False)},
         ]}
         if endpoint == GEMINI_ENDPOINT:
             if model.startswith("gemini-"):
@@ -565,6 +576,16 @@ def prepare_drafts(leads, confirmed, day, indices, *, gemini_key, openrouter_key
                 title = story_title_key(draft["headline"])
                 if not title or title in titles:
                     continue
+                if seen_stories:
+                    row = leads[index]
+                    copy = " ".join(draft["paragraphs"])
+                    day_seen = seen_stories.match(row["url"], draft["headline"], copy)
+                    if day_seen:
+                        seen_stories.excluded[index] = day_seen
+                        repeated.add(index)
+                        continue
+                    seen_stories.add({"day": str(day), "url": row["url"], "headline": draft["headline"],
+                                      "title": row["title"], "copy": copy, "excerpt": candidate_text(row)[:350]})
                 titles.add(title)
                 needed -= 1
             best[index] = {**draft, "provider": provider, "model": model}
@@ -714,7 +735,7 @@ def format_local_time(value):
     return f"{day} {value:%H:%M}" if isinstance(value, datetime) else day
 
 
-def review_text(checks, leads, problems, model_status, drafts, selected, candidates):
+def review_text(checks, leads, problems, model_status, drafts, selected, candidates, excluded):
     lines = ["# 采集与核对", "", model_status, "", "## 栏目状态", ""]
     for name, status in checks:
         lines.extend([f"{name} · {status}", ""])
@@ -735,6 +756,8 @@ def review_text(checks, leads, problems, model_status, drafts, selected, candida
         if published := lead.get("published_on"):
             parts.append(published)
         parts.append(LEAD_DETAIL_LABELS.get(lead["detail"], lead["detail"]))
+        if index in excluded:
+            parts.append(f"与 {excluded[index]} 入选新闻重复，已跳过")
         if index in candidates:
             parts.append("已进入候选池")
         if index in selected:
@@ -754,6 +777,7 @@ def main():
     parser.add_argument("--demo", action="store_true", help="Build the edition from the fixed-date sample stories")
     parser.add_argument("--date", type=date.fromisoformat, help="Build for the specified date at local midnight")
     parser.add_argument("--redraft", type=Path, help="Re-read a same-day candidate archive")
+    parser.add_argument("--story-history", type=Path, help="Selected stories from prior editions")
     parser.add_argument("--out", type=Path, default=ROOT / "dist")
     options = parser.parse_args()
     if options.demo and options.date:
@@ -766,7 +790,20 @@ def main():
         problems = []
     else:
         confirmed, problems = confirmed_notices(load_list(ROOT / "inbox.json"), now)
-    items = confirmed[:ISSUE_STORY_TARGET]
+    archive = options.story_history or options.out / FILENAME
+    records = [] if options.demo or (not options.story_history and not archive.exists()) else load_list(archive)
+    prior = previous(records, now.date())
+    seen_stories = StoryIndex(prior)
+    items = []
+    skipped_notices = 0
+    for item in confirmed:
+        if not options.demo and seen_stories.match(item.url, item.title, item.text, item.cancelled):
+            skipped_notices += 1
+            continue
+        items.append(item)
+        seen_stories.add(record(now.date(), item))
+        if len(items) == ISSUE_STORY_TARGET:
+            break
     checks, leads, candidates = [], [], []
     history = DEMO_HISTORY if options.demo else None
     search_stats = {}
@@ -799,22 +836,23 @@ def main():
             problems.append("The submitted notice link is invalid. The notice text was kept.")
         if clip:
             leads.insert(0, clip)
-    editing_required = False
+    pool = []
     if options.demo:
         drafts, model_status = {}, "This edition uses the manually written sample stories."
     else:
-        indices = model_candidates(leads, items)
+        indices = model_candidates(leads, items, seen_stories)
         candidates = [i for i in indices if not leads[i].get("submitted")]
         pool = editorial_pool(leads, indices)
-        editing_required = len(items) < ISSUE_STORY_TARGET and any(
-            not leads[i].get("submitted") for i in pool
-        )
         drafts, model_status = prepare_drafts(
-            leads, items, now.date(), pool,
+            leads, items, now.date(), pool, seen_stories=seen_stories,
             gemini_key=os.getenv("GEMINI_API_KEY", "").strip(),
             openrouter_key=os.getenv("OPENROUTER_API_KEY", "").strip(),
         )
     model_items, selected = draft_stories(leads, drafts, items)
+    editorial_failed = len(items) < ISSUE_STORY_TARGET and not model_items and any(
+        not leads[i].get("submitted") and i not in seen_stories.excluded for i in pool
+    )
+    duplicate_count = skipped_notices + len(seen_stories.excluded)
     items.extend(model_items)
     providers = Counter(drafts[i]["provider"] for i in sorted(selected))
     headline = f"{MASTHEAD} · {issue_date(now.date())}"
@@ -837,7 +875,8 @@ def main():
     )
     copyfile(ASSETS / cover["file"], options.out / COVER_FILENAME)
     (options.out / "review.md").write_text(
-        review_text(checks, leads, problems, model_status, drafts, selected, candidates), encoding="utf-8"
+        review_text(checks, leads, problems, model_status, drafts, selected, candidates,
+                    seen_stories.excluded), encoding="utf-8"
     )
     audit = [
         {"title": leads[i]["title"], "source": leads[i]["source"], "url": leads[i]["url"],
@@ -850,12 +889,20 @@ def main():
     (options.out / "candidates.json").write_text(
         json.dumps(audit, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
     )
+    if not options.demo and not options.redraft and items and not editorial_failed:
+        sources = {leads[i]["url"]: {"title": leads[i]["title"], "excerpt": candidate_text(leads[i])}
+                   for i in selected}
+        today = {row["url"]: row for row in records if row["day"] == str(now.date())}
+        for item in items:
+            today[item.url] = record(now.date(), item, sources.get(item.url))
+        rows = prior + list(today.values())
+        (options.out / FILENAME).write_text(json.dumps(rows, ensure_ascii=False) + "\n", encoding="utf-8")
     (options.out / "edition.json").write_text(
         json.dumps({
             "title": headline, "content": article, "date": str(now.date()),
             "demo": options.demo, "entries": len(items), "modeled": len(model_items),
             "history": bool(history), "candidates": len(candidates), "leads": len(leads),
-            "editorial_failed": editing_required and not model_items,
+            "editorial_failed": editorial_failed, "story_history": len(prior), "duplicates": duplicate_count,
             "search": search_stats, "providers": providers,
         }, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
     )
