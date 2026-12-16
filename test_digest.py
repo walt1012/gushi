@@ -70,6 +70,18 @@ class EditorialProviderTests(unittest.TestCase):
         self.assertEqual([call.args[0] for call in post.call_args_list], [GEMINI_ENDPOINT] * 3)
         self.assertEqual([d["model"] for d in drafts.values()], ["second"] * 3 + ["third"] * 4)
 
+    @patch.dict("os.environ", {"GEMINI_MODELS": "", "GEMINI_MODEL": ""})
+    def test_default_order_before_openrouter(self, post):
+        post.side_effect = [requests.Timeout(), requests.Timeout(), self.reply(self.rows[:5]),
+                            self.reply(self.rows[5:])]
+        drafts, _ = self.generate()
+        calls = post.call_args_list
+        self.assertEqual([c.kwargs["json"]["model"] for c in calls],
+                         ["gemini-4-hydrogen", "gemini-3.8-flash", "gemma-4-31b-it", "~z-ai/glm-latest:free"])
+        self.assertEqual([c.args[0] for c in calls], [GEMINI_ENDPOINT] * 3 + [OPENROUTER_ENDPOINT])
+        self.assertNotIn("reasoning_effort", calls[2].kwargs["json"])
+        self.assertEqual(len(drafts), 7)
+
     def test_invalid_evidence_only_resubmits_rejected_story(self, post):
         initial = [*self.rows[:6], {**self.rows[6], "evidence": "unsupported"}]
         post.side_effect = [self.reply(initial), self.reply([self.rows[6]])]

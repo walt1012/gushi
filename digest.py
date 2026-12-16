@@ -31,7 +31,7 @@ CHINA = timezone(timedelta(hours=8))
 DEMO_DAY = date(2026, 12, 15)
 ISSUE_STORY_TARGET = 7
 MODEL_CANDIDATE_LIMIT = 30
-DEFAULT_GEMINI_MODELS = ("gemini-3.8-flash", "gemini-3.5-flash-lite", "gemini-4-hydrogen")
+DEFAULT_GEMINI_MODELS = ("gemini-4-hydrogen", "gemini-3.8-flash", "gemma-4-31b-it")
 GEMINI_ENDPOINT = "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions"
 OPENROUTER_ENDPOINT = "https://openrouter.ai/api/v1/chat/completions"
 NEMOTRON_ULTRA_MODEL = "nvidia/nemotron-3-ultra-550b-a55b:free"
@@ -541,7 +541,8 @@ def prepare_drafts(leads, confirmed, day, indices, *, gemini_key, openrouter_key
             {"role": "user", "content": json.dumps(list(pending.values()), ensure_ascii=False)},
         ]}
         if endpoint == GEMINI_ENDPOINT:
-            payload["reasoning_effort"] = "low"
+            if model.startswith("gemini-"):
+                payload["reasoning_effort"] = "low"
         else:
             payload["provider"] = {"require_parameters": True}
             if effort is not None:

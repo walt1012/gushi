@@ -47,7 +47,7 @@ Before drafting, the editor sets aside routine meetings and commentary, groups s
 
 Google AI Studio handles selection and drafting first. Customize the order in **Settings → Secrets and variables → Actions → Variables**. Enter one model ID per line or separate IDs with commas. The first model has the highest priority. Each variable replaces its provider's default list. Remove the variable to restore defaults.
 
-- `GEMINI_MODELS` defaults to `gemini-3.8-flash, gemini-3.5-flash-lite, gemini-4-hydrogen`. The legacy `GEMINI_MODEL` setting still works when `GEMINI_MODELS` is blank.
+- `GEMINI_MODELS` defaults to `gemini-4-hydrogen, gemini-3.8-flash, gemma-4-31b-it`. The legacy `GEMINI_MODEL` setting still works when `GEMINI_MODELS` is blank.
 - `OPENROUTER_MODELS` defaults to `~z-ai/glm-latest:free, z-ai/glm-5.3:free, meta/muse-ember-1.1:free, nvidia/nemotron-3-ultra-550b-a55b:free, openrouter/free`.
 
 Only use model IDs in these variables. Store credentials in Secrets. Check [Google model pricing](https://aistudio.google.com/docs/pricing) and [OpenRouter model pricing](https://openrouter.ai/models) before adding paid models.
