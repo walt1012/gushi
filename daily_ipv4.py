@@ -29,11 +29,10 @@ def observed_runner_ipv4(session):
 
 
 def update_ipv4_snapshot(session, checked_at):
-    response = session.get(
-        GITHUB_META,
-        headers={"Accept": "application/vnd.github+json", "X-GitHub-Api-Version": "2026-03-10"},
-        timeout=(5, 15),
-    )
+    headers = {"Accept": "application/vnd.github+json", "X-GitHub-Api-Version": "2026-03-10"}
+    if token := os.getenv("GITHUB_TOKEN"):
+        headers["Authorization"] = f"Bearer {token}"
+    response = session.get(GITHUB_META, headers=headers, timeout=(5, 15))
     response.raise_for_status()
     ranges = response.json()["actions"]
     if not isinstance(ranges, list) or not all(isinstance(value, str) for value in ranges):
