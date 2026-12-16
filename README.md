@@ -1,16 +1,22 @@
-# Gushi Life Digest
+# Gushi Life
 
-Gushi Life Digest collects local news from Gushi County and uses the Gemini API from Google AI Studio to assemble about seven short stories each day. Every story links to its original report. An On This Day item closes the edition. The web preview includes a local cover photo, a masthead, and a linked table of contents.
+Gushi Life collects local news from Gushi County and uses the Gemini API from Google AI Studio to assemble about seven short stories each day. Every story links to its original report. An On This Day item closes the edition. The web preview includes a local cover photo, a masthead, and a linked table of contents.
 
 ## Set up on GitHub
 
 1. Put the project files in the root of the repository's default branch, including `.github/workflows/digest.yml`.
 2. In **Settings → Secrets and variables → Actions**, add `GEMINI_API_KEY` for editing, `OPENROUTER_API_KEY` for fallback, and `QIANFAN_API_KEY` for search as separate repository secrets. [Google AI Studio keys](https://aistudio.google.com/apikey) · [Baidu Qianfan search](https://cloud.baidu.com/doc/qianfan/s/nmweljpt3) · [GitHub Actions secrets](https://docs.github.com/en/actions/how-tos/write-workflows/choose-what-workflows-do/use-secrets) · [OpenRouter free models](https://openrouter.ai/openrouter/free)
-3. Open **Actions → Gushi Life Digest → Run workflow** and use the default inputs to collect live reports. The workflow is scheduled for 07:17 China Standard Time (UTC+8) every day. [GitHub Actions schedule](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#schedule)
+3. Open **Actions → Gushi Life → Run workflow** and use the default inputs to collect live reports. The workflow is scheduled for 07:17 China Standard Time (UTC+8) every day. [GitHub Actions schedule](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#schedule)
 
 Download the `gushi-digest-*` archive from the run's **Artifacts**. Open `preview.html` to see the complete layout, open `wechat.html` to copy the article, and read `review.md` to verify source links and excerpts. Use `candidates.json` to see the shortlist and which reports were selected. The archive also includes the issue's `cover.jpg` and the `edition.json` payload for WeChat draft sync.
 
 Live editions use a different photo of Gushi for each day of a prepared week and use the photo rotation when a weekly batch is unavailable. Rebuilding an issue on the same date keeps its photo. Each issue includes the photographer's name, the year, and the license. The demo uses the original Shi River photo.
+
+## Editorial failure alerts
+
+If eligible public reports need editing and neither Google AI Studio nor OpenRouter produces a usable story, the build saves the review files, blocks WeChat sync, and fails. Missing API keys count as unavailable providers. A partial edition, a successful fallback, an empty shortlist, and demo runs do not trigger this alert.
+
+On the default branch a separate job opens one public issue per failed run with an `[URGENT]` subject, a link to the run, and an @mention of the repository owner. Enable Issues and select **Email** for **Participating, @mentions and custom** in [GitHub notification settings](https://github.com/settings/notifications). GitHub controls email delivery and the recipient's mail client controls the importance flag. The alert uses the built-in workflow token and excludes draft text, credentials, and API responses.
 
 ## Scheduled maintenance
 

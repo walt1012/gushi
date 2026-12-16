@@ -461,7 +461,6 @@ def editorial_models(gemini_key, openrouter_key):
 def prepare_drafts(leads, confirmed, day, indices, *, gemini_key, openrouter_key):
     if not gemini_key and not openrouter_key:
         return {}, "No editorial API key configured. The original reports are listed below."
-    indices = editorial_pool(leads, indices)
     remaining = ISSUE_STORY_TARGET - len(confirmed)
     batch = {
         i: {"id": i, "headline": leads[i]["title"], "published_on": leads[i].get("published_on"),
@@ -800,13 +799,18 @@ def main():
             problems.append("The submitted notice link is invalid. The notice text was kept.")
         if clip:
             leads.insert(0, clip)
+    editing_required = False
     if options.demo:
         drafts, model_status = {}, "This edition uses the manually written sample stories."
     else:
         indices = model_candidates(leads, items)
         candidates = [i for i in indices if not leads[i].get("submitted")]
+        pool = editorial_pool(leads, indices)
+        editing_required = len(items) < ISSUE_STORY_TARGET and any(
+            not leads[i].get("submitted") for i in pool
+        )
         drafts, model_status = prepare_drafts(
-            leads, items, now.date(), indices,
+            leads, items, now.date(), pool,
             gemini_key=os.getenv("GEMINI_API_KEY", "").strip(),
             openrouter_key=os.getenv("OPENROUTER_API_KEY", "").strip(),
         )
@@ -851,6 +855,7 @@ def main():
             "title": headline, "content": article, "date": str(now.date()),
             "demo": options.demo, "entries": len(items), "modeled": len(model_items),
             "history": bool(history), "candidates": len(candidates), "leads": len(leads),
+            "editorial_failed": editing_required and not model_items,
             "search": search_stats, "providers": providers,
         }, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
     )

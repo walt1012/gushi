@@ -2,6 +2,8 @@
 
 import json
 from datetime import date
+from pathlib import Path
+from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import Mock, patch
 
@@ -9,7 +11,7 @@ import requests
 
 from digest import (
     DEFAULT_GEMINI_MODELS, GEMINI_ENDPOINT, OPENROUTER_ENDPOINT, OPENROUTER_MODELS,
-    clean_draft_copy, editorial_models, editorial_pool, model_candidates, prepare_drafts, supported_details,
+    clean_draft_copy, editorial_models, editorial_pool, main, model_candidates, prepare_drafts, supported_details,
 )
 from history_today import historical_facts, history_event_for
 from qianfan import MAX_CALLS, Search, find_news, news_queries, public_url
@@ -119,6 +121,50 @@ class EditorialProviderTests(unittest.TestCase):
         self.assertEqual(post.call_args.args[0], OPENROUTER_ENDPOINT)
         self.assertEqual(self.generate("", "")[0], {})
         self.assertEqual(post.call_count, 2)
+
+    def edition(self, leads, **settings):
+        config = {"GEMINI_API_KEY": "primary", "OPENROUTER_API_KEY": "backup",
+                  "OPENROUTER_MODELS": "fallback", "DIGEST_NOTICE_TEXT": "", **settings}
+        with (
+            TemporaryDirectory() as out,
+            patch.dict("os.environ", config),
+            patch("sys.argv", ["digest", "--date", str(DAY), "--redraft", "prior", "--out", out]),
+            patch("redraft.replay", return_value=([], leads, None)),
+            patch("digest.confirmed_notices", return_value=([], [])),
+        ):
+            main()
+            return json.loads((Path(out) / "edition.json").read_text(encoding="utf-8"))
+
+    def test_alert_after_both_providers_fail(self, post):
+        lead = {**self.leads[0], "text": self.leads[0]["text"] + " Additional facts."}
+        post.side_effect = [requests.Timeout(), self.reply([])]
+        self.assertTrue(self.edition([lead])["editorial_failed"])
+        self.assertEqual([c.args[0] for c in post.call_args_list], [GEMINI_ENDPOINT, OPENROUTER_ENDPOINT])
+        post.side_effect = [requests.Timeout(), self.reply(self.rows[:1])]
+        edition = self.edition([lead])
+        self.assertEqual(edition["providers"], {"OpenRouter": 1})
+        self.assertFalse(edition["editorial_failed"])
+        self.assertTrue(self.edition([lead], GEMINI_API_KEY="", OPENROUTER_API_KEY="")["editorial_failed"])
+
+    def test_no_alert_when_public_editing_is_unnecessary(self, post):
+        routine = report("会议召开", "https://example.org/routine", "Article text " * 6)
+        self.assertFalse(self.edition([routine])["editorial_failed"])
+        self.assertFalse(self.edition([])["editorial_failed"])
+        post.assert_not_called()
+        post.side_effect = requests.Timeout()
+        self.assertFalse(self.edition([], DIGEST_NOTICE_TEXT="For review only. " * 6)["editorial_failed"])
+
+    def test_demo_masthead_and_alert(self, post):
+        with TemporaryDirectory() as out, patch("sys.argv", ["digest", "--demo", "--out", out]):
+            main()
+            edition = json.loads((Path(out) / "edition.json").read_text(encoding="utf-8"))
+            self.assertFalse(edition["editorial_failed"])
+            self.assertTrue(edition["title"].startswith("固始生活 · "))
+            for name in ("preview.html", "wechat.html"):
+                html = (Path(out) / name).read_text(encoding="utf-8")
+                self.assertIn(f"<title>{edition['title']}</title>", html)
+                self.assertIn(">固始生活</h1>", html)
+            post.assert_not_called()
 
 
 class SearchTests(unittest.TestCase):

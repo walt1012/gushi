@@ -7,7 +7,7 @@ from pathlib import Path
 from string import Template
 
 
-MASTHEAD = "固始生活速报"
+MASTHEAD = "固始生活"
 MASTHEAD_FONT = "'Noto Serif SC','Songti SC','STSong',SimSun,serif"
 TEXT_FONT = "'Noto Sans SC','PingFang SC','Microsoft YaHei',sans-serif"
 ASSETS = Path(__file__).resolve().parent / "assets"
@@ -158,7 +158,8 @@ def preview_html(day, stories, history, cover):
     day_label = issue_date(day)
     return Template((ASSETS / "edition.html").read_text(encoding="utf-8")).substitute(
         title=f"{MASTHEAD} · {day_label}",
-        description=f"{day_label}的固始生活速报。每条新闻附有原文链接。",
+        masthead=MASTHEAD,
+        description=f"{day_label}的{MASTHEAD}。每条新闻附有原文链接。",
         date_iso=day.isoformat(),
         date_label=day_label,
         weekday=f"星期{'一二三四五六日'[day.weekday()]}",

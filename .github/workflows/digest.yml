@@ -1,4 +1,4 @@
-name: Gushi Life Digest
+name: Gushi Life
 
 on:
   schedule:
@@ -38,11 +38,12 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     outputs:
       artifact: ${{ steps.issue.outputs.artifact }}
       entries: ${{ steps.issue.outputs.entries }}
       history: ${{ steps.issue.outputs.history }}
+      editorial_failed: ${{ steps.issue.outputs.editorial_failed }}
     steps:
       - uses: actions/checkout@v6
         with:
@@ -100,9 +101,12 @@ jobs:
               print(f"artifact={artifact}", file=output)
               print(f"entries={edition['entries']}", file=output)
               print(f"history={str(edition['history']).lower()}", file=output)
+              print(f"editorial_failed={str(edition['editorial_failed']).lower()}", file=output)
           history = "ready" if edition["history"] else "missing"
           with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as summary:
-              print(f"## Gushi Life Digest - {edition['date']}\n", file=summary)
+              print(f"## Gushi Life - {edition['date']}\n", file=summary)
+              if edition["editorial_failed"]:
+                  print("**URGENT** · Google AI Studio and OpenRouter produced no usable stories. WeChat sync blocked.\n", file=summary)
               print(f"Selection · {edition['leads']} leads · {edition['candidates']} candidates", file=summary)
               for channel, totals in edition["search"].items():
                   print(f"- Qianfan {channel} · {totals.get('calls', 0)} queries · {totals.get('hits', 0)} results · {totals.get('errors', 0)} errors", file=summary)
@@ -119,12 +123,49 @@ jobs:
           path: dist/
           if-no-files-found: error
           retention-days: 7
+      - name: Fail the build if both editorial providers were exhausted
+        if: always() && steps.issue.outputs.editorial_failed == 'true'
+        run: |
+          echo "::error::No usable stories from Google AI Studio or OpenRouter. Check review.md."
+          exit 1
+
+  alert:
+    name: Notify the owner of an editorial failure
+    needs: build
+    if: >-
+      ${{ always() && needs.build.outputs.editorial_failed == 'true' &&
+          github.ref == format('refs/heads/{0}', github.event.repository.default_branch) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    steps:
+      - name: Send an urgent GitHub mention
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          title="[URGENT] Gushi Life - Google AI Studio and OpenRouter failed (run $GITHUB_RUN_ID)"
+          endpoint="repos/$GITHUB_REPOSITORY/issues"
+          previous=$(gh api --paginate "$endpoint?state=all&creator=github-actions%5Bbot%5D&per_page=100" --jq '.[].title')
+          if grep -Fxq -- "$title" <<< "$previous"; then
+            echo "The owner has already been notified for this run."
+            exit 0
+          fi
+          body=$(cat <<EOF
+          @$GITHUB_REPOSITORY_OWNER Neither provider produced a usable story from the eligible reports. WeChat draft sync was blocked.
+
+          [Open the failed run]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID) and check the model attempts in review.md. Check API keys and quotas before retrying.
+          EOF
+          )
+          gh api --method POST "$endpoint" -f title="$title" -f body="$body" --jq .html_url
 
   draft:
     name: Sync to WeChat draft box
     needs: build
     if: >-
-      ${{ !inputs.demo && !inputs.redraft_run_id && needs.build.outputs.entries != '0' &&
+      ${{ needs.build.outputs.editorial_failed == 'false' && !inputs.demo &&
+          !inputs.redraft_run_id && needs.build.outputs.entries != '0' &&
           needs.build.outputs.history == 'true' && vars.WECHAT_RUNNER_LABEL != '' &&
           (github.event_name == 'schedule' || inputs.sync_wechat_draft) }}
     runs-on: ${{ vars.WECHAT_RUNNER_LABEL }}
