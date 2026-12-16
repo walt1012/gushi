@@ -12,13 +12,15 @@ Download the `gushi-digest-*` archive from the run's **Artifacts**. Open `previe
 
 Live editions use a different photo of Gushi for each day of a prepared week and use the photo rotation when a weekly batch is unavailable. Rebuilding an issue on the same date keeps its photo. Each issue includes the photographer's name, the year, and the license. The demo uses the original Shi River photo.
 
-## Weekly maintenance
+## Scheduled maintenance
 
-**Weekly Cover and Runner IP Update** runs on Sundays at 06:41 China Standard Time (UTC+8). It prepares seven different covers for the following Monday through Sunday. It adds licensed images from Wikimedia Commons and fills any remaining days from the [cover catalog](assets/covers.json). The workflow keeps each week's cover selection once it is set. [Gushi County photos on Wikimedia Commons](https://commons.wikimedia.org/wiki/Category:Gushi_County)
+**Daily Actions IPv4 Check** runs at 06:11 China Standard Time (UTC+8). It reads the [GitHub Meta API](https://docs.github.com/en/rest/meta/meta?apiVersion=2026-03-10#get-github-meta-information), filters the `actions` list to IPv4, and merges ranges without changing address coverage. Use **Actions → Daily Actions IPv4 Check → Run workflow** for a manual check.
 
-The job also writes [`github-actions-ipv4.json`](github-actions-ipv4.json) with the published IPv4 CIDR ranges from GitHub Meta, merged without changing address coverage, and the public IPv4 observed by that run of the maintenance job. Use **Actions → Weekly Cover and Runner IP Update → Run workflow** to refresh the snapshot manually. [GitHub Meta API](https://docs.github.com/en/rest/meta/meta?apiVersion=2026-03-10#get-github-meta-information)
+The workflow only commits when the merged [plain-text allowlist](github-actions-ipv4.txt) changes. It contains one IPv4 address or CIDR per line for the WeChat IP allowlist field. The [JSON snapshot](github-actions-ipv4.json) records the time, source counts, and observed runner IPv4 of the last change. A different runner IP or timestamp alone never triggers a commit.
 
-The [plain-text IPv4 export](github-actions-ipv4.txt) is formatted for the WeChat API IP allowlist field, with one IPv4 address or CIDR range per line.
+After a successful push, the bot mentions the repository owner in a commit comment with entry counts and links to the TXT and diff. Enable **Email** for **Participating, @mentions and custom** in [GitHub notification settings](https://github.com/settings/notifications) to receive these alerts at your GitHub notification address. If the comment fails, re-run the failed notification job.
+
+**Weekly Cover Update** runs on Sundays at 06:41 China Standard Time (UTC+8). It prepares seven different covers for the following Monday through Sunday. It adds licensed images from Wikimedia Commons and fills any remaining days from the [cover catalog](assets/covers.json). The workflow keeps each week's cover selection once it is set. [Gushi County photos on Wikimedia Commons](https://commons.wikimedia.org/wiki/Category:Gushi_County)
 
 ## Preview the December 15, 2026 demo locally
 

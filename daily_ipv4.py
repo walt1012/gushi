@@ -1,0 +1,69 @@
+"""Refresh the GitHub Actions IPv4 snapshot only when the merged allowlist changes."""
+
+import ipaddress
+import json
+import os
+from datetime import datetime, timezone
+from pathlib import Path
+
+import requests
+
+
+GITHUB_META = "https://api.github.com/meta"
+IP_PROBE = "https://api.ipify.org"
+IP_SNAPSHOT = Path(__file__).resolve().with_name("github-actions-ipv4.json")
+
+
+def observed_runner_ipv4(session):
+    if os.getenv("RUNNER_ENVIRONMENT") != "github-hosted":
+        return None
+    try:
+        response = session.get(IP_PROBE, timeout=(5, 10))
+        response.raise_for_status()
+        address = ipaddress.IPv4Address(response.text.strip())
+        if address.is_global:
+            return str(address)
+    except (requests.RequestException, ValueError):
+        print("The current runner's public IPv4 probe was unavailable.")
+    return None
+
+
+def update_ipv4_snapshot(session, checked_at):
+    response = session.get(
+        GITHUB_META,
+        headers={"Accept": "application/vnd.github+json", "X-GitHub-Api-Version": "2026-03-10"},
+        timeout=(5, 15),
+    )
+    response.raise_for_status()
+    ranges = response.json()["actions"]
+    if not isinstance(ranges, list) or not all(isinstance(value, str) for value in ranges):
+        raise ValueError("Invalid GitHub Meta Actions range list.")
+    networks = [ipaddress.ip_network(value) for value in ranges]
+    ipv4 = [network for network in networks if network.version == 4]
+    if not ipv4:
+        raise ValueError("GitHub Meta returned no Actions IPv4 ranges.")
+    cidrs = [str(network) for network in ipaddress.collapse_addresses(ipv4)]
+    allowlist = IP_SNAPSHOT.with_suffix(".txt")
+    lines = [cidr.removesuffix("/32") for cidr in cidrs]
+    previous = allowlist.read_text(encoding="ascii").splitlines() if allowlist.exists() else []
+    print(f"GitHub Actions IPv4 ranges: {len(ipv4)} source ranges, {len(lines)} merged.")
+    if previous == lines:
+        print("IPv4 allowlist unchanged.")
+        return
+
+    snapshot = {
+        "source": GITHUB_META,
+        "source_field": "actions",
+        "checked_at": checked_at.isoformat(timespec="seconds"),
+        "source_ipv4_count": len(ipv4),
+        "merged_ipv4_count": len(cidrs),
+        "observed_runner_ipv4": observed_runner_ipv4(session),
+        "ipv4_cidrs": cidrs,
+    }
+    IP_SNAPSHOT.write_text(json.dumps(snapshot, indent=2) + "\n", encoding="utf-8", newline="\n")
+    allowlist.write_text("\n".join(lines) + "\n", encoding="ascii", newline="\n")
+
+
+if __name__ == "__main__":
+    with requests.Session() as session:
+        update_ipv4_snapshot(session, datetime.now(timezone.utc))

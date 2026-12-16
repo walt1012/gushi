@@ -1,8 +1,6 @@
-"""Prepare next week's covers and refresh the GitHub Actions IPv4 snapshot."""
+"""Prepare next week's daily covers."""
 
-import ipaddress
 import json
-import os
 import re
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -14,9 +12,6 @@ from bs4 import BeautifulSoup
 from news_layout import ASSETS, cover_for
 
 
-GITHUB_META = "https://api.github.com/meta"
-IP_PROBE = "https://api.ipify.org"
-IP_SNAPSHOT = Path(__file__).resolve().with_name("github-actions-ipv4.json")
 COMMONS_API = "https://commons.wikimedia.org/w/api.php"
 MAX_COVER_BYTES = 2 * 1024 * 1024
 LANDSCAPE_SUBJECTS = re.compile(
@@ -28,51 +23,6 @@ LANDSCAPE_SUBJECTS = re.compile(
 
 def write_json(path, data):
     path.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8", newline="\n")
-
-
-def write_ipv4_allowlist(cidrs):
-    lines = [cidr.removesuffix("/32") for cidr in cidrs]
-    IP_SNAPSHOT.with_suffix(".txt").write_text("\n".join(lines) + "\n", encoding="ascii", newline="\n")
-
-
-def observed_runner_ipv4(session):
-    if os.getenv("RUNNER_ENVIRONMENT") != "github-hosted":
-        return None
-    try:
-        response = session.get(IP_PROBE, timeout=(5, 10))
-        response.raise_for_status()
-        address = ipaddress.IPv4Address(response.text.strip())
-        if address.is_global:
-            return str(address)
-    except (requests.RequestException, ValueError):
-        print("The current runner's public IPv4 probe was unavailable.")
-    return None
-
-
-def update_ipv4_snapshot(session, checked_at):
-    response = session.get(
-        GITHUB_META,
-        headers={"Accept": "application/vnd.github+json", "X-GitHub-Api-Version": "2026-03-10"},
-        timeout=(5, 15),
-    )
-    response.raise_for_status()
-    networks = [ipaddress.ip_network(value) for value in response.json()["actions"]]
-    ipv4 = [network for network in networks if network.version == 4]
-    if not ipv4:
-        raise ValueError("GitHub Meta returned no Actions IPv4 ranges.")
-    cidrs = [str(network) for network in ipaddress.collapse_addresses(ipv4)]
-    snapshot = {
-        "source": GITHUB_META,
-        "source_field": "actions",
-        "checked_at": checked_at.isoformat(timespec="seconds"),
-        "source_ipv4_count": len(ipv4),
-        "merged_ipv4_count": len(cidrs),
-        "observed_runner_ipv4": observed_runner_ipv4(session),
-        "ipv4_cidrs": cidrs,
-    }
-    write_json(IP_SNAPSHOT, snapshot)
-    write_ipv4_allowlist(cidrs)
-    print(f"GitHub Actions IPv4 ranges: {len(ipv4)} source ranges, {len(cidrs)} merged.")
 
 
 def commons_query(session, **params):
@@ -219,7 +169,6 @@ def main():
     today = now.astimezone(timezone(timedelta(hours=8))).date()
     with requests.Session() as session:
         session.headers["User-Agent"] = "GushiLifeDigest/1.0 (https://github.com/walt1012/gushi)"
-        update_ipv4_snapshot(session, now)
         update_weekly_covers(session, today)
 
 
