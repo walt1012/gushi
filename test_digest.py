@@ -4,7 +4,7 @@ from datetime import date
 import unittest
 from unittest.mock import Mock, patch
 
-from digest import editorial_pool, model_candidates
+from digest import editorial_pool, model_candidates, supported_details
 from history_today import historical_facts, history_event_for
 from qianfan import MAX_CALLS, Search, find_news, news_queries, public_url
 
@@ -72,6 +72,13 @@ class SearchTests(unittest.TestCase):
         rows = [report(t, f"https://example.org/{i}", "x" * 90) for i, t in enumerate(titles)]
         selected = editorial_pool(rows, list(range(len(rows))))
         self.assertEqual(set(selected), {0, 2, 4})
+
+    def test_drafts_cannot_borrow_places_or_make_up_totals(self):
+        source = {"headline": "就业", "body": "12月15日，54家企业提供1365个岗位。"}
+        self.assertTrue(supported_details("54家企业招聘", ["共有1365个岗位"], source))
+        self.assertFalse(supported_details("三场招聘", ["累计3900个岗位"], source))
+        self.assertFalse(supported_details("徐集镇招聘", ["提供1365个岗位"], source))
+        self.assertFalse(supported_details("雪夜招聘", ["提供1365个岗位"], source))
 
     def test_cap(self):
         leads = [report(f"Title {i}", f"https://example.org/{i}", str(i) * 55) for i in range(35)]

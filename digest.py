@@ -484,6 +484,8 @@ def prepare_drafts(leads, confirmed, key, day, indices):
                     f"Edit the {day.isoformat()} local news digest for residents of Gushi County. "
                     f"Choose {remaining} distinct public stories plus up to two reserve stories, in order of merit. "
                     "Put concrete local facts first. No official praise, policy boilerplate or generic lessons. "
+                    "Each story can use only its own source. Never invent a township, time of day or quote. "
+                    "Copy numeric values precisely including decimals. Do not combine totals or round numbers. "
                     "Return the exact evidence string including the original punctuation. "
                     "Keep follow-up context and explain the outcome in plain language. "
                     "Rank by concrete impact on residents, freshness and variety. When several outlets describe "
@@ -541,6 +543,25 @@ def prepare_drafts(leads, confirmed, key, day, indices):
     if best:
         return best, "\n".join([best_status, *attempts])
     return {}, "\n\n".join(["No model drafts were generated. The original reports are listed below.", "\n".join(attempts)])
+
+
+def supported_details(headline, paragraphs, report):
+    """Catch common cross-story location errors and invented totals before selection."""
+    source = report["headline"] + " " + report["body"]
+    output = " ".join([headline, *paragraphs])
+    number = r"\d+(?:\.\d+)?"
+    if set(re.findall(number, output)) - set(re.findall(number, source)):
+        return False
+    if any(term in output and term not in source for term in ("雪夜", "深夜", "凌晨", "昨晚", "今晨")):
+        return False
+    # A two-character name immediately before a township suffix must occur
+    # in this report, even if it also appears in another candidate.
+    for name in re.findall(r"[\u4e00-\u9fff]{2}(?:镇|乡|街道)", output):
+        if name.endswith(("城乡", "家乡", "返乡", "下乡", "老乡", "故乡", "同乡", "城镇", "乡镇")):
+            continue
+        if name not in source:
+            return False
+    return True
 
 
 def drafts_from_openrouter(batch, key, request, *, retry):
@@ -602,7 +623,8 @@ def drafts_from_openrouter(batch, key, request, *, retry):
             paragraphs = [clean(p) for p in paragraphs]
             if (8 <= len(evidence) <= 72 and evidence in batch[index]["body"]
                     and 1 <= len(headline) <= 60 and 1 <= len(paragraphs) <= 2
-                    and all(1 <= len(p) <= 360 for p in paragraphs)):
+                    and all(1 <= len(p) <= 360 for p in paragraphs)
+                    and supported_details(headline, paragraphs, batch[index])):
                 drafts[index] = {"headline": headline, "paragraphs": paragraphs, "evidence": evidence}
         if not drafts:
             return {}, "No drafts passed the source excerpt check"
