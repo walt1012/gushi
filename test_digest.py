@@ -141,10 +141,10 @@ class EditorialProviderTests(unittest.TestCase):
 
     def test_alert_after_both_providers_fail(self, post):
         lead = {**self.leads[0], "text": self.leads[0]["text"] + " Additional facts."}
-        post.side_effect = [requests.Timeout(), requests.Timeout(), requests.Timeout(), requests.Timeout(), self.reply([])]
+        post.side_effect = [requests.Timeout(), requests.Timeout(), requests.Timeout(), requests.Timeout(), requests.Timeout(), requests.Timeout(), self.reply([])]
         self.assertTrue(self.edition([lead])["editorial_failed"])
         self.assertEqual([c.args[0] for c in post.call_args_list],
-                         [GEMINI_ENDPOINT, OPENROUTER_ENDPOINT, KILO_ENDPOINT, KILO_ENDPOINT, KILO_ENDPOINT])
+                         [GEMINI_ENDPOINT, OPENROUTER_ENDPOINT] + [KILO_ENDPOINT] * 4)
         post.side_effect = [requests.Timeout(), self.reply(self.rows[:1])]
         edition = self.edition([lead])
         self.assertEqual(edition["providers"], {"OpenRouter": 1})

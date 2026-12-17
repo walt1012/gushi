@@ -63,7 +63,7 @@ Google AI Studio handles selection and drafting first. Customize the order in **
 
 - `GEMINI_MODELS` defaults to `gemini-4-hydrogen, gemini-3.8-flash, gemma-4-31b-it`. The legacy `GEMINI_MODEL` setting still works when `GEMINI_MODELS` is blank.
 - `OPENROUTER_MODELS` defaults to `~z-ai/glm-latest:free, z-ai/glm-5.3:free, meta/muse-ember-1.1:free, nvidia/nemotron-3-ultra-550b-a55b:free, openrouter/free`.
-- `KILO_MODELS` defaults to `~z-ai/glm-latest:free, z-ai/glm-5.3:free, meta/muse-ember-1.1:free`.
+- `KILO_MODELS` defaults to `nvidia/nemotron-3.5-super-vl:free, particle-ai/particle-1:free, baidu/ernie-5.5-flash-preview:free, kilo-auto/free`.
 
 Only use model IDs in these variables. Store credentials in Secrets. Check [Google model pricing](https://aistudio.google.com/docs/pricing), [OpenRouter model pricing](https://openrouter.ai/models), and [Kilo API](https://kilo.ai) before adding paid models.
 

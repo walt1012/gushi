@@ -46,9 +46,10 @@ OPENROUTER_MODELS = (
 )
 # Kilo free models (ordered by preference). Add or override via KILO_MODELS variable.
 KILO_MODELS = (
-    ("~z-ai/glm-latest:free", "low"),
-    ("z-ai/glm-5.3:free", "low"),
-    ("meta/muse-ember-1.1:free", None),
+    ("nvidia/nemotron-3.5-super-vl:free", None),
+    ("particle-ai/particle-1:free", None),
+    ("baidu/ernie-5.5-flash-preview:free", None),
+    ("kilo-auto/free", None),
 )
 LEAD_DETAIL_LABELS = {
     "search_snippet": "搜索线索，未核实正文，不入稿",
