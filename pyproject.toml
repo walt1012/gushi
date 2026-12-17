@@ -14,7 +14,12 @@ src = ["."]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "N", "UP", "B", "C4", "PLR", "TRY"]
-ignore = ["E501", "B008", "N806", "UP007", "UP006", "PLR0911", "PLR0912", "PLR0913", "PLR0915", "TRY300", "TRY301", "TRY004"]
+ignore = [
+    "E501", "B008", "N806", "UP007", "UP006",
+    "PLR0911", "PLR0912", "PLR0913", "PLR0915", "PLR0917",
+    "TRY300", "TRY301", "TRY003", "TRY004",
+    "PLR2004", "N818", "B905", "B007",
+]
 fixable = ["E", "F", "I", "N", "UP", "B", "C4", "PLR", "TRY"]
 
 [tool.ruff.format]

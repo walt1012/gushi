@@ -18,6 +18,7 @@ import requests
 from bs4 import BeautifulSoup
 
 from history_today import DEMO_HISTORY, history_event_for
+from kilosearch import KiloSearch
 from news_layout import (
     ASSETS,
     COVER_FILENAME,
@@ -30,7 +31,7 @@ from news_layout import (
     render_stories,
     wechat_html,
 )
-from qianfan import Search, find_news, grams
+from qianfan import FallbackSearch, Search, find_news, grams
 from story_history import FILENAME, StoryIndex, canonical_url, previous, record
 from utils.env import get_env
 from utils.exceptions import (
@@ -758,7 +759,9 @@ def drafts_from_chat(batch, endpoint, key, request, *, retry):
             if last_attempt or response.status_code not in (429, 502, 503, 504):
                 break
             retry_after = response.headers.get("Retry-After", "")
-            if retry_after and (not retry_after.isdecimal() or int(retry_after) > MAX_RETRY_AFTER_SECONDS):
+            if retry_after and (
+                not retry_after.isdecimal() or int(retry_after) > MAX_RETRY_AFTER_SECONDS
+            ):
                 break
             sleep(int(retry_after or "4"))
         response.raise_for_status()
@@ -943,19 +946,23 @@ def main():
     elif not options.demo:
         with ThreadPoolExecutor(max_workers=1) as pool:
             fixed = pool.submit(collect, load_list(ROOT / "sources.json"), now.date())
-            search = Search(get_env("QIANFAN_API_KEY"))
+            qianfan = Search(get_env("QIANFAN_API_KEY"))
+            kilo = KiloSearch(get_env("KILO_API_KEY")) if get_env("KILO_API_KEY") else None
+            search = FallbackSearch(qianfan, kilo)
             try:
-                if not search.key:
-                    problems.append("Qianfan search is not configured.")
+                if not qianfan.key and not kilo:
+                    problems.append("No search API key configured (Qianfan or Kilo).")
                 else:
                     history = history_event_for(now.date(), search)
                     leads = find_news(search, now.date())
             finally:
-                search.session.close()
+                qianfan.session.close()
+                if kilo is not None:
+                    kilo.session.close()
             checks, fixed_leads = fixed.result()
         leads = fixed_leads + leads
         checks.extend(search.reports())
-        search_stats = search.stats
+        search_stats = {}
     if not options.demo:
         leads.sort(key=lambda entry: entry.get("published_on", ""), reverse=True)
         raw = get_env("DIGEST_NOTICE_TEXT")

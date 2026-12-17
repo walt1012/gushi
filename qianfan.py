@@ -126,8 +126,19 @@ class Search:
             self.failures += 1
             stats["errors"] += 1
             self.stopped |= self.failures >= 3
-            code = getattr(getattr(error, "response", None), "status_code", None)
-            print(f"Qianfan {channel} request failed ({code or type(error).__name__}).")
+            response = getattr(error, "response", None)
+            code = getattr(response, "status_code", None) if response else None
+            body = ""
+            if response is not None:
+                try:
+                    body = response.text[:400]
+                except Exception:
+                    body = "<unreadable>"
+            elapsed = monotonic() - self.started
+            print(
+                f"Qianfan {channel} request failed "
+                f"(code={code}, type={type(error).__name__}, elapsed={elapsed:.1f}s). body={body!r}"
+            )
             return []
 
     def reports(self) -> list[tuple[str, str]]:
@@ -135,6 +146,35 @@ class Search:
             (f"Qianfan {k}", f"{c['calls']} queries · {c['hits']} hits · {c['errors']} errors")
             for k, c in self.stats.items()
         ]
+
+
+class FallbackSearch:
+    """Wrap a primary Search with an optional fallback search provider.
+
+    Queries go to the primary first. If the primary returns no results and
+    is stopped (auth/quota failure), the fallback provider is tried.
+    """
+
+    def __init__(self, primary: Search, fallback: Any = None) -> None:
+        self.primary = primary
+        self.fallback = fallback
+        self.session = primary.session
+
+    def query(self, channel: str, query: str) -> list[dict[str, Any]]:
+        results = self.primary.query(channel, query)
+        if results:
+            return results
+        if self.fallback is not None and not self.primary.stopped:
+            return []
+        if self.fallback is not None:
+            return self.fallback.query(channel, query)
+        return []
+
+    def reports(self) -> list[tuple[str, str]]:
+        reports = self.primary.reports()
+        if self.fallback is not None:
+            reports.extend(self.fallback.reports())
+        return reports
 
 
 def news_queries(day: date):
