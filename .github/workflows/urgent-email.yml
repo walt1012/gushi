@@ -1,0 +1,33 @@
+name: Urgent email notification
+
+on:
+  workflow_call:
+    inputs:
+      subject:
+        type: string
+        required: true
+      message:
+        type: string
+        required: true
+
+permissions: {}
+
+jobs:
+  notify:
+    name: Send urgent email
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Send urgent email to owner
+        uses: dawidd6/action-send-mail@v3
+        with:
+          server_address: ${{ secrets.SMTP_HOST }}
+          server_port: ${{ secrets.SMTP_PORT }}
+          username: ${{ secrets.SMTP_USERNAME }}
+          password: ${{ secrets.SMTP_PASSWORD }}
+          from: ${{ secrets.SMTP_FROM }}
+          to: ${{ secrets.SMTP_TO }}
+          subject: ${{ inputs.subject }}
+          body: ${{ inputs.message }}
+          is_html: false
+          insecure: true
