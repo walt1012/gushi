@@ -30,13 +30,18 @@ def historical_facts(text, day):
         year = int(match[1])
         if year >= day.year:
             continue
-        tail = text[match.end():].lstrip(" ，、,:：-")
+        tail = text[match.end() :].lstrip(" ，、,:：-")
         sentence = re.match(r"([^。！？…\n]{9,80})[。！]", tail)
         if not sentence:
             continue
         body = sentence[1].strip()
-        if (re.search(r"\d{3,4}年\d{1,2}月\d{1,2}日|[\[\]#@<>]|http|扫码|关注|点击|来源|记者|编辑|广告|转发|农历|星期|(?:今日|今天|昨日|日前)", body)
-                or len(re.findall(r"[\u4e00-\u9fff]", body)) < 8):
+        if (
+            re.search(
+                r"\d{3,4}年\d{1,2}月\d{1,2}日|[\[\]#@<>]|http|扫码|关注|点击|来源|记者|编辑|广告|转发|农历|星期|(?:今日|今天|昨日|日前)",
+                body,
+            )
+            or len(re.findall(r"[\u4e00-\u9fff]", body)) < 8
+        ):
             continue
         yield year, body.replace(",", "，") + "。"
 
@@ -48,13 +53,18 @@ def history_event_for(day, search):
         for row in search.query("history", query.format(date=label)):
             if channel_for(row["host"]) != "douyin" and "weibo." not in row["host"]:
                 refs[row["url"]] = row
-    candidates = [(year, text, ref) for ref in refs.values()
-                  for year, text in historical_facts(ref["text"], day)]
+    candidates = [
+        (year, text, ref)
+        for ref in refs.values()
+        for year, text in historical_facts(ref["text"], day)
+    ]
     rng = Random(day.isoformat())
     rng.shuffle(candidates)
     # Prefer accessible publications. A date in a search snippet alone is insufficient.
     checked = {}
-    for year, text, ref in sorted(candidates, key=lambda item: channel_for(item[2]["host"]) != "web"):
+    for year, text, ref in sorted(
+        candidates, key=lambda item: channel_for(item[2]["host"]) != "web"
+    ):
         url = ref["url"]
         if url not in checked and len(checked) < 5:
             checked[url] = list(historical_facts(article_body(url), day))

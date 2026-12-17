@@ -2,7 +2,7 @@
 
 import json
 import re
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta, timezone
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
@@ -10,10 +10,13 @@ import requests
 from bs4 import BeautifulSoup
 
 from news_layout import ASSETS, cover_for
-
+from utils.exceptions import DigestError
 
 COMMONS_API = "https://commons.wikimedia.org/w/api.php"
 MAX_COVER_BYTES = 2 * 1024 * 1024
+MIN_COVER_WIDTH = 1200
+MAX_TITLE_LEN = 42
+WEEKLY_COVER_COUNT = 7
 LANDSCAPE_SUBJECTS = re.compile(
     r"river|bridge|reservoir|ferry|park|country|street|sunset|view|"
     r"史河|淮河|水库|渡口|公园|日落|油菜花|大桥|广场|街景",
@@ -22,7 +25,9 @@ LANDSCAPE_SUBJECTS = re.compile(
 
 
 def write_json(path, data):
-    path.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8", newline="\n")
+    path.write_text(
+        json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8", newline="\n"
+    )
 
 
 def commons_query(session, **params):
@@ -44,7 +49,11 @@ def metadata_text(metadata, key):
 
 
 def cover_details(page, info):
-    if info.get("mime") != "image/jpeg" or info["width"] < 1200 or info["width"] * 4 < info["height"] * 5:
+    if (
+        info.get("mime") != "image/jpeg"
+        or info["width"] < MIN_COVER_WIDTH
+        or info["width"] * 4 < info["height"] * 5
+    ):
         return None
     metadata = info.get("extmetadata", {})
     artist = metadata_text(metadata, "Artist")
@@ -52,13 +61,14 @@ def cover_details(page, info):
     license_url = metadata.get("LicenseUrl", {}).get("value", "")
     source = info["descriptionurl"]
     if not (
-        artist and re.fullmatch(r"CC BY(?:-SA)? \d\.\d", license_name)
+        artist
+        and re.fullmatch(r"CC BY(?:-SA)? \d\.\d", license_name)
         and re.fullmatch(r"https://creativecommons\.org/licenses/by(?:-sa)?/\d\.\d/?", license_url)
         and source.startswith("https://commons.wikimedia.org/wiki/File:")
     ):
         return None
     title = metadata_text(metadata, "ImageDescription")
-    if not title or len(title) > 42:
+    if not title or len(title) > MAX_TITLE_LEN:
         title = Path(page["title"].removeprefix("File:")).stem.split(" - panoramio")[0]
     year = re.search(r"\b(?:19|20)\d{2}\b", metadata_text(metadata, "DateTimeOriginal"))
     return {
@@ -74,8 +84,12 @@ def cover_details(page, info):
 
 
 def fetch_cover_image(session, info):
-    for url in dict.fromkeys((info.get("thumburl"), info.get("url") if info["size"] <= MAX_COVER_BYTES else None)):
-        if not url or not url.startswith(("https://upload.wikimedia.org/", "https://thumb.wikimedia.org/")):
+    for url in dict.fromkeys(
+        (info.get("thumburl"), info.get("url") if info["size"] <= MAX_COVER_BYTES else None)
+    ):
+        if not url or not url.startswith(
+            ("https://upload.wikimedia.org/", "https://thumb.wikimedia.org/")
+        ):
             continue
         try:
             with session.get(url, timeout=(4, 12), stream=True) as response:
@@ -100,19 +114,30 @@ def new_cover_photos(session, catalog):
         for photo in seen_photos
     }
     members = commons_query(
-        session, list="categorymembers", cmtitle="Category:Gushi County",
-        cmtype="file", cmsort="timestamp", cmdir="desc", cmlimit=500,
+        session,
+        list="categorymembers",
+        cmtitle="Category:Gushi County",
+        cmtype="file",
+        cmsort="timestamp",
+        cmdir="desc",
+        cmlimit=500,
     )["categorymembers"]
     titles = [
-        item["title"] for item in members
-        if item["title"] not in seen_files and item["title"].lower().endswith((".jpg", ".jpeg"))
+        item["title"]
+        for item in members
+        if item["title"] not in seen_files
+        and item["title"].lower().endswith((".jpg", ".jpeg"))
         and LANDSCAPE_SUBJECTS.search(item["title"])
     ][:35]
     if not titles:
         return
     pages = commons_query(
-        session, titles="|".join(titles), prop="imageinfo", iiprop="url|size|mime|extmetadata",
-        iiurlwidth=1280, iiextmetadatalanguage="zh",
+        session,
+        titles="|".join(titles),
+        prop="imageinfo",
+        iiprop="url|size|mime|extmetadata",
+        iiurlwidth=1280,
+        iiextmetadatalanguage="zh",
         iiextmetadatafilter="Artist|ImageDescription|DateTimeOriginal|LicenseShortName|LicenseUrl",
     )["pages"]
     by_title = {page["title"]: page for page in pages if page.get("imageinfo")}
@@ -130,7 +155,7 @@ def new_cover_photos(session, catalog):
             seen_titles.add(cover["title"])
             added += 1
             yield cover, image
-            if added == 7:
+            if added == WEEKLY_COVER_COUNT:
                 return
 
 
@@ -154,18 +179,20 @@ def update_weekly_covers(session, today):
     except (requests.RequestException, KeyError, ValueError) as error:
         print(f"Wikimedia cover refresh was unavailable ({type(error).__name__}).")
     new_count = len(batch)
-    available = [photo["file"] for photo in catalog["rotation"] + weekly_photos if photo["file"] not in batch]
+    available = [
+        photo["file"] for photo in catalog["rotation"] + weekly_photos if photo["file"] not in batch
+    ]
     available.sort(key=lambda filename: (filename == previous[0], filename in previous))
-    batch.extend(available[:7 - new_count])
-    if len(batch) != 7 or len(set(batch)) != 7:
-        raise ValueError("The cover catalog could not supply seven different photos.")
+    batch.extend(available[: 7 - new_count])
+    if len(batch) != WEEKLY_COVER_COUNT or len(set(batch)) != WEEKLY_COVER_COUNT:
+        raise DigestError("The cover catalog could not supply seven different photos.")
     batches[week] = batch
     write_json(path, catalog)
     print(f"Prepared seven daily covers for the week of {week}, including {new_count} new photos.")
 
 
 def main():
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     today = now.astimezone(timezone(timedelta(hours=8))).date()
     with requests.Session() as session:
         session.headers["User-Agent"] = "GushiLifeDigest/1.0 (https://github.com/walt1012/gushi)"

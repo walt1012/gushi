@@ -1,18 +1,27 @@
 """Offline regression tests for the daily digest."""
 
 import json
+import unittest
 from datetime import date
 from pathlib import Path
 from tempfile import TemporaryDirectory
-import unittest
 from unittest.mock import Mock, patch
 
 import requests
 
 from digest import (
-    DEFAULT_GEMINI_MODELS, GEMINI_ENDPOINT, OPENROUTER_ENDPOINT, OPENROUTER_MODELS,
-    KILO_ENDPOINT, KILO_MODELS,
-    clean_draft_copy, editorial_models, editorial_pool, main, model_candidates, prepare_drafts, supported_details,
+    DEFAULT_GEMINI_MODELS,
+    GEMINI_ENDPOINT,
+    KILO_ENDPOINT,
+    OPENROUTER_ENDPOINT,
+    OPENROUTER_MODELS,
+    clean_draft_copy,
+    editorial_models,
+    editorial_pool,
+    main,
+    model_candidates,
+    prepare_drafts,
+    supported_details,
 )
 from history_today import historical_facts, history_event_for
 from qianfan import MAX_CALLS, Search, find_news, news_queries, public_url
@@ -21,21 +30,43 @@ DAY = date(2026, 12, 16)
 
 
 def report(title, url, text, published="2026-12-15"):
-    return {"title": title, "url": url, "published_on": published, "text": text,
-            "host": url.split("/")[2], "source": "Example", "feed": "Example", "detail": "article_read"}
-
+    return {
+        "title": title,
+        "url": url,
+        "published_on": published,
+        "text": text,
+        "host": url.split("/")[2],
+        "source": "Example",
+        "feed": "Example",
+        "detail": "article_read",
+    }
 
 
 @patch("digest.requests.post")
 class EditorialProviderTests(unittest.TestCase):
     def setUp(self):
-        config = patch.dict("os.environ", {"GEMINI_MODELS": "gemini-3.8-flash", "OPENROUTER_MODELS": ""})
+        config = patch.dict(
+            "os.environ", {"GEMINI_MODELS": "gemini-3.8-flash", "OPENROUTER_MODELS": ""}
+        )
         config.start()
         self.addCleanup(config.stop)
-        self.leads = [report(f"Title {i}", f"https://example.org/{i}", f"Source text for story {i} and its details.")
-                      for i in range(7)]
-        self.rows = [{"id": i, "headline": f"Story {i}", "evidence": f"Source text for story {i}",
-                      "paragraphs": [f"This is story {i}."]} for i in range(7)]
+        self.leads = [
+            report(
+                f"Title {i}",
+                f"https://example.org/{i}",
+                f"Source text for story {i} and its details.",
+            )
+            for i in range(7)
+        ]
+        self.rows = [
+            {
+                "id": i,
+                "headline": f"Story {i}",
+                "evidence": f"Source text for story {i}",
+                "paragraphs": [f"This is story {i}."],
+            }
+            for i in range(7)
+        ]
 
     @staticmethod
     def reply(rows):
@@ -45,7 +76,15 @@ class EditorialProviderTests(unittest.TestCase):
         return result
 
     def generate(self, primary="primary", backup="backup", kilo=""):
-        return prepare_drafts(self.leads, [], DAY, list(range(7)), gemini_key=primary, openrouter_key=backup, kilo_key=kilo)
+        return prepare_drafts(
+            self.leads,
+            [],
+            DAY,
+            list(range(7)),
+            gemini_key=primary,
+            openrouter_key=backup,
+            kilo_key=kilo,
+        )
 
     @patch.dict("os.environ", {"GEMINI_MODELS": "", "GEMINI_MODEL": ""})
     def test_gemini_only_when_complete(self, post):
@@ -63,28 +102,53 @@ class EditorialProviderTests(unittest.TestCase):
         self.assertIn("Google AI Studio", status)
         self.assertNotIn("OpenRouter", status)
 
-    @patch.dict("os.environ", {"GEMINI_MODELS": "first,second\nfirst，third",
-                               "GEMINI_MODEL": "ignored", "OPENROUTER_MODELS": "backup-a\nbackup-b",
-                               "KILO_MODELS": "kilo-a\nkilo-b"})
+    @patch.dict(
+        "os.environ",
+        {
+            "GEMINI_MODELS": "first,second\nfirst，third",
+            "GEMINI_MODEL": "ignored",
+            "OPENROUTER_MODELS": "backup-a\nbackup-b",
+            "KILO_MODELS": "kilo-a\nkilo-b",
+        },
+    )
     def test_configured_priority(self, post):
-        self.assertEqual([m[3] for m in editorial_models("a", "b", "c")],
-                         ["kilo-a", "kilo-b", "first", "second", "third", "backup-a", "backup-b"])
-        post.side_effect = [requests.Timeout(), self.reply(self.rows[:3]), self.reply(self.rows[3:])]
+        self.assertEqual(
+            [m[3] for m in editorial_models("a", "b", "c")],
+            ["kilo-a", "kilo-b", "first", "second", "third", "backup-a", "backup-b"],
+        )
+        post.side_effect = [
+            requests.Timeout(),
+            self.reply(self.rows[:3]),
+            self.reply(self.rows[3:]),
+        ]
         drafts, _ = self.generate()
         self.assertEqual([call.args[0] for call in post.call_args_list], [GEMINI_ENDPOINT] * 3)
         self.assertEqual([d["model"] for d in drafts.values()], ["second"] * 3 + ["third"] * 4)
 
     @patch.dict("os.environ", {"GEMINI_MODELS": "", "GEMINI_MODEL": "", "KILO_MODELS": ""})
     def test_default_order_before_openrouter(self, post):
-        post.side_effect = [requests.Timeout(), requests.Timeout(), requests.Timeout(),
-                            self.reply(self.rows[:5]), self.reply(self.rows[5:])]
+        post.side_effect = [
+            requests.Timeout(),
+            requests.Timeout(),
+            requests.Timeout(),
+            self.reply(self.rows[:5]),
+            self.reply(self.rows[5:]),
+        ]
         drafts, _ = self.generate()
         calls = post.call_args_list
-        self.assertEqual([c.kwargs["json"]["model"] for c in calls],
-                         ["gemini-4-hydrogen", "gemini-3.8-flash", "gemma-4-31b-it",
-                          "~z-ai/glm-latest:free", "z-ai/glm-5.3:free"])
-        self.assertEqual([c.args[0] for c in calls],
-                         [GEMINI_ENDPOINT] * 3 + [OPENROUTER_ENDPOINT] * 2)
+        self.assertEqual(
+            [c.kwargs["json"]["model"] for c in calls],
+            [
+                "gemini-4-hydrogen",
+                "gemini-3.8-flash",
+                "gemma-4-31b-it",
+                "~z-ai/glm-latest:free",
+                "z-ai/glm-5.3:free",
+            ],
+        )
+        self.assertEqual(
+            [c.args[0] for c in calls], [GEMINI_ENDPOINT] * 3 + [OPENROUTER_ENDPOINT] * 2
+        )
         self.assertNotIn("reasoning_effort", calls[2].kwargs["json"])
         self.assertEqual(len(drafts), 7)
 
@@ -127,8 +191,14 @@ class EditorialProviderTests(unittest.TestCase):
         self.assertEqual(post.call_count, 2)
 
     def edition(self, leads, **settings):
-        config = {"GEMINI_API_KEY": "primary", "OPENROUTER_API_KEY": "backup", "KILO_API_KEY": "kilo-key",
-                  "OPENROUTER_MODELS": "fallback", "DIGEST_NOTICE_TEXT": "", **settings}
+        config = {
+            "GEMINI_API_KEY": "primary",
+            "OPENROUTER_API_KEY": "backup",
+            "KILO_API_KEY": "kilo-key",
+            "OPENROUTER_MODELS": "fallback",
+            "DIGEST_NOTICE_TEXT": "",
+            **settings,
+        }
         with (
             TemporaryDirectory() as out,
             patch.dict("os.environ", config),
@@ -144,13 +214,19 @@ class EditorialProviderTests(unittest.TestCase):
         # 4 Kilo models timeout, 1 Gemini timeout, 1 OpenRouter timeout, then empty reply
         post.side_effect = [requests.Timeout()] * 6 + [self.reply([])]
         self.assertTrue(self.edition([lead])["editorial_failed"])
-        self.assertEqual([c.args[0] for c in post.call_args_list],
-                         [KILO_ENDPOINT] * 4 + [GEMINI_ENDPOINT] + [OPENROUTER_ENDPOINT])
+        self.assertEqual(
+            [c.args[0] for c in post.call_args_list],
+            [KILO_ENDPOINT] * 4 + [GEMINI_ENDPOINT] + [OPENROUTER_ENDPOINT],
+        )
         post.side_effect = [requests.Timeout(), self.reply(self.rows[:1])]
         edition = self.edition([lead])
         self.assertEqual(edition["providers"], {"Kilo": 1})
         self.assertFalse(edition["editorial_failed"])
-        self.assertTrue(self.edition([lead], GEMINI_API_KEY="", OPENROUTER_API_KEY="", KILO_API_KEY="")["editorial_failed"])
+        self.assertTrue(
+            self.edition([lead], GEMINI_API_KEY="", OPENROUTER_API_KEY="", KILO_API_KEY="")[
+                "editorial_failed"
+            ]
+        )
 
     def test_no_alert_when_public_editing_is_unnecessary(self, post):
         routine = report("会议召开", "https://example.org/routine", "Article text " * 6)
@@ -158,7 +234,9 @@ class EditorialProviderTests(unittest.TestCase):
         self.assertFalse(self.edition([])["editorial_failed"])
         post.assert_not_called()
         post.side_effect = requests.Timeout()
-        self.assertFalse(self.edition([], DIGEST_NOTICE_TEXT="For review only. " * 6)["editorial_failed"])
+        self.assertFalse(
+            self.edition([], DIGEST_NOTICE_TEXT="For review only. " * 6)["editorial_failed"]
+        )
 
     def test_demo_masthead_and_alert(self, post):
         with TemporaryDirectory() as out, patch("sys.argv", ["digest", "--demo", "--out", out]):
@@ -179,10 +257,12 @@ class SearchTests(unittest.TestCase):
         search.session = Mock()
         response = search.session.post.return_value
         response.status_code = 200
-        response.json.return_value = {"references": [
-            {"url": "https://mp.weixin.qq.com/s/example"},
-            {"url": "https://mp.weixin.qq.com.example.com/other"},
-        ]}
+        response.json.return_value = {
+            "references": [
+                {"url": "https://mp.weixin.qq.com/s/example"},
+                {"url": "https://mp.weixin.qq.com.example.com/other"},
+            ]
+        }
         self.assertEqual(len(search.query("wechat", "test")), 1)
         body = search.session.post.call_args.kwargs["json"]
         self.assertEqual(body["search_filter"]["match"]["site"], ["mp.weixin.qq.com"])
@@ -218,10 +298,12 @@ class SearchTests(unittest.TestCase):
     def test_reprints_and_same_title_different_projects(self):
         text = " ".join(f"word{i}" for i in range(60))
         title = "固始县水利局政府采购意向"
-        leads = [report("First", "https://example.org/1", text),
-                 report("Reprint", "https://example.org/2", text),
-                 report(title, "https://example.org/3", text + " 备注 1 供水管网"),
-                 report(title, "https://example.org/4", text + " 备注 1 渡槽维修")]
+        leads = [
+            report("First", "https://example.org/1", text),
+            report("Reprint", "https://example.org/2", text),
+            report(title, "https://example.org/3", text + " 备注 1 供水管网"),
+            report(title, "https://example.org/4", text + " 备注 1 渡槽维修"),
+        ]
         self.assertEqual(model_candidates(leads, []), [0, 2, 3])
 
     def test_distinct_topics(self):
@@ -239,9 +321,13 @@ class SearchTests(unittest.TestCase):
 
     def test_quote_and_registration_cleanup(self):
         source = "她说，孩子没事就好。"
-        self.assertEqual(clean_draft_copy("她说：“孩子没事就好”。", source), "她说：“孩子没事就好”。")
+        self.assertEqual(
+            clean_draft_copy("她说：“孩子没事就好”。", source), "她说：“孩子没事就好”。"
+        )
         self.assertEqual(clean_draft_copy("她说：“孩子平安就好”。", source), "她说，孩子平安就好。")
-        self.assertEqual(clean_draft_copy("企业收到罚单。注册地址在小区。", source), "企业收到罚单。")
+        self.assertEqual(
+            clean_draft_copy("企业收到罚单。注册地址在小区。", source), "企业收到罚单。"
+        )
 
     def test_cap(self):
         leads = [report(f"Title {i}", f"https://example.org/{i}", str(i) * 55) for i in range(35)]

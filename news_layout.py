@@ -6,7 +6,6 @@ from html import escape
 from pathlib import Path
 from string import Template
 
-
 MASTHEAD = "固始生活"
 MASTHEAD_FONT = "'Noto Serif SC','Songti SC','STSong',SimSun,serif"
 TEXT_FONT = "'Noto Sans SC','PingFang SC','Microsoft YaHei',sans-serif"
@@ -36,7 +35,11 @@ def cover_for(day, demo=False):
     offset = (day - date.fromisoformat(latest)).days
     if offset < len(batch):
         filename = batch[offset]
-        return next(photo for photo in photos + catalog.get("weekly_photos", []) if photo["file"] == filename)
+        return next(
+            photo
+            for photo in photos + catalog.get("weekly_photos", [])
+            if photo["file"] == filename
+        )
     last = next((index for index, photo in enumerate(photos) if photo["file"] == batch[-1]), -1)
     return photos[(last + offset - len(batch) + 1) % len(photos)]
 
@@ -66,7 +69,7 @@ def render_stories(stories):
         )
         paragraphs = "".join(
             f'<p style="margin:0 0 9px;color:{INK};font-size:17px;line-height:1.82">'
-            f'{escape(paragraph)}</p>'
+            f"{escape(paragraph)}</p>"
             for paragraph in story.public_paragraphs()
         )
         source = (
@@ -74,11 +77,16 @@ def render_stories(stories):
             f'<a href="{escape(story.url, quote=True)}" '
             f'style="display:inline-block;padding:1px 0;color:{LINK};'
             'text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:3px">'
-            f'原文 · {escape(story.source)}</a></p>'
+            f"原文 · {escape(story.source)}</a></p>"
         )
-        spacing = "margin:0" if index == 0 else f"margin:30px 0 0;padding:24px 0 0;border-top:1px solid {RULE}"
-        sections.append(f'<section class="story" style="{spacing}">{heading}'
-                        f'{paragraphs}{source}</section>')
+        spacing = (
+            "margin:0"
+            if index == 0
+            else f"margin:30px 0 0;padding:24px 0 0;border-top:1px solid {RULE}"
+        )
+        sections.append(
+            f'<section class="story" style="{spacing}">{heading}{paragraphs}{source}</section>'
+        )
 
     return "\n".join(sections)
 
@@ -98,7 +106,7 @@ def render_history(day, event):
         f'<section class="history" style="margin:38px 0 0;padding:18px 0 0;border-top:1px solid {RULE}">'
         f'<h2 style="margin:0 0 8px;color:{INK};font-size:18px;line-height:1.5">历史上的今天</h2>'
         f'<p style="margin:0 0 8px;color:{INK};font-size:17px;line-height:1.82">'
-        f'<strong>{escape(history_date(day, event))}</strong>，{escape(event.description)}</p>'
+        f"<strong>{escape(history_date(day, event))}</strong>，{escape(event.description)}</p>"
         f'<p class="source" style="margin:0;font-size:14px;line-height:1.6">{credit}</p></section>'
     )
 
@@ -107,26 +115,26 @@ def browser_section(story, anchor):
     paragraphs = "\n".join(f"    <p>{escape(p)}</p>" for p in story.public_paragraphs())
     return (
         f'  <article class="story" id="{anchor}" tabindex="-1">\n'
-        f'    <h2>{escape(story.title)}</h2>\n{paragraphs}\n'
+        f"    <h2>{escape(story.title)}</h2>\n{paragraphs}\n"
         f'    <p class="source"><a class="link" href="{escape(story.url, quote=True)}">'
-        f'原文 · {escape(story.source)}</a></p>\n'
-        '  </article>'
+        f"原文 · {escape(story.source)}</a></p>\n"
+        "  </article>"
     )
 
 
 def browser_history(day, history):
-    credit = (
-        f'<a class="link" href="{escape(history.url, quote=True)}">资料 · {escape(history.source)}</a>'
-    )
+    credit = f'<a class="link" href="{escape(history.url, quote=True)}">资料 · {escape(history.source)}</a>'
     if history.license_url:
         license_url = escape(history.license_url, quote=True)
-        credit += f' <span class="license">· <a class="link" href="{license_url}">CC BY-SA 4.0</a></span>'
+        credit += (
+            f' <span class="license">· <a class="link" href="{license_url}">CC BY-SA 4.0</a></span>'
+        )
     return (
         '  <section class="history" id="history-today" tabindex="-1" aria-labelledby="history-title">\n'
         '    <h2 id="history-title">历史上的今天</h2>\n'
-        f'    <p><strong>{escape(history_date(day, history))}</strong>，{escape(history.description)}</p>\n'
+        f"    <p><strong>{escape(history_date(day, history))}</strong>，{escape(history.description)}</p>\n"
         f'    <p class="source">{credit}</p>\n'
-        '  </section>'
+        "  </section>"
     )
 
 
@@ -145,7 +153,9 @@ def preview_html(day, stories, history, cover):
 
     directory = ""
     if links:
-        entries = "\n".join(f'        <li><a href="#{anchor}">{escape(label)}</a></li>' for anchor, label in links)
+        entries = "\n".join(
+            f'        <li><a href="#{anchor}">{escape(label)}</a></li>' for anchor, label in links
+        )
         directory = f"""<details class="issue-index" id="issue-index">
     <summary>本期目录</summary>
     <nav aria-label="本期目录">

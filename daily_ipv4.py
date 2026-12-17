@@ -2,20 +2,22 @@
 
 import ipaddress
 import json
-import os
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
 import requests
 
+from utils.env import get_env
+from utils.exceptions import NoIPv4Ranges
 
 GITHUB_META = "https://api.github.com/meta"
 IP_PROBE = "https://api.ipify.org"
 IP_SNAPSHOT = Path(__file__).resolve().with_name("github-actions-ipv4.json")
+IPV4_VERSION = 4
 
 
 def observed_runner_ipv4(session):
-    if os.getenv("RUNNER_ENVIRONMENT") != "github-hosted":
+    if get_env("RUNNER_ENVIRONMENT") != "github-hosted":
         return None
     try:
         response = session.get(IP_PROBE, timeout=(5, 10))
@@ -30,12 +32,12 @@ def observed_runner_ipv4(session):
 
 def update_ipv4_snapshot(session, checked_at):
     headers = {"Accept": "application/vnd.github+json", "X-GitHub-Api-Version": "2026-03-10"}
-    if token := os.getenv("GITHUB_TOKEN"):
+    if token := get_env("GITHUB_TOKEN"):
         headers["Authorization"] = f"Bearer {token}"
     response = session.get(GITHUB_META, headers=headers, timeout=(5, 15))
     response.raise_for_status()
     meta_json = response.json()
-    
+
     # Collect all IPv4 ranges across all categories in GitHub Meta (actions, web, api, git, etc.)
     all_raw_ranges = []
     for key, value in meta_json.items():
@@ -43,13 +45,13 @@ def update_ipv4_snapshot(session, checked_at):
             for item in value:
                 if isinstance(item, str) and "." in item and ":" not in item:
                     all_raw_ranges.append(item)
-                    
+
     if not all_raw_ranges:
-        raise ValueError("GitHub Meta returned no IPv4 ranges.")
+        raise NoIPv4Ranges()
     networks = [ipaddress.ip_network(value) for value in all_raw_ranges]
-    ipv4 = [network for network in networks if network.version == 4]
+    ipv4 = [network for network in networks if network.version == IPV4_VERSION]
     if not ipv4:
-        raise ValueError("GitHub Meta returned no IPv4 ranges.")
+        raise NoIPv4Ranges()
     cidrs = [str(network) for network in ipaddress.collapse_addresses(ipv4)]
     allowlist = IP_SNAPSHOT.with_suffix(".txt")
     lines = [cidr.removesuffix("/32") for cidr in cidrs]
@@ -74,4 +76,4 @@ def update_ipv4_snapshot(session, checked_at):
 
 if __name__ == "__main__":
     with requests.Session() as session:
-        update_ipv4_snapshot(session, datetime.now(timezone.utc))
+        update_ipv4_snapshot(session, datetime.now(UTC))

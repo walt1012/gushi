@@ -2,7 +2,6 @@
 
 import argparse
 import json
-import os
 import re
 from collections import Counter, defaultdict
 from concurrent.futures import ThreadPoolExecutor
@@ -18,20 +17,49 @@ from urllib.parse import urljoin, urlsplit
 import requests
 from bs4 import BeautifulSoup
 
-from story_history import FILENAME, StoryIndex, canonical_url, previous, record
 from history_today import DEMO_HISTORY, history_event_for
-from qianfan import Search, find_news, grams
 from news_layout import (
-    ASSETS, COVER_FILENAME, MASTHEAD, cover_credit, cover_for, issue_date, preview_html,
-    render_history, render_stories, wechat_html,
+    ASSETS,
+    COVER_FILENAME,
+    MASTHEAD,
+    cover_credit,
+    cover_for,
+    issue_date,
+    preview_html,
+    render_history,
+    render_stories,
+    wechat_html,
 )
-
+from qianfan import Search, find_news, grams
+from story_history import FILENAME, StoryIndex, canonical_url, previous, record
+from utils.env import get_env
+from utils.exceptions import (
+    InvalidCancelled,
+    InvalidLead,
+    InvalidListFormat,
+    InvalidParagraphs,
+    InvalidUrl,
+    MissingRequiredFields,
+)
 
 ROOT = Path(__file__).resolve().parent
 CHINA = timezone(timedelta(hours=8))
 DEMO_DAY = date(2026, 12, 15)
 ISSUE_STORY_TARGET = 7
 MODEL_CANDIDATE_LIMIT = 30
+
+# Length limits for validation
+DATE_ISO_LEN = 10
+MIN_LEAD_TEXT_LEN = 45
+MAX_WORD_SET_SIZE = 40
+MAX_RETRY_AFTER_SECONDS = 10
+EVIDENCE_LEN_MIN = 8
+EVIDENCE_LEN_MAX = 72
+HEADLINE_LEN_MIN = 1
+HEADLINE_LEN_MAX = 60
+PARAGRAPHS_MIN = 1
+PARAGRAPHS_MAX = 2
+PARAGRAPH_LEN_MAX = 360
 DEFAULT_GEMINI_MODELS = ("gemini-4-hydrogen", "gemini-3.8-flash", "gemma-4-31b-it")
 GEMINI_ENDPOINT = "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions"
 OPENROUTER_ENDPOINT = "https://openrouter.ai/api/v1/chat/completions"
@@ -42,7 +70,7 @@ OPENROUTER_MODELS = (
     ("z-ai/glm-5.3:free", "low"),
     ("meta/muse-ember-1.1:free", None),
     (NEMOTRON_ULTRA_MODEL, None),
-    ("openrouter/free", "none"),
+    ("openrouter/free", None),
 )
 # Kilo free models (ordered by preference). Add or override via KILO_MODELS variable.
 KILO_MODELS = (
@@ -73,7 +101,9 @@ def local_headline(value):
         r"\1",
         title,
     )
-    title = re.sub(r"^固始(?:县(?![籍界外与和])|(?=拟|将|城区|全县|今天|明天|昨日|今早|\s))", "", title)
+    title = re.sub(
+        r"^固始(?:县(?![籍界外与和])|(?=拟|将|城区|全县|今天|明天|昨日|今早|\s))", "", title
+    )
     return title.strip() or original
 
 
@@ -92,7 +122,7 @@ def https_url(value):
 def load_list(path):
     value = json.loads(path.read_text(encoding="utf-8-sig"))
     if not isinstance(value, list) or not all(isinstance(row, dict) for row in value):
-        raise ValueError(f"{path.name} must contain a JSON array of objects")
+        raise InvalidListFormat(path.name)
     return value
 
 
@@ -118,31 +148,39 @@ class Notice:
         fields = {key: clean(row.get(key)) for key in ("area", "source")}
         paragraphs = row.get("paragraphs", [])
         if not isinstance(paragraphs, list) or any(not clean(p) for p in paragraphs):
-            raise ValueError("paragraphs must be an array of non-empty strings")
+            raise InvalidParagraphs()
         paragraphs = tuple(clean(p) for p in paragraphs)
         text = clean(row.get("text")) or " ".join(paragraphs)
         if not all((title, fields["source"], text)):
-            raise ValueError("A headline, source, and verified story text are required")
+            raise MissingRequiredFields()
         url = https_url(row.get("url", ""))
         if not url:
-            raise ValueError("An HTTPS link to the original report is required")
+            raise InvalidUrl()
         posted_on = date.fromisoformat(row["posted_on"])
         start = parse_time(row.get("start"))
         end = parse_time(row.get("end"))
         cancelled = row.get("cancelled", False)
         if not isinstance(cancelled, bool):
-            raise ValueError("cancelled must be true or false")
+            raise InvalidCancelled()
         lead = row.get("lead", False)
         if not isinstance(lead, bool):
-            raise ValueError("lead must be true or false")
+            raise InvalidLead()
         if category == "sale" and not cancelled and (start is None or end is None):
             raise ValueError("Sale notices require both a start date and an end date")
         if end and start and boundary(end, inclusive=True) <= boundary(start):
             raise ValueError("The end time must be after the start time")
         return cls(
-            category=category, title=title, posted_on=posted_on, url=url,
-            text=text, paragraphs=paragraphs, start=start, end=end,
-            cancelled=cancelled, lead=lead, **fields,
+            category=category,
+            title=title,
+            posted_on=posted_on,
+            url=url,
+            text=text,
+            paragraphs=paragraphs,
+            start=start,
+            end=end,
+            cancelled=cancelled,
+            lead=lead,
+            **fields,
         )
 
     def public_paragraphs(self):
@@ -157,8 +195,9 @@ class Notice:
             context.append(f"通知涉及{self.area}。")
         if not self.cancelled and (self.start or self.end):
             if self.start and self.end:
-                context.append(f"时间为{format_local_time(self.start)}至"
-                               f"{format_local_time(self.end)}。")
+                context.append(
+                    f"时间为{format_local_time(self.start)}至{format_local_time(self.end)}。"
+                )
             elif self.start:
                 context.append(f"通知所列开始时间为{format_local_time(self.start)}。")
             else:
@@ -169,7 +208,7 @@ class Notice:
 def parse_time(value):
     if not value:
         return None
-    if len(value) == 10:
+    if len(value) == DATE_ISO_LEN:
         return date.fromisoformat(value)
     return datetime.strptime(value, "%Y-%m-%d %H:%M").replace(tzinfo=CHINA)
 
@@ -217,7 +256,8 @@ def confirmed_notices(rows, now):
 
 def fetch_page(url, origin):
     response = requests.get(
-        url, timeout=(5, 10),
+        url,
+        timeout=(5, 10),
         headers={"User-Agent": "GushiLifeDigest/1.0 (public notices)"},
     )
     response.raise_for_status()
@@ -294,8 +334,10 @@ def discover(source, today):
                 stale_entries += 1
                 continue
             matches[url] = {
-                "url": url, "title": title[:100],
-                "text": listing[:340], "detail": "listing_summary",
+                "url": url,
+                "title": title[:100],
+                "text": listing[:340],
+                "detail": "listing_summary",
                 "date": published,
             }
     entries = []
@@ -349,7 +391,13 @@ def collect(sources, today):
                     status += f" · {unverified} unverified dates · {stale} outside the date range"
                 checks.append((source["name"], status))
                 for match in matches:
-                    leads.append({**match, "feed": source["name"], "source": match.get("publisher") or source["name"]})
+                    leads.append(
+                        {
+                            **match,
+                            "feed": source["name"],
+                            "source": match.get("publisher") or source["name"],
+                        }
+                    )
             except (requests.RequestException, KeyError, ValueError) as error:
                 http = getattr(error, "response", None)
                 reason = f"HTTP {http.status_code}" if http is not None else type(error).__name__
@@ -391,8 +439,12 @@ def model_candidates(leads, confirmed, seen_stories=None):
         if lead.get("submitted"):
             submissions.append(index)
             continue
-        if (lead["detail"] != "article_read" or not lead.get("published_on")
-                or len(lead["text"]) < 45 or canonical_url(lead["url"]) in published_urls):
+        if (
+            lead["detail"] != "article_read"
+            or not lead.get("published_on")
+            or len(lead["text"]) < MIN_LEAD_TEXT_LEN
+            or canonical_url(lead["url"]) in published_urls
+        ):
             continue
         text = candidate_text(lead)
         if seen_stories and (day := seen_stories.match(lead["url"], lead["title"], text)):
@@ -404,11 +456,11 @@ def model_candidates(leads, confirmed, seen_stories=None):
         if not title or title in published_titles:
             continue
         words = grams(text[:1100], 7)
-        if len(words) > 40 and any(
+        if len(words) > MAX_WORD_SET_SIZE and any(
             len(words & other) > 0.54 * min(len(words), len(other)) for other in seen
         ):
             continue
-        if len(words) > 40:
+        if len(words) > MAX_WORD_SET_SIZE:
             seen.append(words)
         published_urls.add(canonical_url(lead["url"]))
         published_titles.add(title)
@@ -418,13 +470,18 @@ def model_candidates(leads, confirmed, seen_stories=None):
 
 
 # Sources can describe the same event with entirely different headlines.
-ROUTINE = re.compile(r"会议召开|会召开|召开.*会|研讨会|培训会|调研时|督导检查|党建|理论学习|梦想|随笔|评论[：:]")
+ROUTINE = re.compile(
+    r"会议召开|会召开|召开.*会|研讨会|培训会|调研时|督导检查|党建|理论学习|梦想|随笔|评论[：:]"
+)
 SNOW = re.compile(r"清雪|除雪|扫雪|扫冰|闻雪而动|融雪|铲雪")
-PUBLIC_SERVICE = re.compile(r"就业|招聘|带岗|停水|供水|供气|停电|通车|绕行|维修|招生|助学|义诊|补贴|救援|受困|送热饭|纠纷|地块|林地|排水|沟渠|农田")
+PUBLIC_SERVICE = re.compile(
+    r"就业|招聘|带岗|停水|供水|供气|停电|通车|绕行|维修|招生|助学|义诊|补贴|救援|受困|送热饭|纠纷|地块|林地|排水|沟渠|农田"
+)
 
 
 def editorial_pool(leads, indices):
     """Retain different angles on local life while keeping repeated coverage out."""
+
     def rank(i):
         row = leads[i]
         title = row["title"]
@@ -463,29 +520,41 @@ def editorial_models(gemini_key, openrouter_key, kilo_key):
     # Priority: Kilo (most stable) → Google AI Studio → OpenRouter
     if kilo_key:
         efforts = dict(KILO_MODELS)
-        for model in configured_models(os.getenv("KILO_MODELS", ""), efforts):
+        for model in configured_models(get_env("KILO_MODELS"), efforts):
             yield "Kilo", KILO_ENDPOINT, kilo_key, model, efforts.get(model)
     if gemini_key:
-        setting = os.getenv("GEMINI_MODELS", "").strip() or os.getenv("GEMINI_MODEL", "")
+        setting = get_env("GEMINI_MODELS") or get_env("GEMINI_MODEL")
         for model in configured_models(setting, DEFAULT_GEMINI_MODELS):
             yield "Google AI Studio", GEMINI_ENDPOINT, gemini_key, model, None
     if openrouter_key:
         efforts = dict(OPENROUTER_MODELS)
-        for model in configured_models(os.getenv("OPENROUTER_MODELS", ""), efforts):
+        for model in configured_models(get_env("OPENROUTER_MODELS"), efforts):
             yield "OpenRouter", OPENROUTER_ENDPOINT, openrouter_key, model, efforts.get(model)
 
 
-def prepare_drafts(leads, confirmed, day, indices, *, gemini_key, openrouter_key, kilo_key, seen_stories=None):
+def prepare_drafts(
+    leads, confirmed, day, indices, *, gemini_key, openrouter_key, kilo_key, seen_stories=None
+):
     if not gemini_key and not openrouter_key and not kilo_key:
         return {}, "No editorial API key configured. The original reports are listed below."
     remaining = ISSUE_STORY_TARGET - len(confirmed)
     batch = {
-        i: {"id": i, "headline": leads[i]["title"], "published_on": leads[i].get("published_on"),
-            "source": leads[i]["source"], "body": leads[i]["text"], "submitted": bool(leads[i].get("submitted"))}
-        for i in indices if remaining or leads[i].get("submitted")
+        i: {
+            "id": i,
+            "headline": leads[i]["title"],
+            "published_on": leads[i].get("published_on"),
+            "source": leads[i]["source"],
+            "body": leads[i]["text"],
+            "submitted": bool(leads[i].get("submitted")),
+        }
+        for i in indices
+        if remaining or leads[i].get("submitted")
     }
     if not batch:
-        return {}, "No model requests were needed or no new reports had both a date and article text."
+        return (
+            {},
+            "No model requests were needed or no new reports had both a date and article text.",
+        )
     schema = {
         "type": "object",
         "properties": {
@@ -553,20 +622,28 @@ def prepare_drafts(leads, confirmed, day, indices, *, gemini_key, openrouter_key
     titles = {story_title_key(item.title) for item in confirmed}
     needed = min(remaining, sum(not item["submitted"] for item in batch.values()))
     repeated = set()
-    for provider, endpoint, key, model, effort in editorial_models(gemini_key, openrouter_key, kilo_key):
+    for provider, endpoint, key, model, effort in editorial_models(
+        gemini_key, openrouter_key, kilo_key
+    ):
         pending = {i: row for i, row in batch.items() if i not in best and i not in repeated}
         if not pending:
             break
         prompt = instruction.format(count=needed)
         data = list(pending.values())
         if seen_stories and seen_stories.headlines:
-            prompt += (" Skip events in already_covered, including other outlets and rewritten headlines. "
-                       "A follow-up needs a specific new outcome. Use only the candidates as sources.")
+            prompt += (
+                " Skip events in already_covered, including other outlets and rewritten headlines. "
+                "A follow-up needs a specific new outcome. Use only the candidates as sources."
+            )
             data = {"already_covered": seen_stories.headlines, "candidates": data}
-        payload = {**request, "model": model, "messages": [
-            {"role": "system", "content": prompt},
-            {"role": "user", "content": json.dumps(data, ensure_ascii=False)},
-        ]}
+        payload = {
+            **request,
+            "model": model,
+            "messages": [
+                {"role": "system", "content": prompt},
+                {"role": "user", "content": json.dumps(data, ensure_ascii=False)},
+            ],
+        }
         if endpoint == GEMINI_ENDPOINT:
             if model.startswith("gemini-"):
                 # gemini-4-hydrogen benefits from medium reasoning for multi-source synthesis
@@ -585,7 +662,11 @@ def prepare_drafts(leads, confirmed, day, indices, *, gemini_key, openrouter_key
             payload["tools"] = [{"type": "function", "function": function}]
             payload["tool_choice"] = {"type": "function", "function": {"name": function["name"]}}
         drafts, status = drafts_from_chat(
-            pending, endpoint, key, payload, retry=endpoint == OPENROUTER_ENDPOINT and model == "openrouter/free"
+            pending,
+            endpoint,
+            key,
+            payload,
+            retry=endpoint == OPENROUTER_ENDPOINT and model == "openrouter/free",
         )
         print(f"Editorial model · {provider} · {model} · {status}", flush=True)
         attempts.append(f"- {provider} · `{model}` · {status}")
@@ -602,8 +683,16 @@ def prepare_drafts(leads, confirmed, day, indices, *, gemini_key, openrouter_key
                         seen_stories.excluded[index] = day_seen
                         repeated.add(index)
                         continue
-                    seen_stories.add({"day": str(day), "url": row["url"], "headline": draft["headline"],
-                                      "title": row["title"], "copy": copy, "excerpt": candidate_text(row)[:350]})
+                    seen_stories.add(
+                        {
+                            "day": str(day),
+                            "url": row["url"],
+                            "headline": draft["headline"],
+                            "title": row["title"],
+                            "copy": copy,
+                            "excerpt": candidate_text(row)[:350],
+                        }
+                    )
                 titles.add(title)
                 needed -= 1
             best[index] = {**draft, "provider": provider, "model": model}
@@ -622,7 +711,9 @@ def clean_draft_copy(text, source):
 
     text = re.sub(r'[“"]([^“”"]{1,300})[”"]', quote, text)
     text = re.sub(r"说：(?=[^“])", "说，", text)
-    return re.sub(r"(^|(?<=。))[^。]*(?:注册地址|统一社会信用代码|注册资本|财务冲击)[^。]*(?:。|$)", "", text).strip()
+    return re.sub(
+        r"(^|(?<=。))[^。]*(?:注册地址|统一社会信用代码|注册资本|财务冲击)[^。]*(?:。|$)", "", text
+    ).strip()
 
 
 def supported_details(headline, paragraphs, report):
@@ -632,7 +723,9 @@ def supported_details(headline, paragraphs, report):
     number = r"\d+(?:\.\d+)?"
     if set(re.findall(number, output)) - set(re.findall(number, source)):
         return False
-    if any(term in output and term not in source for term in ("雪夜", "深夜", "凌晨", "昨晚", "今晨")):
+    if any(
+        term in output and term not in source for term in ("雪夜", "深夜", "凌晨", "昨晚", "今晨")
+    ):
         return False
     # A two-character name immediately before a township suffix must occur
     # in this report, even if it also appears in another candidate.
@@ -665,7 +758,7 @@ def drafts_from_chat(batch, endpoint, key, request, *, retry):
             if last_attempt or response.status_code not in (429, 502, 503, 504):
                 break
             retry_after = response.headers.get("Retry-After", "")
-            if retry_after and (not retry_after.isdecimal() or int(retry_after) > 10):
+            if retry_after and (not retry_after.isdecimal() or int(retry_after) > MAX_RETRY_AFTER_SECONDS):
                 break
             sleep(int(retry_after or "4"))
         response.raise_for_status()
@@ -703,11 +796,19 @@ def drafts_from_chat(batch, endpoint, key, request, *, retry):
                 continue
             paragraphs = [clean_draft_copy(clean(p), batch[index]["body"]) for p in paragraphs]
             paragraphs = [p for p in paragraphs if p]
-            if (8 <= len(evidence) <= 72 and evidence in batch[index]["body"]
-                    and 1 <= len(headline) <= 60 and 1 <= len(paragraphs) <= 2
-                    and all(1 <= len(p) <= 360 for p in paragraphs)
-                    and supported_details(headline, paragraphs, batch[index])):
-                drafts[index] = {"headline": headline, "paragraphs": paragraphs, "evidence": evidence}
+            if (
+                EVIDENCE_LEN_MIN <= len(evidence) <= EVIDENCE_LEN_MAX
+                and evidence in batch[index]["body"]
+                and HEADLINE_LEN_MIN <= len(headline) <= HEADLINE_LEN_MAX
+                and PARAGRAPHS_MIN <= len(paragraphs) <= PARAGRAPHS_MAX
+                and all(1 <= len(p) <= PARAGRAPH_LEN_MAX for p in paragraphs)
+                and supported_details(headline, paragraphs, batch[index])
+            ):
+                drafts[index] = {
+                    "headline": headline,
+                    "paragraphs": paragraphs,
+                    "evidence": evidence,
+                }
         if not drafts:
             return {}, "No drafts passed the source excerpt check"
         status = f"Drafted {len(drafts)} stories with source excerpts for review"
@@ -735,13 +836,15 @@ def draft_stories(leads, drafts, confirmed):
         title = story_title_key(draft["headline"])
         if lead.get("submitted") or title in titles:
             continue
-        item = Notice.from_input({
-            "title": draft["headline"],
-            "paragraphs": draft["paragraphs"],
-            "posted_on": lead["published_on"],
-            "source": lead["source"],
-            "url": lead["url"],
-        })
+        item = Notice.from_input(
+            {
+                "title": draft["headline"],
+                "paragraphs": draft["paragraphs"],
+                "posted_on": lead["published_on"],
+                "source": lead["source"],
+                "url": lead["url"],
+            }
+        )
         titles.add(title)
         items.append(item)
         selected.add(index)
@@ -792,8 +895,12 @@ def review_text(checks, leads, problems, model_status, drafts, selected, candida
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--demo", action="store_true", help="Build the edition from the fixed-date sample stories")
-    parser.add_argument("--date", type=date.fromisoformat, help="Build for the specified date at local midnight")
+    parser.add_argument(
+        "--demo", action="store_true", help="Build the edition from the fixed-date sample stories"
+    )
+    parser.add_argument(
+        "--date", type=date.fromisoformat, help="Build for the specified date at local midnight"
+    )
     parser.add_argument("--redraft", type=Path, help="Re-read a same-day candidate archive")
     parser.add_argument("--story-history", type=Path, help="Selected stories from prior editions")
     parser.add_argument("--out", type=Path, default=ROOT / "dist")
@@ -809,7 +916,11 @@ def main():
     else:
         confirmed, problems = confirmed_notices(load_list(ROOT / "inbox.json"), now)
     archive = options.story_history or options.out / FILENAME
-    records = [] if options.demo or (not options.story_history and not archive.exists()) else load_list(archive)
+    records = (
+        []
+        if options.demo or (not options.story_history and not archive.exists())
+        else load_list(archive)
+    )
     prior = previous(records, now.date())
     seen_stories = StoryIndex(prior)
     items = []
@@ -827,11 +938,12 @@ def main():
     search_stats = {}
     if options.redraft and not options.demo:
         from redraft import replay
+
         checks, leads, history = replay(options.redraft, now.date())
     elif not options.demo:
         with ThreadPoolExecutor(max_workers=1) as pool:
             fixed = pool.submit(collect, load_list(ROOT / "sources.json"), now.date())
-            search = Search(os.getenv("QIANFAN_API_KEY", "").strip())
+            search = Search(get_env("QIANFAN_API_KEY"))
             try:
                 if not search.key:
                     problems.append("Qianfan search is not configured.")
@@ -846,9 +958,9 @@ def main():
         search_stats = search.stats
     if not options.demo:
         leads.sort(key=lambda entry: entry.get("published_on", ""), reverse=True)
-        raw = os.getenv("DIGEST_NOTICE_TEXT", "")
+        raw = get_env("DIGEST_NOTICE_TEXT")
         try:
-            clip = submitted_lead(raw, os.getenv("DIGEST_NOTICE_URL", ""))
+            clip = submitted_lead(raw, get_env("DIGEST_NOTICE_URL"))
         except ValueError:
             clip = submitted_lead(raw, "")
             problems.append("The submitted notice link is invalid. The notice text was kept.")
@@ -862,14 +974,20 @@ def main():
         candidates = [i for i in indices if not leads[i].get("submitted")]
         pool = editorial_pool(leads, indices)
         drafts, model_status = prepare_drafts(
-            leads, items, now.date(), pool, seen_stories=seen_stories,
-            gemini_key=os.getenv("GEMINI_API_KEY", "").strip(),
-            openrouter_key=os.getenv("OPENROUTER_API_KEY", "").strip(),
-            kilo_key=os.getenv("KILO_API_KEY", "").strip(),
+            leads,
+            items,
+            now.date(),
+            pool,
+            seen_stories=seen_stories,
+            gemini_key=get_env("GEMINI_API_KEY"),
+            openrouter_key=get_env("OPENROUTER_API_KEY"),
+            kilo_key=get_env("KILO_API_KEY"),
         )
     model_items, selected = draft_stories(leads, drafts, items)
-    editorial_failed = len(items) < ISSUE_STORY_TARGET and not model_items and any(
-        not leads[i].get("submitted") and i not in seen_stories.excluded for i in pool
+    editorial_failed = (
+        len(items) < ISSUE_STORY_TARGET
+        and not model_items
+        and any(not leads[i].get("submitted") and i not in seen_stories.excluded for i in pool)
     )
     duplicate_count = skipped_notices + len(seen_stories.excluded)
     items.extend(model_items)
@@ -883,49 +1001,83 @@ def main():
     cover = cover_for(now.date(), demo=options.demo)
     article += (
         '\n<p style="margin:24px 0 0;color:#52646b;font-size:12px;line-height:1.6">'
-        f'{cover_credit(cover)}</p>'
+        f"{cover_credit(cover)}</p>"
     )
     options.out.mkdir(parents=True, exist_ok=True)
-    (options.out / "wechat.html").write_text(
-        wechat_html(now.date(), article), encoding="utf-8"
-    )
+    (options.out / "wechat.html").write_text(wechat_html(now.date(), article), encoding="utf-8")
     (options.out / "preview.html").write_text(
         preview_html(now.date(), items, history, cover), encoding="utf-8"
     )
     copyfile(ASSETS / cover["file"], options.out / COVER_FILENAME)
     (options.out / "review.md").write_text(
-        review_text(checks, leads, problems, model_status, drafts, selected, candidates,
-                    seen_stories.excluded), encoding="utf-8"
+        review_text(
+            checks,
+            leads,
+            problems,
+            model_status,
+            drafts,
+            selected,
+            candidates,
+            seen_stories.excluded,
+        ),
+        encoding="utf-8",
     )
     audit = [
-        {"title": leads[i]["title"], "source": leads[i]["source"], "url": leads[i]["url"],
-         "channel": leads[i].get("channel", "fixed"), "date": leads[i]["published_on"],
-         "excerpt": candidate_text(leads[i])[:140], "selected": i in selected,
-         "provider": drafts[i]["provider"] if i in selected else None,
-         "model": drafts[i]["model"] if i in selected else None}
+        {
+            "title": leads[i]["title"],
+            "source": leads[i]["source"],
+            "url": leads[i]["url"],
+            "channel": leads[i].get("channel", "fixed"),
+            "date": leads[i]["published_on"],
+            "excerpt": candidate_text(leads[i])[:140],
+            "selected": i in selected,
+            "provider": drafts[i]["provider"] if i in selected else None,
+            "model": drafts[i]["model"] if i in selected else None,
+        }
         for i in candidates
     ]
     (options.out / "candidates.json").write_text(
         json.dumps(audit, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
     )
     if not options.demo and not options.redraft and items and not editorial_failed:
-        sources = {leads[i]["url"]: {"title": leads[i]["title"], "excerpt": candidate_text(leads[i])}
-                   for i in selected}
+        sources = {
+            leads[i]["url"]: {"title": leads[i]["title"], "excerpt": candidate_text(leads[i])}
+            for i in selected
+        }
         today = {row["url"]: row for row in records if row["day"] == str(now.date())}
         for item in items:
             today[item.url] = record(now.date(), item, sources.get(item.url))
         rows = prior + list(today.values())
-        (options.out / FILENAME).write_text(json.dumps(rows, ensure_ascii=False) + "\n", encoding="utf-8")
+        (options.out / FILENAME).write_text(
+            json.dumps(rows, ensure_ascii=False) + "\n", encoding="utf-8"
+        )
     (options.out / "edition.json").write_text(
-        json.dumps({
-            "title": headline, "content": article, "date": str(now.date()),
-            "demo": options.demo, "entries": len(items), "modeled": len(model_items),
-            "history": bool(history), "candidates": len(candidates), "leads": len(leads),
-            "editorial_failed": editorial_failed, "story_history": len(prior), "duplicates": duplicate_count,
-            "search": search_stats, "providers": providers,
-        }, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+        json.dumps(
+            {
+                "title": headline,
+                "content": article,
+                "date": str(now.date()),
+                "demo": options.demo,
+                "entries": len(items),
+                "modeled": len(model_items),
+                "history": bool(history),
+                "candidates": len(candidates),
+                "leads": len(leads),
+                "editorial_failed": editorial_failed,
+                "story_history": len(prior),
+                "duplicates": duplicate_count,
+                "search": search_stats,
+                "providers": providers,
+            },
+            ensure_ascii=False,
+            indent=2,
+        )
+        + "\n",
+        encoding="utf-8",
     )
-    print(f"Edition {now.date()} · {len(items)} stories ({len(model_items)} model drafts) · {len(candidates)} candidates · {len(leads)} leads")
+    print(
+        f"Edition {now.date()} · {len(items)} stories ({len(model_items)} model drafts) · {len(candidates)} candidates · {len(leads)} leads"
+    )
     for provider, count in providers.items():
         print(f"Drafts by {provider} · {count}")
     for name, status in checks:

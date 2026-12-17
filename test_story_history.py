@@ -1,11 +1,11 @@
 """Regression tests for the story archive and repeat filtering."""
 
+import json
+import unittest
 from datetime import date, timedelta
 from io import BytesIO
-import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
-import unittest
 from unittest.mock import patch
 from zipfile import ZipFile
 
@@ -14,13 +14,26 @@ from story_history import FILENAME, StoryIndex, canonical_url, previous, restore
 
 DAY = date(2026, 12, 16)
 BODY = "县总工会举行线上招聘会，54家企业提供1365个岗位，求职者可以在直播间咨询工资、工作地点和招聘要求。"
-ROW = {"day": "2026-12-15", "url": "https://example.org/news?id=7",
-       "title": "固始县总工会直播招聘", "headline": "54家企业提供1365个岗位", "excerpt": BODY, "copy": BODY}
+ROW = {
+    "day": "2026-12-15",
+    "url": "https://example.org/news?id=7",
+    "title": "固始县总工会直播招聘",
+    "headline": "54家企业提供1365个岗位",
+    "excerpt": BODY,
+    "copy": BODY,
+}
 
 
 def report(title, url, text):
-    return {"title": title, "url": url, "text": text, "published_on": str(DAY),
-            "source": "Example", "feed": "Example", "detail": "article_read"}
+    return {
+        "title": title,
+        "url": url,
+        "text": text,
+        "published_on": str(DAY),
+        "source": "Example",
+        "feed": "Example",
+        "detail": "article_read",
+    }
 
 
 class StoryTests(unittest.TestCase):
@@ -36,10 +49,14 @@ class StoryTests(unittest.TestCase):
         self.assertEqual(model_candidates(rows, [], index), [3])
         self.assertEqual(set(index.excluded), {0, 1, 2})
         self.assertIsNone(index.match(ROW["url"], ROW["title"], BODY, cancelled=True))
-        self.assertEqual(canonical_url("https://mp.weixin.qq.com/s/abc?scene=10"),
-                         canonical_url("https://mp.weixin.qq.com/s/abc"))
-        self.assertNotEqual(canonical_url("https://mp.weixin.qq.com/s?mid=1&idx=1"),
-                            canonical_url("https://mp.weixin.qq.com/s?mid=1&idx=2"))
+        self.assertEqual(
+            canonical_url("https://mp.weixin.qq.com/s/abc?scene=10"),
+            canonical_url("https://mp.weixin.qq.com/s/abc"),
+        )
+        self.assertNotEqual(
+            canonical_url("https://mp.weixin.qq.com/s?mid=1&idx=1"),
+            canonical_url("https://mp.weixin.qq.com/s?mid=1&idx=2"),
+        )
 
     def test_procurement_and_window(self):
         title = "固始县水利局政府采购意向"
@@ -51,23 +68,46 @@ class StoryTests(unittest.TestCase):
     @patch("digest.drafts_from_chat")
     def test_repeat_after_editing_and_reserve(self, chat):
         rows = [report(str(i), f"https://example.org/{i}", "Candidate " * 10) for i in range(2)]
-        chat.return_value = ({0: {"headline": ROW["headline"], "paragraphs": ["Rewritten"]},
-                              1: {"headline": "Fresh", "paragraphs": ["Original"]}}, "ok")
+        chat.return_value = (
+            {
+                0: {"headline": ROW["headline"], "paragraphs": ["Rewritten"]},
+                1: {"headline": "Fresh", "paragraphs": ["Original"]},
+            },
+            "ok",
+        )
         index = StoryIndex([ROW])
-        drafts, _ = prepare_drafts(rows, [], DAY, [0, 1], gemini_key="test", openrouter_key="", kilo_key="",
-                                   seen_stories=index)
+        drafts, _ = prepare_drafts(
+            rows,
+            [],
+            DAY,
+            [0, 1],
+            gemini_key="test",
+            openrouter_key="",
+            kilo_key="",
+            seen_stories=index,
+        )
         self.assertEqual(list(drafts), [1])
         self.assertEqual(index.excluded, {0: ROW["day"]})
         payload = chat.call_args.args[3]
-        self.assertIn(ROW["headline"], json.loads(payload["messages"][1]["content"])["already_covered"])
+        self.assertIn(
+            ROW["headline"], json.loads(payload["messages"][1]["content"])["already_covered"]
+        )
 
     @patch("digest.requests.post")
     @patch("digest.collect", return_value=([], []))
     @patch.dict("os.environ", {"QIANFAN_API_KEY": "", "DIGEST_NOTICE_TEXT": ""})
     def test_same_day_rebuild_and_next_day_repeats_only(self, collect, post):
-        notice = {"title": ROW["title"], "url": ROW["url"], "text": BODY, "source": "Example",
-                  "posted_on": ROW["day"]}
-        with TemporaryDirectory() as folder, patch("digest.load_list", wraps=self.load_files(notice)):
+        notice = {
+            "title": ROW["title"],
+            "url": ROW["url"],
+            "text": BODY,
+            "source": "Example",
+            "posted_on": ROW["day"],
+        }
+        with (
+            TemporaryDirectory() as folder,
+            patch("digest.load_list", wraps=self.load_files(notice)),
+        ):
             path = Path(folder)
             for day, count in [(ROW["day"], 1), (ROW["day"], 1), (str(DAY), 0)]:
                 with patch("sys.argv", ["digest", "--date", day, "--out", folder]):
@@ -82,6 +122,7 @@ class StoryTests(unittest.TestCase):
     @staticmethod
     def load_files(notice):
         from digest import load_list
+
         return lambda path: [notice] if path.name == "inbox.json" else load_list(path)
 
     @patch.dict("os.environ", {"GITHUB_REPOSITORY": "example/news"})
@@ -93,8 +134,10 @@ class StoryTests(unittest.TestCase):
                 archive.writestr(name, json.dumps(data))
             return stream.getvalue()
 
-        runs = [{"databaseId": i, "event": "workflow_dispatch", "createdAt": f"2026-12-1{i}T01:00:00Z"}
-                for i in (1, 2)]
+        runs = [
+            {"databaseId": i, "event": "workflow_dispatch", "createdAt": f"2026-12-1{i}T01:00:00Z"}
+            for i in (1, 2)
+        ]
         gh.side_effect = [
             json.dumps(runs),
             json.dumps({"artifacts": [{"id": 22, "name": "gushi-digest-2-1", "expired": False}]}),

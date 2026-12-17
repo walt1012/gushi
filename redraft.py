@@ -9,6 +9,9 @@ from bs4 import BeautifulSoup
 from history_today import HistoryEvent
 from qianfan import article_body, grams, public_url
 
+MIN_LEAD_TEXT_LEN = 45
+MIN_GRAM_OVERLAP = 8
+
 
 def reread(candidate):
     url = public_url(candidate["url"])
@@ -16,13 +19,18 @@ def reread(candidate):
         return None
     body = article_body(url)
     excerpt = candidate["excerpt"]
-    if len(body) < 45 or len(grams(body) & grams(excerpt)) < 8:
+    if len(body) < MIN_LEAD_TEXT_LEN or len(grams(body) & grams(excerpt)) < MIN_GRAM_OVERLAP:
         return None
     start = max(0, body.find(excerpt[:30]) - 160)
     return {
-        "title": candidate["title"], "source": candidate["source"], "url": url,
-        "feed": candidate["source"], "channel": candidate["channel"],
-        "text": body[start:start + 2200], "published_on": candidate["date"], "detail": "article_read",
+        "title": candidate["title"],
+        "source": candidate["source"],
+        "url": url,
+        "feed": candidate["source"],
+        "channel": candidate["channel"],
+        "text": body[start : start + 2200],
+        "published_on": candidate["date"],
+        "detail": "article_read",
     }
 
 
@@ -41,7 +49,16 @@ def replay(path: Path, day):
         link = section.select_one("a")
         url = public_url(link["href"])
         if url and stamp.get_text() == f"{year}年{day.month}月{day.day}日" and 0 < year < day.year:
-            history = HistoryEvent(year, str(stamp.next_sibling).lstrip("，"),
-                                   link.get_text().removeprefix("资料 · "), url)
-    checks = [("Same-day redraft", f"{len(candidates)} original candidates · {len(leads)} articles reread")]
+            history = HistoryEvent(
+                year,
+                str(stamp.next_sibling).lstrip("，"),
+                link.get_text().removeprefix("资料 · "),
+                url,
+            )
+    checks = [
+        (
+            "Same-day redraft",
+            f"{len(candidates)} original candidates · {len(leads)} articles reread",
+        )
+    ]
     return checks, leads, history

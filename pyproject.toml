@@ -1,0 +1,22 @@
+[project]
+name = "gushi"
+version = "1.0.0"
+requires-python = ">=3.12"
+dependencies = [
+    "beautifulsoup4>=4.12,<5",
+    "requests>=2.32,<3",
+]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+src = ["."]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "N", "UP", "B", "C4", "PLR", "TRY"]
+ignore = ["E501", "B008", "N806", "UP007", "UP006", "PLR0911", "PLR0912", "PLR0913", "PLR0915", "TRY300", "TRY301", "TRY004"]
+fixable = ["E", "F", "I", "N", "UP", "B", "C4", "PLR", "TRY"]
+
+[tool.ruff.format]
+indent-style = "space"
+line-ending = "lf"

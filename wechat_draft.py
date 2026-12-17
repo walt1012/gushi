@@ -1,23 +1,35 @@
 """Create a WeChat public-account draft from one finished edition."""
 
 import argparse
+import functools
 import hashlib
 import json
-import os
 import time
 from pathlib import Path
 
 import requests
 
+from utils.env import get_env
 
 API = "https://api.weixin.qq.com/cgi-bin"
 IP_ECHO = "https://api.ipify.org"
 # WeChat error codes that warrant a retry after IP refresh
-RETRYABLE_ERRORS = {40164, 40014, 40125, 42001, 42002}  # 40164=invalid ip, 40014=invalid token, 40125=invalid appsecret, 42001/42002=token expired
+RETRYABLE_ERRORS = {
+    40164,
+    40014,
+    40125,
+    42001,
+    42002,
+}  # 40164=invalid ip, 40014=invalid token, 40125=invalid appsecret, 42001/42002=token expired
 
 
+@functools.lru_cache(maxsize=1)
 def get_egress_ip():
-    """Return current public IPv4 address, or 'unknown' on failure."""
+    """Return current public IPv4 address, or 'unknown' on failure.
+
+    Result is cached for the lifetime of the process; runner egress IP does not
+    change mid-run.
+    """
     try:
         resp = requests.get(IP_ECHO, timeout=5)
         resp.raise_for_status()
@@ -54,7 +66,9 @@ def wechat_request(endpoint, *, max_retries=3, base_delay=5, **options):
                     f"{endpoint} returned an invalid response after {max_retries} attempts. "
                     "Check the WeChat dashboard before retrying."
                 ) from None
-            print(f"[wechat] attempt {attempt}/{max_retries} failed: {exc}; retrying in {base_delay}s...")
+            print(
+                f"[wechat] attempt {attempt}/{max_retries} failed: {exc}; retrying in {base_delay}s..."
+            )
             time.sleep(base_delay)
             continue
 
@@ -65,7 +79,9 @@ def wechat_request(endpoint, *, max_retries=3, base_delay=5, **options):
         # Log IP on every retryable error for diagnostics
         if errcode in RETRYABLE_ERRORS and attempt < max_retries:
             current_ip = get_egress_ip()
-            print(f"[wechat] WeChat error {errcode} (attempt {attempt}/{max_retries}); egress IP now: {current_ip}")
+            print(
+                f"[wechat] WeChat error {errcode} (attempt {attempt}/{max_retries}); egress IP now: {current_ip}"
+            )
             print(f"[wechat] Waiting {base_delay}s before retry...")
             time.sleep(base_delay)
             continue
@@ -96,7 +112,9 @@ def upload_cover(path, token):
     )
     media_id = result.get("media_id")
     if not media_id:
-        raise RuntimeError("The cover upload returned no media ID. Check the WeChat material library before retrying.")
+        raise RuntimeError(
+            "The cover upload returned no media ID. Check the WeChat material library before retrying."
+        )
     print(f"Cover uploaded. Material ID: {media_id}")
     return media_id
 
@@ -104,7 +122,9 @@ def upload_cover(path, token):
 def draft_with_title(title, token):
     offset = 0
     while True:
-        page = wechat_post("draft/batchget", {"offset": offset, "count": 20, "no_content": 0}, token)
+        page = wechat_post(
+            "draft/batchget", {"offset": offset, "count": 20, "no_content": 0}, token
+        )
         drafts = page.get("item") or []
         for draft in drafts:
             if any(article["title"] == title for article in draft["content"]["news_item"]):
@@ -124,12 +144,16 @@ def create_draft(path):
         return
     if edition.get("history") is False:
         raise ValueError("Add the On This Day item before syncing this edition")
-    app_id = os.getenv("WECHAT_APP_ID", "").strip()
-    app_secret = os.getenv("WECHAT_APP_SECRET", "").strip()
+    app_id = get_env("WECHAT_APP_ID")
+    app_secret = get_env("WECHAT_APP_SECRET")
     if not (app_id and app_secret):
         raise ValueError("Set WECHAT_APP_ID and WECHAT_APP_SECRET")
-    credentials = {"grant_type": "client_credential", "appid": app_id,
-                   "secret": app_secret, "force_refresh": False}
+    credentials = {
+        "grant_type": "client_credential",
+        "appid": app_id,
+        "secret": app_secret,
+        "force_refresh": False,
+    }
     token = wechat_post("stable_token", credentials)["access_token"]
     media_id = draft_with_title(edition["title"], token)
     if media_id:
@@ -144,12 +168,23 @@ def create_draft(path):
     }
     media_id = wechat_post("draft/add", {"articles": [article]}, token).get("media_id")
     if not media_id:
-        raise RuntimeError("The draft submission returned no media ID. Check the WeChat draft box before retrying.")
+        raise RuntimeError(
+            "The draft submission returned no media ID. Check the WeChat draft box before retrying."
+        )
     receipt = path.with_name("wechat-draft-receipt.json")
-    receipt.write_text(json.dumps({
-        "app_id": app_id, "fingerprint": hashlib.sha256(raw).hexdigest(),
-        "cover_media_id": thumb, "media_id": media_id,
-    }, indent=2) + "\n", encoding="utf-8")
+    receipt.write_text(
+        json.dumps(
+            {
+                "app_id": app_id,
+                "fingerprint": hashlib.sha256(raw).hexdigest(),
+                "cover_media_id": thumb,
+                "media_id": media_id,
+            },
+            indent=2,
+        )
+        + "\n",
+        encoding="utf-8",
+    )
     print("Edition synced to the WeChat draft box.")
 
 
