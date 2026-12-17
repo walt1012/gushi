@@ -34,18 +34,27 @@ def update_ipv4_snapshot(session, checked_at):
         headers["Authorization"] = f"Bearer {token}"
     response = session.get(GITHUB_META, headers=headers, timeout=(5, 15))
     response.raise_for_status()
-    ranges = response.json()["actions"]
-    if not isinstance(ranges, list) or not all(isinstance(value, str) for value in ranges):
-        raise ValueError("Invalid GitHub Meta Actions range list.")
-    networks = [ipaddress.ip_network(value) for value in ranges]
+    meta_json = response.json()
+    
+    # Collect all IPv4 ranges across all categories in GitHub Meta (actions, web, api, git, etc.)
+    all_raw_ranges = []
+    for key, value in meta_json.items():
+        if isinstance(value, list):
+            for item in value:
+                if isinstance(item, str) and "." in item and ":" not in item:
+                    all_raw_ranges.append(item)
+                    
+    if not all_raw_ranges:
+        raise ValueError("GitHub Meta returned no IPv4 ranges.")
+    networks = [ipaddress.ip_network(value) for value in all_raw_ranges]
     ipv4 = [network for network in networks if network.version == 4]
     if not ipv4:
-        raise ValueError("GitHub Meta returned no Actions IPv4 ranges.")
+        raise ValueError("GitHub Meta returned no IPv4 ranges.")
     cidrs = [str(network) for network in ipaddress.collapse_addresses(ipv4)]
     allowlist = IP_SNAPSHOT.with_suffix(".txt")
     lines = [cidr.removesuffix("/32") for cidr in cidrs]
     previous = allowlist.read_text(encoding="ascii").splitlines() if allowlist.exists() else []
-    print(f"GitHub Actions IPv4 ranges: {len(ipv4)} source ranges, {len(lines)} merged.")
+    print(f"GitHub all-category IPv4 ranges: {len(ipv4)} source ranges, {len(lines)} merged.")
     if previous == lines:
         print("IPv4 allowlist unchanged.")
         return
