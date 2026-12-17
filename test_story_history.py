@@ -54,7 +54,7 @@ class StoryTests(unittest.TestCase):
         chat.return_value = ({0: {"headline": ROW["headline"], "paragraphs": ["Rewritten"]},
                               1: {"headline": "Fresh", "paragraphs": ["Original"]}}, "ok")
         index = StoryIndex([ROW])
-        drafts, _ = prepare_drafts(rows, [], DAY, [0, 1], gemini_key="test", openrouter_key="",
+        drafts, _ = prepare_drafts(rows, [], DAY, [0, 1], gemini_key="test", openrouter_key="", kilo_key="",
                                    seen_stories=index)
         self.assertEqual(list(drafts), [1])
         self.assertEqual(index.excluded, {0: ROW["day"]})

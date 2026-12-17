@@ -85,6 +85,8 @@ jobs:
           OPENROUTER_MODELS: ${{ vars.OPENROUTER_MODELS }}
           GEMINI_MODEL: ${{ vars.GEMINI_MODEL }}
           OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+          KILO_API_KEY: ${{ secrets.KILO_API_KEY }}
+          KILO_MODELS: ${{ vars.KILO_MODELS }}
           DIGEST_NOTICE_TEXT: ${{ inputs.notice_text }}
           DIGEST_NOTICE_URL: ${{ inputs.notice_url }}
         shell: bash

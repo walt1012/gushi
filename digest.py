@@ -35,6 +35,7 @@ MODEL_CANDIDATE_LIMIT = 30
 DEFAULT_GEMINI_MODELS = ("gemini-4-hydrogen", "gemini-3.8-flash", "gemma-4-31b-it")
 GEMINI_ENDPOINT = "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions"
 OPENROUTER_ENDPOINT = "https://openrouter.ai/api/v1/chat/completions"
+KILO_ENDPOINT = "https://api.kilo.ai/v1/chat/completions"
 NEMOTRON_ULTRA_MODEL = "nvidia/nemotron-3-ultra-550b-a55b:free"
 OPENROUTER_MODELS = (
     ("~z-ai/glm-latest:free", "low"),
@@ -42,6 +43,12 @@ OPENROUTER_MODELS = (
     ("meta/muse-ember-1.1:free", None),
     (NEMOTRON_ULTRA_MODEL, None),
     ("openrouter/free", "none"),
+)
+# Kilo free models (ordered by preference). Add or override via KILO_MODELS variable.
+KILO_MODELS = (
+    ("~z-ai/glm-latest:free", "low"),
+    ("z-ai/glm-5.3:free", "low"),
+    ("meta/muse-ember-1.1:free", None),
 )
 LEAD_DETAIL_LABELS = {
     "search_snippet": "搜索线索，未核实正文，不入稿",
@@ -450,7 +457,7 @@ def configured_models(value, defaults):
     return tuple(dict.fromkeys(models)) or tuple(defaults)
 
 
-def editorial_models(gemini_key, openrouter_key):
+def editorial_models(gemini_key, openrouter_key, kilo_key):
     """Keep credentials bound to the API that issued them."""
     if gemini_key:
         setting = os.getenv("GEMINI_MODELS", "").strip() or os.getenv("GEMINI_MODEL", "")
@@ -460,10 +467,14 @@ def editorial_models(gemini_key, openrouter_key):
         efforts = dict(OPENROUTER_MODELS)
         for model in configured_models(os.getenv("OPENROUTER_MODELS", ""), efforts):
             yield "OpenRouter", OPENROUTER_ENDPOINT, openrouter_key, model, efforts.get(model)
+    if kilo_key:
+        efforts = dict(KILO_MODELS)
+        for model in configured_models(os.getenv("KILO_MODELS", ""), efforts):
+            yield "Kilo", KILO_ENDPOINT, kilo_key, model, efforts.get(model)
 
 
-def prepare_drafts(leads, confirmed, day, indices, *, gemini_key, openrouter_key, seen_stories=None):
-    if not gemini_key and not openrouter_key:
+def prepare_drafts(leads, confirmed, day, indices, *, gemini_key, openrouter_key, kilo_key, seen_stories=None):
+    if not gemini_key and not openrouter_key and not kilo_key:
         return {}, "No editorial API key configured. The original reports are listed below."
     remaining = ISSUE_STORY_TARGET - len(confirmed)
     batch = {
@@ -532,11 +543,15 @@ def prepare_drafts(leads, confirmed, day, indices, *, gemini_key, openrouter_key
     attempts = []
     if not gemini_key:
         attempts.append("- Google AI Studio · GEMINI_API_KEY not configured")
+    if not openrouter_key:
+        attempts.append("- OpenRouter · OPENROUTER_API_KEY not configured")
+    if not kilo_key:
+        attempts.append("- Kilo · KILO_API_KEY not configured")
     best = {}
     titles = {story_title_key(item.title) for item in confirmed}
     needed = min(remaining, sum(not item["submitted"] for item in batch.values()))
     repeated = set()
-    for provider, endpoint, key, model, effort in editorial_models(gemini_key, openrouter_key):
+    for provider, endpoint, key, model, effort in editorial_models(gemini_key, openrouter_key, kilo_key):
         pending = {i: row for i, row in batch.items() if i not in best and i not in repeated}
         if not pending:
             break
@@ -847,6 +862,7 @@ def main():
             leads, items, now.date(), pool, seen_stories=seen_stories,
             gemini_key=os.getenv("GEMINI_API_KEY", "").strip(),
             openrouter_key=os.getenv("OPENROUTER_API_KEY", "").strip(),
+            kilo_key=os.getenv("KILO_API_KEY", "").strip(),
         )
     model_items, selected = draft_stories(leads, drafts, items)
     editorial_failed = len(items) < ISSUE_STORY_TARGET and not model_items and any(

@@ -5,7 +5,7 @@ Gushi Life collects local news from Gushi County and uses the Gemini API from Go
 ## Set up on GitHub
 
 1. Put the project files in the root of the repository's default branch, including `.github/workflows/digest.yml`.
-2. In **Settings → Secrets and variables → Actions**, add `GEMINI_API_KEY` for editing, `OPENROUTER_API_KEY` for fallback, and `QIANFAN_API_KEY` for search as separate repository secrets. [Google AI Studio keys](https://aistudio.google.com/apikey) · [Baidu Qianfan search](https://cloud.baidu.com/doc/qianfan/s/nmweljpt3) · [GitHub Actions secrets](https://docs.github.com/en/actions/how-tos/write-workflows/choose-what-workflows-do/use-secrets) · [OpenRouter free models](https://openrouter.ai/openrouter/free)
+2. In **Settings → Secrets and variables → Actions**, add `GEMINI_API_KEY` for editing, `OPENROUTER_API_KEY` for fallback, `KILO_API_KEY` for a third fallback, and `QIANFAN_API_KEY` for search as separate repository secrets. [Google AI Studio keys](https://aistudio.google.com/apikey) · [Baidu Qianfan search](https://cloud.baidu.com/doc/qianfan/s/nmweljpt3) · [GitHub Actions secrets](https://docs.github.com/en/actions/how-tos/write-workflows/choose-what-workflows-do/use-secrets) · [OpenRouter free models](https://openrouter.ai/openrouter/free) · [Kilo API](https://kilo.ai)
 3. Open **Actions → Gushi Life → Run workflow** and use the default inputs to collect live reports. The workflow is scheduled for 07:17 China Standard Time (UTC+8) every day. [GitHub Actions schedule](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#schedule)
 
 Download the `gushi-digest-*` archive from the run's **Artifacts**. Open `preview.html` to see the complete layout, open `wechat.html` to copy the article, and read `review.md` to verify source links and excerpts. Use `candidates.json` to see the shortlist and which reports were selected. The archive also includes the issue's `cover.jpg` and the `edition.json` payload for WeChat draft sync.
@@ -14,7 +14,7 @@ Live editions use a different photo of Gushi for each day of a prepared week and
 
 ## Urgent notifications
 
-If eligible public reports need editing and neither Google AI Studio nor OpenRouter produces a usable story, the build saves the review files, blocks WeChat sync, and fails. Missing API keys count as unavailable providers. A partial edition, a successful fallback, an empty shortlist, and demo runs do not trigger this alert.
+If eligible public reports need editing and neither Google AI Studio nor OpenRouter nor Kilo produces a usable story, the build saves the review files, blocks WeChat sync, and fails. Missing API keys count as unavailable providers. A partial edition, a successful fallback, an empty shortlist, and demo runs do not trigger this alert.
 
 On the default branch a separate job opens one public issue per failed run with an `[URGENT]` subject, a link to the run, and an @mention of the repository owner. Enable Issues and select **Email** for **Participating, @mentions and custom** in [GitHub notification settings](https://github.com/settings/notifications). GitHub controls email delivery and the recipient's mail client controls the importance flag. The alert uses the built-in workflow token and excludes draft text, credentials, and API responses.
 
@@ -63,10 +63,11 @@ Google AI Studio handles selection and drafting first. Customize the order in **
 
 - `GEMINI_MODELS` defaults to `gemini-4-hydrogen, gemini-3.8-flash, gemma-4-31b-it`. The legacy `GEMINI_MODEL` setting still works when `GEMINI_MODELS` is blank.
 - `OPENROUTER_MODELS` defaults to `~z-ai/glm-latest:free, z-ai/glm-5.3:free, meta/muse-ember-1.1:free, nvidia/nemotron-3-ultra-550b-a55b:free, openrouter/free`.
+- `KILO_MODELS` defaults to `~z-ai/glm-latest:free, z-ai/glm-5.3:free, meta/muse-ember-1.1:free`.
 
-Only use model IDs in these variables. Store credentials in Secrets. Check [Google model pricing](https://aistudio.google.com/docs/pricing) and [OpenRouter model pricing](https://openrouter.ai/models) before adding paid models.
+Only use model IDs in these variables. Store credentials in Secrets. Check [Google model pricing](https://aistudio.google.com/docs/pricing), [OpenRouter model pricing](https://openrouter.ai/models), and [Kilo API](https://kilo.ai) before adding paid models.
 
-The editor keeps verified drafts and sends only remaining candidates to the next model on errors, rate limits or incomplete results. OpenRouter runs after the configured Gemini models. The build summary counts selected stories by provider. See `review.md` for individual attempts and `candidates.json` for the provider and requested model of each selected story.
+The editor keeps verified drafts and sends only remaining candidates to the next model on errors, rate limits or incomplete results. OpenRouter runs after the configured Gemini models, and Kilo runs after OpenRouter. The build summary counts selected stories by provider. See `review.md` for individual attempts and `candidates.json` for the provider and requested model of each selected story.
 
 To re-edit today's shortlist without new Qianfan requests, set `redraft_run_id` to the numeric ID of a successful live run on the default branch. The job re-reads the original pages, keeps the previous history item, and generates a preview only. A source that is no longer accessible can drop out of the shortlist.
 

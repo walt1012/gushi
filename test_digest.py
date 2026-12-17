@@ -11,6 +11,7 @@ import requests
 
 from digest import (
     DEFAULT_GEMINI_MODELS, GEMINI_ENDPOINT, OPENROUTER_ENDPOINT, OPENROUTER_MODELS,
+    KILO_ENDPOINT, KILO_MODELS,
     clean_draft_copy, editorial_models, editorial_pool, main, model_candidates, prepare_drafts, supported_details,
 )
 from history_today import historical_facts, history_event_for
@@ -43,8 +44,8 @@ class EditorialProviderTests(unittest.TestCase):
         result.json.return_value = {"choices": [{"message": {"content": content}}]}
         return result
 
-    def generate(self, primary="primary", backup="backup"):
-        return prepare_drafts(self.leads, [], DAY, list(range(7)), gemini_key=primary, openrouter_key=backup)
+    def generate(self, primary="primary", backup="backup", kilo=""):
+        return prepare_drafts(self.leads, [], DAY, list(range(7)), gemini_key=primary, openrouter_key=backup, kilo_key=kilo)
 
     @patch.dict("os.environ", {"GEMINI_MODELS": "", "GEMINI_MODEL": ""})
     def test_gemini_only_when_complete(self, post):
@@ -63,24 +64,27 @@ class EditorialProviderTests(unittest.TestCase):
         self.assertNotIn("OpenRouter", status)
 
     @patch.dict("os.environ", {"GEMINI_MODELS": "first,second\nfirst，third",
-                               "GEMINI_MODEL": "ignored", "OPENROUTER_MODELS": "backup-a\nbackup-b"})
+                               "GEMINI_MODEL": "ignored", "OPENROUTER_MODELS": "backup-a\nbackup-b",
+                               "KILO_MODELS": "kilo-a\nkilo-b"})
     def test_configured_priority(self, post):
-        self.assertEqual([m[3] for m in editorial_models("a", "b")],
-                         ["first", "second", "third", "backup-a", "backup-b"])
+        self.assertEqual([m[3] for m in editorial_models("a", "b", "c")],
+                         ["first", "second", "third", "backup-a", "backup-b", "kilo-a", "kilo-b"])
         post.side_effect = [requests.Timeout(), self.reply(self.rows[:3]), self.reply(self.rows[3:])]
         drafts, _ = self.generate()
         self.assertEqual([call.args[0] for call in post.call_args_list], [GEMINI_ENDPOINT] * 3)
         self.assertEqual([d["model"] for d in drafts.values()], ["second"] * 3 + ["third"] * 4)
 
-    @patch.dict("os.environ", {"GEMINI_MODELS": "", "GEMINI_MODEL": ""})
+    @patch.dict("os.environ", {"GEMINI_MODELS": "", "GEMINI_MODEL": "", "KILO_MODELS": ""})
     def test_default_order_before_openrouter(self, post):
-        post.side_effect = [requests.Timeout(), requests.Timeout(), self.reply(self.rows[:5]),
-                            self.reply(self.rows[5:])]
+        post.side_effect = [requests.Timeout(), requests.Timeout(), requests.Timeout(),
+                            self.reply(self.rows[:5]), self.reply(self.rows[5:])]
         drafts, _ = self.generate()
         calls = post.call_args_list
         self.assertEqual([c.kwargs["json"]["model"] for c in calls],
-                         ["gemini-4-hydrogen", "gemini-3.8-flash", "gemma-4-31b-it", "~z-ai/glm-latest:free"])
-        self.assertEqual([c.args[0] for c in calls], [GEMINI_ENDPOINT] * 3 + [OPENROUTER_ENDPOINT])
+                         ["gemini-4-hydrogen", "gemini-3.8-flash", "gemma-4-31b-it",
+                          "~z-ai/glm-latest:free", "z-ai/glm-5.3:free"])
+        self.assertEqual([c.args[0] for c in calls],
+                         [GEMINI_ENDPOINT] * 3 + [OPENROUTER_ENDPOINT] * 2)
         self.assertNotIn("reasoning_effort", calls[2].kwargs["json"])
         self.assertEqual(len(drafts), 7)
 
@@ -123,7 +127,7 @@ class EditorialProviderTests(unittest.TestCase):
         self.assertEqual(post.call_count, 2)
 
     def edition(self, leads, **settings):
-        config = {"GEMINI_API_KEY": "primary", "OPENROUTER_API_KEY": "backup",
+        config = {"GEMINI_API_KEY": "primary", "OPENROUTER_API_KEY": "backup", "KILO_API_KEY": "kilo-key",
                   "OPENROUTER_MODELS": "fallback", "DIGEST_NOTICE_TEXT": "", **settings}
         with (
             TemporaryDirectory() as out,
@@ -137,14 +141,15 @@ class EditorialProviderTests(unittest.TestCase):
 
     def test_alert_after_both_providers_fail(self, post):
         lead = {**self.leads[0], "text": self.leads[0]["text"] + " Additional facts."}
-        post.side_effect = [requests.Timeout(), self.reply([])]
+        post.side_effect = [requests.Timeout(), requests.Timeout(), requests.Timeout(), requests.Timeout(), self.reply([])]
         self.assertTrue(self.edition([lead])["editorial_failed"])
-        self.assertEqual([c.args[0] for c in post.call_args_list], [GEMINI_ENDPOINT, OPENROUTER_ENDPOINT])
+        self.assertEqual([c.args[0] for c in post.call_args_list],
+                         [GEMINI_ENDPOINT, OPENROUTER_ENDPOINT, KILO_ENDPOINT, KILO_ENDPOINT, KILO_ENDPOINT])
         post.side_effect = [requests.Timeout(), self.reply(self.rows[:1])]
         edition = self.edition([lead])
         self.assertEqual(edition["providers"], {"OpenRouter": 1})
         self.assertFalse(edition["editorial_failed"])
-        self.assertTrue(self.edition([lead], GEMINI_API_KEY="", OPENROUTER_API_KEY="")["editorial_failed"])
+        self.assertTrue(self.edition([lead], GEMINI_API_KEY="", OPENROUTER_API_KEY="", KILO_API_KEY="")["editorial_failed"])
 
     def test_no_alert_when_public_editing_is_unnecessary(self, post):
         routine = report("会议召开", "https://example.org/routine", "Article text " * 6)
