@@ -172,9 +172,9 @@ jobs:
     if: >-
       ${{ needs.build.outputs.editorial_failed == 'false' && !inputs.demo &&
           !inputs.redraft_run_id && needs.build.outputs.entries != '0' &&
-          needs.build.outputs.history == 'true' && vars.WECHAT_RUNNER_LABEL != '' &&
+          needs.build.outputs.history == 'true' &&
           (github.event_name == 'schedule' || inputs.sync_wechat_draft) }}
-    runs-on: ${{ vars.WECHAT_RUNNER_LABEL }}
+    runs-on: ${{ vars.WECHAT_RUNNER_LABEL != '' && vars.WECHAT_RUNNER_LABEL || 'ubuntu-latest' }}
     timeout-minutes: 8
     steps:
       - uses: actions/checkout@v6
