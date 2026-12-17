@@ -4,33 +4,76 @@ import argparse
 import hashlib
 import json
 import os
+import time
 from pathlib import Path
 
 import requests
 
 
 API = "https://api.weixin.qq.com/cgi-bin"
+IP_ECHO = "https://api.ipify.org"
+# WeChat error codes that warrant a retry after IP refresh
+RETRYABLE_ERRORS = {40164, 40014, 40125, 42001, 42002}  # 40164=invalid ip, 40014=invalid token, 40125=invalid appsecret, 42001/42002=token expired
 
 
-def wechat_request(endpoint, **options):
+def get_egress_ip():
+    """Return current public IPv4 address, or 'unknown' on failure."""
     try:
-        response = requests.post(
-            f"{API}/{endpoint}",
-            timeout=(5, 30),
-            **options,
-        )
-        response.raise_for_status()
-        payload = response.json()
-        if not isinstance(payload, dict):
-            raise ValueError("Unexpected response format")
-    except (requests.RequestException, ValueError):
-        raise RuntimeError(
-            f"{endpoint} returned an invalid response. "
-            "Check the WeChat dashboard before retrying a cover upload or draft submission."
-        ) from None
-    if payload.get("errcode", 0) != 0:
-        raise RuntimeError(f"{endpoint} returned WeChat error {payload['errcode']}")
-    return payload
+        resp = requests.get(IP_ECHO, timeout=5)
+        resp.raise_for_status()
+        ip = resp.text.strip()
+        if ip:
+            return ip
+    except requests.RequestException:
+        pass
+    return "unknown"
+
+
+def wechat_request(endpoint, *, max_retries=3, base_delay=5, **options):
+    """
+    POST to WeChat API with retry on transient errors.
+    Logs egress IP on first attempt and on each retry for 40164.
+    """
+    egress_ip = get_egress_ip()
+    print(f"[wechat] egress IP: {egress_ip} → {endpoint}")
+
+    for attempt in range(1, max_retries + 1):
+        try:
+            response = requests.post(
+                f"{API}/{endpoint}",
+                timeout=(5, 30),
+                **options,
+            )
+            response.raise_for_status()
+            payload = response.json()
+            if not isinstance(payload, dict):
+                raise ValueError("Unexpected response format")
+        except (requests.RequestException, ValueError) as exc:
+            if attempt == max_retries:
+                raise RuntimeError(
+                    f"{endpoint} returned an invalid response after {max_retries} attempts. "
+                    "Check the WeChat dashboard before retrying."
+                ) from None
+            print(f"[wechat] attempt {attempt}/{max_retries} failed: {exc}; retrying in {base_delay}s...")
+            time.sleep(base_delay)
+            continue
+
+        errcode = payload.get("errcode", 0)
+        if errcode == 0:
+            return payload
+
+        # Log IP on every retryable error for diagnostics
+        if errcode in RETRYABLE_ERRORS and attempt < max_retries:
+            current_ip = get_egress_ip()
+            print(f"[wechat] WeChat error {errcode} (attempt {attempt}/{max_retries}); egress IP now: {current_ip}")
+            print(f"[wechat] Waiting {base_delay}s before retry...")
+            time.sleep(base_delay)
+            continue
+
+        raise RuntimeError(f"{endpoint} returned WeChat error {errcode}")
+
+    # Should not reach here, but keep for type checkers
+    raise RuntimeError(f"{endpoint} failed after {max_retries} attempts")
 
 
 def wechat_post(endpoint, data, token=None):
