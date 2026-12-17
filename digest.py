@@ -460,6 +460,11 @@ def configured_models(value, defaults):
 
 def editorial_models(gemini_key, openrouter_key, kilo_key):
     """Keep credentials bound to the API that issued them."""
+    # Priority: Kilo (most stable) → Google AI Studio → OpenRouter
+    if kilo_key:
+        efforts = dict(KILO_MODELS)
+        for model in configured_models(os.getenv("KILO_MODELS", ""), efforts):
+            yield "Kilo", KILO_ENDPOINT, kilo_key, model, efforts.get(model)
     if gemini_key:
         setting = os.getenv("GEMINI_MODELS", "").strip() or os.getenv("GEMINI_MODEL", "")
         for model in configured_models(setting, DEFAULT_GEMINI_MODELS):
@@ -468,10 +473,6 @@ def editorial_models(gemini_key, openrouter_key, kilo_key):
         efforts = dict(OPENROUTER_MODELS)
         for model in configured_models(os.getenv("OPENROUTER_MODELS", ""), efforts):
             yield "OpenRouter", OPENROUTER_ENDPOINT, openrouter_key, model, efforts.get(model)
-    if kilo_key:
-        efforts = dict(KILO_MODELS)
-        for model in configured_models(os.getenv("KILO_MODELS", ""), efforts):
-            yield "Kilo", KILO_ENDPOINT, kilo_key, model, efforts.get(model)
 
 
 def prepare_drafts(leads, confirmed, day, indices, *, gemini_key, openrouter_key, kilo_key, seen_stories=None):
@@ -568,7 +569,8 @@ def prepare_drafts(leads, confirmed, day, indices, *, gemini_key, openrouter_key
         ]}
         if endpoint == GEMINI_ENDPOINT:
             if model.startswith("gemini-"):
-                payload["reasoning_effort"] = "low"
+                # gemini-4-hydrogen benefits from medium reasoning for multi-source synthesis
+                payload["reasoning_effort"] = "medium" if "4-hydrogen" in model else "low"
         else:
             payload["provider"] = {"require_parameters": True}
             if effort is not None:

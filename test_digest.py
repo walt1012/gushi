@@ -68,7 +68,7 @@ class EditorialProviderTests(unittest.TestCase):
                                "KILO_MODELS": "kilo-a\nkilo-b"})
     def test_configured_priority(self, post):
         self.assertEqual([m[3] for m in editorial_models("a", "b", "c")],
-                         ["first", "second", "third", "backup-a", "backup-b", "kilo-a", "kilo-b"])
+                         ["kilo-a", "kilo-b", "first", "second", "third", "backup-a", "backup-b"])
         post.side_effect = [requests.Timeout(), self.reply(self.rows[:3]), self.reply(self.rows[3:])]
         drafts, _ = self.generate()
         self.assertEqual([call.args[0] for call in post.call_args_list], [GEMINI_ENDPOINT] * 3)
@@ -141,13 +141,14 @@ class EditorialProviderTests(unittest.TestCase):
 
     def test_alert_after_both_providers_fail(self, post):
         lead = {**self.leads[0], "text": self.leads[0]["text"] + " Additional facts."}
-        post.side_effect = [requests.Timeout(), requests.Timeout(), requests.Timeout(), requests.Timeout(), requests.Timeout(), requests.Timeout(), self.reply([])]
+        # 4 Kilo models timeout, 1 Gemini timeout, 1 OpenRouter timeout, then empty reply
+        post.side_effect = [requests.Timeout()] * 6 + [self.reply([])]
         self.assertTrue(self.edition([lead])["editorial_failed"])
         self.assertEqual([c.args[0] for c in post.call_args_list],
-                         [GEMINI_ENDPOINT, OPENROUTER_ENDPOINT] + [KILO_ENDPOINT] * 4)
+                         [KILO_ENDPOINT] * 4 + [GEMINI_ENDPOINT] + [OPENROUTER_ENDPOINT])
         post.side_effect = [requests.Timeout(), self.reply(self.rows[:1])]
         edition = self.edition([lead])
-        self.assertEqual(edition["providers"], {"OpenRouter": 1})
+        self.assertEqual(edition["providers"], {"Kilo": 1})
         self.assertFalse(edition["editorial_failed"])
         self.assertTrue(self.edition([lead], GEMINI_API_KEY="", OPENROUTER_API_KEY="", KILO_API_KEY="")["editorial_failed"])
 
