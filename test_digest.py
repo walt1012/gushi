@@ -216,7 +216,7 @@ class EditorialProviderTests(unittest.TestCase):
         self.assertTrue(self.edition([lead])["editorial_failed"])
         self.assertEqual(
             [c.args[0] for c in post.call_args_list],
-            [KILO_ENDPOINT] * 4 + [GEMINI_ENDPOINT] + [OPENROUTER_ENDPOINT],
+            [KILO_ENDPOINT] * 3 + [GEMINI_ENDPOINT] + [OPENROUTER_ENDPOINT],
         )
         post.side_effect = [requests.Timeout(), self.reply(self.rows[:1])]
         edition = self.edition([lead])

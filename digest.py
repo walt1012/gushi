@@ -17,6 +17,7 @@ from urllib.parse import urljoin, urlsplit
 import requests
 from bs4 import BeautifulSoup
 
+from groqsearch import GroqSearch
 from history_today import DEMO_HISTORY, history_event_for
 from kilosearch import KiloSearch
 from news_layout import (
@@ -74,12 +75,11 @@ OPENROUTER_MODELS = (
     ("openrouter/free", None),
 )
 # Kilo free models (ordered by preference). Add or override via KILO_MODELS variable.
-# Valid model IDs from https://api.kilo.ai/api/gateway/models (isFree=True).
+# Valid free model IDs from https://api.kilo.ai/api/gateway/models (isFree=True).
 KILO_MODELS = (
+    ("nvidia/nemotron-3-ultra-550b-a55b:free", None),
+    ("nvidia/nemotron-3.5-super-vl:free", None),
     ("kilo-auto/free", None),
-    ("upstage/solar-mini-4-5-free", None),
-    ("scaledown/toolcall-fast:free", None),
-    ("scaledown/toolcall:free", None),
 )
 LEAD_DETAIL_LABELS = {
     "search_snippet": "搜索线索，未核实正文，不入稿",
@@ -959,16 +959,19 @@ def main():
         with ThreadPoolExecutor(max_workers=1) as pool:
             fixed = pool.submit(collect, load_list(ROOT / "sources.json"), now.date())
             qianfan = Search(get_env("QIANFAN_API_KEY"))
+            groq = GroqSearch(get_env("GROQ_API_KEY")) if get_env("GROQ_API_KEY") else None
             kilo = KiloSearch(get_env("KILO_API_KEY")) if get_env("KILO_API_KEY") else None
-            search = FallbackSearch(qianfan, kilo)
+            search = FallbackSearch(FallbackSearch(qianfan, groq), kilo)
             try:
-                if not qianfan.key and not kilo:
-                    problems.append("No search API key configured (Qianfan or Kilo).")
+                if not qianfan.key and not groq and not kilo:
+                    problems.append("No search API key configured (Qianfan, Groq, or Kilo).")
                 else:
                     history = history_event_for(now.date(), search)
                     leads = find_news(search, now.date())
             finally:
                 qianfan.session.close()
+                if groq is not None:
+                    groq.session.close()
                 if kilo is not None:
                     kilo.session.close()
             checks, fixed_leads = fixed.result()
@@ -977,14 +980,16 @@ def main():
         # Collect per-provider, per-channel search stats for edition.json and step summary.
         search_stats = {}
         if hasattr(search, "primary"):
-            for channel, stats in search.primary.stats.items():
-                search_stats[f"Qianfan {channel}"] = dict(stats)
-            if search.fallback is not None:
-                for channel, stats in search.fallback.stats.items():
-                    search_stats[f"Kilo {channel}"] = dict(stats)
-        else:
-            for channel, stats in search.stats.items():
-                search_stats[channel] = dict(stats)
+            inner = search.primary
+            if hasattr(inner, "primary"):
+                for channel, stats in inner.primary.stats.items():
+                    search_stats[f"Qianfan {channel}"] = dict(stats)
+            if inner.fallback is not None:
+                for channel, stats in inner.fallback.stats.items():
+                    search_stats[f"Groq {channel}"] = dict(stats)
+        if search.fallback is not None:
+            for channel, stats in search.fallback.stats.items():
+                search_stats[f"Kilo {channel}"] = dict(stats)
     if not options.demo:
         leads.sort(key=lambda entry: entry.get("published_on", ""), reverse=True)
         raw = get_env("DIGEST_NOTICE_TEXT")
