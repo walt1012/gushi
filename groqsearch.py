@@ -79,7 +79,6 @@ class GroqSearch:
                         {"role": "system", "content": system_prompt},
                         {"role": "user", "content": f"查询：{query}"},
                     ],
-                    "response_format": {"type": "json_object"},
                 },
                 headers={
                     "Authorization": f"Bearer {self.key}",
@@ -105,19 +104,23 @@ class GroqSearch:
                 else:
                     parsed = {}
             results = []
-            if isinstance(parsed, dict):
+            if isinstance(parsed, list):
+                items = parsed
+            elif isinstance(parsed, dict):
                 items = parsed.get("results", parsed.get("items", []))
-                if isinstance(items, list):
-                    for item in items:
-                        if not isinstance(item, dict):
-                            continue
-                        url = public_url(item.get("url", ""))
-                        if not url:
-                            continue
-                        host = urlsplit(url).hostname
-                        if channel in SITES and channel_for(host) != channel:
-                            continue
-                        results.append(
+            else:
+                items = []
+            if isinstance(items, list):
+                for item in items:
+                    if not isinstance(item, dict):
+                        continue
+                    url = public_url(item.get("url", ""))
+                    if not url:
+                        continue
+                    host = urlsplit(url).hostname
+                    if channel in SITES and channel_for(host) != channel:
+                        continue
+                    results.append(
                             {
                                 "url": url,
                                 "host": host,
