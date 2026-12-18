@@ -61,9 +61,7 @@ jobs:
   notify:
     needs: check
     if: needs.check.outputs.sha != ''
-    permissions:
-      issues: write
-    uses: ./.github/workflows/urgent-issue.yml
+    uses: ./.github/workflows/urgent-email.yml
     with:
       subject: GitHub Actions IPv4 allowlist changed (+${{ needs.check.outputs.added }}, -${{ needs.check.outputs.removed }}) · ${{ needs.check.outputs.sha }}
       message: |
