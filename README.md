@@ -1,43 +1,34 @@
 # Gushi Life
 
-Gushi Life 收集固始县本地新闻，每天整理成约七条短故事的每日摘要。每篇故事都链接到原始报道，最后以 On This Day 历史事件作为收尾。生成的预览页包含本地封面图、刊头和链接式目录。
+Gushi Life collects local news from Gushi County and assembles about seven short stories each day. Every story links to its original report. An On This Day item closes the edition. The web preview includes a local cover photo, a masthead, and a linked table of contents.
 
-## 信息搜集
+## Information Collection
 
-项目每天从多个渠道抓取固始县相关报道：
+Gushi Life gathers Gushi County-related reports from multiple channels every day:
 
-- **固定信息源**：五个本地新闻 feed（河南县域经济网信阳频道、大河财富固始频道、河南政府采购网固始栏目、中国国际在线河南频道、中国教育在线河南站），抓取过去七天内的带发布日期和正文的报道。
-- **Baidu Qianfan 搜索**：覆盖公开网页、微信公众号（mp.weixin.qq.com）和抖音页面（douyin.com），每天两个轮换话题，社交线索最多可触发两次跟进网页搜索。
-- **历史事件**：On This Day 使用 Qianfan 搜索同一年月日的历史事件，并核对来源页面。
+- **Fixed sources**: Five local news feeds (Henan County Economy Network Xinyang Channel, Dahe Caifang Gushi Channel, Henan Government Procurement Network Gushi Column, CRI Online Henan Channel, China Education Online Henan Station), collecting reports from the past seven days with a publication date and article text.
+- **Baidu Qianfan Search**: Covers the open web, public WeChat articles on `mp.weixin.qq.com`, and public Douyin pages on `douyin.com`. Two rotating topics each day, with social leads triggering up to two follow-up web searches.
+- **On This Day**: Qianfan searches for historical events on the same month and day in earlier years, and verifies them against source pages.
 
-单次构建的新闻与历史搜索共享 23 次请求配额。
+News and history searches share a budget of 23 requests per build.
 
-## 内容加工（Digest）
+## Content Processing (Digest)
 
-搜集到的原始命中会经过去重与编辑流程：
+Raw search hits go through a deduplication and editing pipeline:
 
-1. **去重**：移除重复链接、标题和近似文章；区分共享采购标题的不同项目；按来源交织最多 30 个候选。
-2. **过滤**：剔除例行会议与评论，将除雪报道归类，限制采购类故事数量；抖音帖子和无法读取的页面不入稿。
-3. **编辑**：编辑模型按相关性、时效性与多样性对候选进行排名，选出最多七个不同故事，每篇配有对应的来源摘录和原文链接。编辑模型可为七个名额提供两个候补。
-4. **模型 fallback**：Kilo 作为主编辑模型，遇到错误、限速或结果不完整时，自动切换到 Google AI Studio，再切换到 OpenRouter 作为最终 fallback。
+1. **Deduplication**: Remove duplicate links, titles, and near-identical articles; distinguish projects with shared procurement titles; interleave sources into up to 30 candidates.
+2. **Filtering**: Remove routine meetings and commentary; group snow removal coverage; limit procurement stories. Douyin posts and unreadable pages are excluded.
+3. **Editing**: The editor model ranks candidates by relevance, freshness, and variety, selecting up to seven distinct stories, each with a matching source excerpt and original link. Two reserves are available for the seven slots.
+4. **Model fallback**: Kilo is the primary editor model. On errors, rate limits, or incomplete results, it falls back to Google AI Studio, then OpenRouter as the final fallback.
 
-重复检查会对过去 30 天内已选故事进行比对，若所有故事均为重复，则跳过 WeChat 同步而不触发编辑告警。
+Repeat checks compare against stories selected in the past 30 days. If all stories are repeats, WeChat sync is skipped without raising an editorial alert.
 
-## 输出产物
+## Output Artifacts
 
-每次构建生成以下文件，可从 Actions 运行的 Artifacts 下载：
+Each build produces the following files, downloadable from the Action run's Artifacts:
 
-- **preview.html**：完整网页预览，含封面图、刊头、故事正文与目录。
-- **wechat.html**：适合复制到微信公众平台编辑器的草稿内容。
-- **review.md**：审阅说明，列出来源链接、摘录及编辑决策。
-- **candidates.json**：候选列表，记录每条候选的来源与选用模型。
-- **cover.jpg** 与 **edition.json**：用于 WeChat 草稿同步。
-
-## 维护工作流
-
-- **Daily Actions IPv4 Check**（每日 06:11 CST）：读取 GitHub Meta API，合并所有基础设施类别的 IPv4 段，仅在允许列表发生变化时提交，用于 WeChat IP 白名单。
-- **Weekly Cover Update**（每周日 06:41 CST）：为下周一至周日准备七张不同封面图，优先使用 Wikimedia Commons 授权图片，其余天数从封面目录补充。
-
-## 紧急通知
-
-若主编辑模型与全部 fallback 模型均无法产出可用故事，构建会保存审阅文件、阻止 WeChat 同步并发送邮件通知仓库所有者（不再通过 GitHub Issue 通知）。
+- **preview.html**: Full web preview with cover photo, masthead, story text, and table of contents.
+- **wechat.html**: Draft content ready to copy into the WeChat Official Accounts editor.
+- **review.md**: Review notes listing source links, excerpts, and editorial decisions.
+- **candidates.json**: Candidate list recording the source and selected model for each candidate.
+- **cover.jpg** and **edition.json**: Used for WeChat draft sync.
