@@ -15,7 +15,7 @@ import requests
 
 from qianfan import SITES, channel_for, clean, public_url
 
-ENDPOINT = "https://api.kilo.ai/api/gateway"
+ENDPOINT = "https://api.kilo.ai/api/gateway/chat/completions"
 MAX_CALLS = 23
 MAX_SECONDS = 180
 USER_AGENT = "GushiLifeDigest/1.0 (https://github.com/walt1012/gushi)"

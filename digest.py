@@ -64,7 +64,7 @@ PARAGRAPH_LEN_MAX = 360
 DEFAULT_GEMINI_MODELS = ("gemini-4-hydrogen", "gemini-3.8-flash", "gemma-4-31b-it")
 GEMINI_ENDPOINT = "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions"
 OPENROUTER_ENDPOINT = "https://openrouter.ai/api/v1/chat/completions"
-KILO_ENDPOINT = "https://api.kilo.ai/api/gateway"
+KILO_ENDPOINT = "https://api.kilo.ai/api/gateway/chat/completions"
 NEMOTRON_ULTRA_MODEL = "nvidia/nemotron-3-ultra-550b-a55b:free"
 OPENROUTER_MODELS = (
     ("~z-ai/glm-latest:free", "low"),
