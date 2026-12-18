@@ -961,13 +961,16 @@ def main():
             qianfan = Search(get_env("QIANFAN_API_KEY"))
             groq = GroqSearch(get_env("GROQ_API_KEY")) if get_env("GROQ_API_KEY") else None
             kilo = KiloSearch(get_env("KILO_API_KEY")) if get_env("KILO_API_KEY") else None
-            search = FallbackSearch(FallbackSearch(qianfan, groq), kilo)
+            # History search: Qianfan → Groq → Kilo (Groq handles history only).
+            history_search = FallbackSearch(FallbackSearch(qianfan, groq), kilo)
+            # News search: Qianfan → Kilo (Groq is not used for news search).
+            news_search = FallbackSearch(qianfan, kilo)
             try:
                 if not qianfan.key and not groq and not kilo:
                     problems.append("No search API key configured (Qianfan, Groq, or Kilo).")
                 else:
-                    history = history_event_for(now.date(), search)
-                    leads = find_news(search, now.date())
+                    history = history_event_for(now.date(), history_search)
+                    leads = find_news(news_search, now.date())
             finally:
                 qianfan.session.close()
                 if groq is not None:
@@ -976,7 +979,8 @@ def main():
                     kilo.session.close()
             checks, fixed_leads = fixed.result()
         leads = fixed_leads + leads
-        checks.extend(search.reports())
+        checks.extend(history_search.reports())
+        checks.extend(news_search.reports())
         # Collect per-provider, per-channel search stats for edition.json and step summary.
         search_stats = {}
         for provider, label in (
