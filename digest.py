@@ -64,7 +64,7 @@ PARAGRAPH_LEN_MAX = 360
 DEFAULT_GEMINI_MODELS = ("gemini-4-hydrogen", "gemini-3.8-flash", "gemma-4-31b-it")
 GEMINI_ENDPOINT = "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions"
 OPENROUTER_ENDPOINT = "https://openrouter.ai/api/v1/chat/completions"
-KILO_ENDPOINT = "https://api.kilo.ai/v1/chat/completions"
+KILO_ENDPOINT = "https://api.kilo.ai/api/gateway"
 NEMOTRON_ULTRA_MODEL = "nvidia/nemotron-3-ultra-550b-a55b:free"
 OPENROUTER_MODELS = (
     ("~z-ai/glm-latest:free", "low"),
@@ -764,6 +764,11 @@ def drafts_from_chat(batch, endpoint, key, request, *, retry):
             ):
                 break
             sleep(int(retry_after or "4"))
+        body = ""
+        try:
+            body = response.text[:300]
+        except Exception:
+            body = "<unreadable>"
         response.raise_for_status()
         reply = response.json()
         if reply.get("error"):
@@ -819,6 +824,12 @@ def drafts_from_chat(batch, endpoint, key, request, *, retry):
             status += f" · Model used {model}"
         return drafts, status
     except requests.HTTPError as error:
+        body = ""
+        try:
+            body = error.response.text[:300]
+        except Exception:
+            body = "<unreadable>"
+        print(f"Kilo editorial failed (code={error.response.status_code}). body={body!r}")
         return {}, f"HTTP {error.response.status_code}"
     except requests.Timeout:
         return {}, "Request timed out"

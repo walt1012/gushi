@@ -15,7 +15,7 @@ import requests
 
 from qianfan import SITES, channel_for, clean, public_url
 
-ENDPOINT = "https://api.kilo.ai/v1/chat/completions"
+ENDPOINT = "https://api.kilo.ai/api/gateway"
 MAX_CALLS = 23
 MAX_SECONDS = 180
 USER_AGENT = "GushiLifeDigest/1.0 (https://github.com/walt1012/gushi)"
@@ -121,7 +121,13 @@ class KiloSearch:
             self.stopped |= self.failures >= 3
             response = getattr(error, "response", None)
             code = getattr(response, "status_code", None) if response else None
-            print(f"Kilo {channel} search failed (code={code}, type={type(error).__name__}).")
+            body = ""
+            if response is not None:
+                try:
+                    body = response.text[:300]
+                except Exception:
+                    body = "<unreadable>"
+            print(f"Kilo {channel} search failed (code={code}, type={type(error).__name__}). body={body!r}")
             return []
 
     def reports(self) -> list[tuple[str, str]]:
