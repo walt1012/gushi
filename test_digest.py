@@ -247,7 +247,7 @@ class EditorialProviderTests(unittest.TestCase):
             for name in ("preview.html", "wechat.html"):
                 html = (Path(out) / name).read_text(encoding="utf-8")
                 self.assertIn(f"<title>{edition['title']}</title>", html)
-                self.assertIn(">固始生活</h1>", html)
+                self.assertIn(">固始生活 · ", html)
             post.assert_not_called()
 
 

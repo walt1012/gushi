@@ -228,8 +228,7 @@ def wechat_html(day, content):
 </head>
 <body>
 <main class="paper">
-  <header class="masthead"><h1 class="name">{MASTHEAD}</h1>
-    <time class="date" datetime="{day.isoformat()}">{edition}</time></header>
+  <header class="masthead"><h1 class="name">{MASTHEAD} · {edition}</h1></header>
   <article class="issue">
     {content}
   </article>
