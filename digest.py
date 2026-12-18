@@ -74,11 +74,12 @@ OPENROUTER_MODELS = (
     ("openrouter/free", None),
 )
 # Kilo free models (ordered by preference). Add or override via KILO_MODELS variable.
+# Valid model IDs from https://api.kilo.ai/api/gateway/models (isFree=True).
 KILO_MODELS = (
-    ("nvidia/nemotron-3.5-super-vl:free", None),
-    ("particle-ai/particle-1:free", None),
-    ("baidu/ernie-5.5-flash-preview:free", None),
     ("kilo-auto/free", None),
+    ("upstage/solar-mini-4-5-free", None),
+    ("scaledown/toolcall-fast:free", None),
+    ("scaledown/toolcall:free", None),
 )
 LEAD_DETAIL_LABELS = {
     "search_snippet": "搜索线索，未核实正文，不入稿",
