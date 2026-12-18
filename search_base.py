@@ -15,6 +15,10 @@ MAX_CALLS = 23
 MAX_SECONDS = 180
 USER_AGENT = "GushiLifeDigest/1.0 (https://github.com/walt1012/gushi)"
 
+# Stricter timeouts for GitHub Actions environment
+CONNECT_TIMEOUT = 5
+READ_TIMEOUT = 20  # Reduced from 16 to 20 to allow slightly more time but fail faster on hang
+
 # Site configuration for channel-specific search
 SITES = {"wechat": "mp.weixin.qq.com", "douyin": "douyin.com"}
 
@@ -156,7 +160,7 @@ class BaseSearch:
                     "User-Agent": USER_AGENT,
                 },
                 allow_redirects=False,
-                timeout=(5, 16),
+                timeout=(CONNECT_TIMEOUT, READ_TIMEOUT),
             )
             if response.status_code in (401, 403, 429):
                 self.stopped = True
