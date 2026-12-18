@@ -24,7 +24,7 @@ from digest import (
     supported_details,
 )
 from history_today import historical_facts, history_event_for
-from qianfan import MAX_CALLS, Search, find_news, news_queries, public_url
+from qianfan import MAX_CALLS, QUERIES, Search, find_news, news_queries, public_url
 
 DAY = date(2026, 12, 16)
 
@@ -336,17 +336,15 @@ class SearchTests(unittest.TestCase):
         leads = [report(f"Title {i}", f"https://example.org/{i}", str(i) * 55) for i in range(35)]
         self.assertEqual(len(model_candidates(leads, [])), 30)
 
-    @patch("history_today.article_body")
-    def test_history_needs_an_exact_anniversary_and_support(self, fetch):
+    def test_history_accepts_a_valid_search_hit_without_corroboration(self):
         text = "1978年12月16日，中美两国政府发表建交公报。"
         row = report("History", "https://example.org/1", text)
         search = Mock()
         search.query.return_value = [row]
-        fetch.return_value = ""
-        self.assertIsNone(history_event_for(DAY, search))
-        fetch.return_value = text
         event = history_event_for(DAY, search)
         self.assertEqual((event.year, event.url), (1978, row["url"]))
+        self.assertEqual(event.description, "中美两国政府发表建交公报。")
+        self.assertEqual(search.query.call_count, len(QUERIES["history"]))
         for other in ("2026年12月16日", "1978年12月15日", "1978年11月16日"):
             self.assertEqual(list(historical_facts(other + text[11:], DAY)), [])
 

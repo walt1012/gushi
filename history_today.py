@@ -4,7 +4,7 @@ import re
 from dataclasses import dataclass
 from random import Random
 
-from qianfan import QUERIES, article_body, channel_for, grams
+from qianfan import QUERIES, channel_for
 
 
 @dataclass(frozen=True)
@@ -60,23 +60,8 @@ def history_event_for(day, search):
     ]
     rng = Random(day.isoformat())
     rng.shuffle(candidates)
-    # Prefer accessible publications. A date in a search snippet alone is insufficient.
-    checked = {}
     for year, text, ref in sorted(
         candidates, key=lambda item: channel_for(item[2]["host"]) != "web"
     ):
-        url = ref["url"]
-        if url not in checked and len(checked) < 5:
-            checked[url] = list(historical_facts(article_body(url), day))
-        for other_year, sentence in checked.get(url, []):
-            if other_year == year and len(grams(text, 3) & grams(sentence, 3)) >= 5:
-                return HistoryEvent(year, sentence, ref["source"], url)
-    # Look for a second publication explicitly recording the same event and date.
-    for year, text, ref in candidates[:2]:
-        for other in search.query("history", f"{year}年{label} {text[:18]}"):
-            if other["host"] == ref["host"] or channel_for(other["host"]) != "web":
-                continue
-            for y, sentence in historical_facts(other["text"], day):
-                if y == year and len(grams(text, 3) & grams(sentence, 3)) >= 5:
-                    return HistoryEvent(year, sentence, other["source"], other["url"])
+        return HistoryEvent(year, text, ref["source"], ref["url"])
     return None
