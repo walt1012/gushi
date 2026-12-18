@@ -63,8 +63,20 @@ def render_stories(stories):
 
     sections = []
     for index, story in enumerate(stories):
+        # Format: 2026-12-17 · 微信公众号
+        meta_parts = []
+        if story.posted_on:
+            meta_parts.append(story.posted_on.isoformat())
+        if story.source:
+            meta_parts.append(story.source)
+        meta_line = " · ".join(meta_parts)
+        meta_html = (
+            f'<p class="meta" style="margin:0 0 8px;color:{MUTED};font-size:13px;line-height:1.5">'
+            f"{escape(meta_line)}</p>"
+        ) if meta_line else ""
+
         heading = (
-            f'<h2 style="margin:0 0 10px;color:{INK};font-size:23px;line-height:1.45;'
+            f'<h2 style="margin:0 0 4px;color:{INK};font-size:23px;line-height:1.45;'
             f'font-weight:700">{escape(story.title)}</h2>'
         )
         paragraphs = "".join(
@@ -85,7 +97,7 @@ def render_stories(stories):
             else f"margin:30px 0 0;padding:24px 0 0;border-top:1px solid {RULE}"
         )
         sections.append(
-            f'<section class="story" style="{spacing}">{heading}{paragraphs}{source}</section>'
+            f'<section class="story" style="{spacing}">{heading}{meta_html}{paragraphs}{source}</section>'
         )
 
     return "\n".join(sections)
@@ -112,10 +124,18 @@ def render_history(day, event):
 
 
 def browser_section(story, anchor):
+    meta_parts = []
+    if story.posted_on:
+        meta_parts.append(story.posted_on.isoformat())
+    if story.source:
+        meta_parts.append(story.source)
+    meta_line = " · ".join(meta_parts)
+    meta_html = f'    <p class="meta" style="color:{MUTED};font-size:13px;line-height:1.5">{escape(meta_line)}</p>' if meta_line else ""
+
     paragraphs = "\n".join(f"    <p>{escape(p)}</p>" for p in story.public_paragraphs())
     return (
         f'  <article class="story" id="{anchor}" tabindex="-1">\n'
-        f"    <h2>{escape(story.title)}</h2>\n{paragraphs}\n"
+        f"    <h2>{escape(story.title)}</h2>\n{meta_html}\n{paragraphs}\n"
         f'    <p class="source"><a class="link" href="{escape(story.url, quote=True)}">'
         f"原文 · {escape(story.source)}</a></p>\n"
         "  </article>"
