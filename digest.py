@@ -670,6 +670,7 @@ def prepare_drafts(
             key,
             payload,
             retry=endpoint == OPENROUTER_ENDPOINT and model == "openrouter/free",
+            provider=provider,
         )
         print(f"Editorial model · {provider} · {model} · {status}", flush=True)
         attempts.append(f"- {provider} · `{model}` · {status}")
@@ -740,7 +741,7 @@ def supported_details(headline, paragraphs, report):
     return True
 
 
-def drafts_from_chat(batch, endpoint, key, request, *, retry):
+def drafts_from_chat(batch, endpoint, key, request, *, retry, provider: str):
     try:
         attempt_count = 2 if retry else 1
         for attempt in range(attempt_count):
@@ -831,7 +832,7 @@ def drafts_from_chat(batch, endpoint, key, request, *, retry):
             body = error.response.text[:300]
         except Exception:
             body = "<unreadable>"
-        print(f"Kilo editorial failed (code={error.response.status_code}). body={body!r}")
+        print(f"{provider} editorial failed (code={error.response.status_code}). body={body!r}")
         return {}, f"HTTP {error.response.status_code}"
     except requests.Timeout:
         return {}, "Request timed out"

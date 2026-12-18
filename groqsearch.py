@@ -82,7 +82,7 @@ class GroqSearch(BaseSearch):
             # Timeout is a strong signal of network issues - fail fast
             self.failures += 1
             stats["errors"] = stats.get("errors", 0) + 1
-            self.stopped |= self.failures >= 2  # Stop after 2 timeouts
+            self.stopped |= self.failures >= 3  # Stop after 3 timeouts (match other errors)
             print(f"Groq {channel} search timeout (failures={self.failures})")
             self._next_model()
             return []
