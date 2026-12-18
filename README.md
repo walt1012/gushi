@@ -1,20 +1,43 @@
 # Gushi Life
 
-Gushi Life collects local news from Gushi County and assembles about seven short stories each day. Every story links to its original report. An On This Day item closes the edition. The web preview includes a local cover photo, a masthead, and a linked table of contents.
+Gushi Life 收集固始县本地新闻，每天整理成约七条短故事的每日摘要。每篇故事都链接到原始报道，最后以 On This Day 历史事件作为收尾。生成的预览页包含本地封面图、刊头和链接式目录。
 
-## Set up on GitHub
+## 信息搜集
 
-1. Put the project files in the root of the repository's default branch, including `.github/workflows/digest.yml`.
-2. In **Settings → Secrets and variables → Actions**, add `KILO_API_KEY` for primary editing, `GEMINI_API_KEY` and `OPENROUTER_API_KEY` as fallbacks, and `QIANFAN_API_KEY` for search as separate repository secrets.
-3. Open **Actions → Gushi Life → Run workflow** and use the default inputs to collect live reports. The workflow is scheduled for 07:17 China Standard Time (UTC+8) every day.
+项目每天从多个渠道抓取固始县相关报道：
 
-Download the `gushi-digest-*` archive from the run's **Artifacts**. Open `preview.html` to see the complete layout, open `wechat.html` to copy the article, and read `review.md` to verify source links and excerpts.
+- **固定信息源**：五个本地新闻 feed（河南县域经济网信阳频道、大河财富固始频道、河南政府采购网固始栏目、中国国际在线河南频道、中国教育在线河南站），抓取过去七天内的带发布日期和正文的报道。
+- **Baidu Qianfan 搜索**：覆盖公开网页、微信公众号（mp.weixin.qq.com）和抖音页面（douyin.com），每天两个轮换话题，社交线索最多可触发两次跟进网页搜索。
+- **历史事件**：On This Day 使用 Qianfan 搜索同一年月日的历史事件，并核对来源页面。
 
-## Preview locally
+单次构建的新闻与历史搜索共享 23 次请求配额。
 
-```sh
-python -m pip install -r requirements.txt
-python digest.py --demo
-python -m unittest -v
-```
-Open dist/preview.html or dist/wechat.html in a browser.
+## 内容加工（Digest）
+
+搜集到的原始命中会经过去重与编辑流程：
+
+1. **去重**：移除重复链接、标题和近似文章；区分共享采购标题的不同项目；按来源交织最多 30 个候选。
+2. **过滤**：剔除例行会议与评论，将除雪报道归类，限制采购类故事数量；抖音帖子和无法读取的页面不入稿。
+3. **编辑**：编辑模型按相关性、时效性与多样性对候选进行排名，选出最多七个不同故事，每篇配有对应的来源摘录和原文链接。编辑模型可为七个名额提供两个候补。
+4. **模型 fallback**：Kilo 作为主编辑模型，遇到错误、限速或结果不完整时，自动切换到 Google AI Studio，再切换到 OpenRouter 作为最终 fallback。
+
+重复检查会对过去 30 天内已选故事进行比对，若所有故事均为重复，则跳过 WeChat 同步而不触发编辑告警。
+
+## 输出产物
+
+每次构建生成以下文件，可从 Actions 运行的 Artifacts 下载：
+
+- **preview.html**：完整网页预览，含封面图、刊头、故事正文与目录。
+- **wechat.html**：适合复制到微信公众平台编辑器的草稿内容。
+- **review.md**：审阅说明，列出来源链接、摘录及编辑决策。
+- **candidates.json**：候选列表，记录每条候选的来源与选用模型。
+- **cover.jpg** 与 **edition.json**：用于 WeChat 草稿同步。
+
+## 维护工作流
+
+- **Daily Actions IPv4 Check**（每日 06:11 CST）：读取 GitHub Meta API，合并所有基础设施类别的 IPv4 段，仅在允许列表发生变化时提交，用于 WeChat IP 白名单。
+- **Weekly Cover Update**（每周日 06:41 CST）：为下周一至周日准备七张不同封面图，优先使用 Wikimedia Commons 授权图片，其余天数从封面目录补充。
+
+## 紧急通知
+
+若主编辑模型与全部 fallback 模型均无法产出可用故事，构建会保存审阅文件、阻止 WeChat 同步并发送邮件通知仓库所有者（不再通过 GitHub Issue 通知）。
