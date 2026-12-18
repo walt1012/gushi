@@ -67,6 +67,11 @@ class BaseSearch:
     MODELS: tuple[str, ...] = ()
     DEFAULT_MODEL: str = ""
     PROVIDER_NAME: str = ""
+    # Override in subclass if different timeout needed
+    CONNECT_TIMEOUT: float = CONNECT_TIMEOUT
+    READ_TIMEOUT: float = READ_TIMEOUT
+    # Stop after N consecutive timeouts (default 3, matching other errors)
+    TIMEOUT_FAILURE_THRESHOLD: int = 3
 
     def __init__(self, key: str) -> None:
         self.key = key
@@ -90,6 +95,36 @@ class BaseSearch:
         if channel in SITES:
             return f" 只返回 {SITES[channel]} 域名下的页面。"
         return ""
+
+    def _make_payload(self, model: str, system_prompt: str, query: str) -> dict[str, Any]:
+        """Subclasses can override to customize request payload."""
+        return {
+            "model": model,
+            "messages": [
+                {"role": "system", "content": system_prompt},
+                {"role": "user", "content": f"查询：{query}"},
+            ],
+        }
+
+    def _parse_response(self, response: requests.Response) -> str:
+        """Extract content from response. Subclasses can override for non-OpenAI APIs."""
+        data = response.json()
+        return data.get("choices", [{}])[0].get("message", {}).get("content", "{}")
+
+    def _log_error(self, channel: str, error: Exception, elapsed: float, body: str) -> None:
+        """Unified error logging. Subclasses can override for extra fields."""
+        response = getattr(error, "response", None)
+        code = getattr(response, "status_code", None) if response else None
+        print(
+            f"{self.PROVIDER_NAME} | {channel} | search_failed | "
+            f"code={code} | type={type(error).__name__} | elapsed={elapsed:.1f}s | body={body!r}"
+        )
+
+    def _log_timeout(self, channel: str, failures: int) -> None:
+        """Unified timeout logging."""
+        print(
+            f"{self.PROVIDER_NAME} | {channel} | search_timeout | failures={failures}"
+        )
 
     def _parse_results(self, content: str) -> list[dict[str, Any]]:
         try:
@@ -144,49 +179,50 @@ class BaseSearch:
         site_hint = self._site_hint(channel)
         system_prompt = SEARCH_SYSTEM_PROMPT.format(site_hint=site_hint)
         model = self._current_model()
+        payload = self._make_payload(model, system_prompt, query)
+        started = monotonic()
 
         try:
             response = self.session.post(
                 self.ENDPOINT,
-                json={
-                    "model": model,
-                    "messages": [
-                        {"role": "system", "content": system_prompt},
-                        {"role": "user", "content": f"查询：{query}"},
-                    ],
-                },
+                json=payload,
                 headers={
                     "Authorization": f"Bearer {self.key}",
                     "User-Agent": USER_AGENT,
                 },
                 allow_redirects=False,
-                timeout=(CONNECT_TIMEOUT, READ_TIMEOUT),
+                timeout=(self.CONNECT_TIMEOUT, self.READ_TIMEOUT),
             )
             if response.status_code in (401, 403, 429):
                 self.stopped = True
             response.raise_for_status()
-            data = response.json()
-            content = data.get("choices", [{}])[0].get("message", {}).get("content", "{}")
+            content = self._parse_response(response)
             results = self._parse_results(content)
             stats["hits"] += len(results)
             self.failures = 0
             return results
+        except requests.Timeout as error:
+            # Timeout is a strong signal of network issues - fail fast after threshold
+            self.failures += 1
+            stats["errors"] = stats.get("errors", 0) + 1
+            self.stopped |= self.failures >= self.TIMEOUT_FAILURE_THRESHOLD
+            elapsed = monotonic() - started
+            self._log_timeout(channel, self.failures)
+            self._next_model()
+            return []
         except (requests.RequestException, ValueError, KeyError, IndexError) as error:
             self.failures += 1
             stats["errors"] = stats.get("errors", 0) + 1
             self.stopped |= self.failures >= 3
+            elapsed = monotonic() - started
             response = getattr(error, "response", None)
-            code = getattr(response, "status_code", None) if response else None
             body = ""
             if response is not None:
                 try:
                     body = response.text[:300]
                 except Exception:
                     body = "<unreadable>"
-            print(
-                f"{self.__class__.__name__} {channel} search failed "
-                f"(code={code}, type={type(error).__name__}). body={body!r}"
-            )
+            self._log_error(channel, error, elapsed, body)
             self._next_model()
             return []
 

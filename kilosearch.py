@@ -7,7 +7,8 @@ misconfigured. URLs are validated before being returned.
 
 from search_base import BaseSearch
 
-ENDPOINT = "https://api.kilo.ai/api/gateway/chat/completions"
+# Kilo AI Gateway (official endpoint per https://kilo.ai/docs/gateway)
+ENDPOINT = "https://ai-gateway.kilo.ai/api/v1/chat/completions"
 
 KILO_SEARCH_MODELS = (
     "nvidia/nemotron-3-ultra-550b-a55b:free",

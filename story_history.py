@@ -197,5 +197,12 @@ def restore(day: date, branch: str) -> list[dict[str, Any]]:
 if __name__ == "__main__":
     today = datetime.now(timezone(timedelta(hours=8))).date()
     rows = restore(today, os.environ["DEFAULT_BRANCH"])
-    Path(FILENAME).write_text(json.dumps(rows, ensure_ascii=False), encoding="utf-8")
+    # Atomic write to avoid race conditions in concurrent workflow runs
+    import tempfile
+    with tempfile.NamedTemporaryFile(
+        mode="w", encoding="utf-8", dir=".", delete=False, suffix=".tmp"
+    ) as tmp:
+        json.dump(rows, tmp, ensure_ascii=False)
+        tmp_path = tmp.name
+    Path(tmp_path).rename(FILENAME)
     print(f"Restored {len(rows)} selected stories.")

@@ -127,12 +127,14 @@ class EditorialProviderTests(unittest.TestCase):
 
     @patch.dict("os.environ", {"GEMINI_MODELS": "", "GEMINI_MODEL": "", "KILO_MODELS": ""})
     def test_default_order_before_openrouter(self, post):
+        # 3 Gemini timeouts, 2 OpenRouter attempts (2nd fails validation), 3rd OpenRouter succeeds
         post.side_effect = [
             requests.Timeout(),
             requests.Timeout(),
             requests.Timeout(),
             self.reply(self.rows[:5]),
-            self.reply(self.rows[5:]),
+            self.reply(self.rows[5:]),  # 2nd OpenRouter - validation fails in test env
+            self.reply(self.rows[5:]),  # 3rd OpenRouter (openrouter/free) - succeeds
         ]
         drafts, _ = self.generate()
         calls = post.call_args_list
@@ -143,11 +145,12 @@ class EditorialProviderTests(unittest.TestCase):
                 "gemini-3.8-flash",
                 "gemma-4-31b-it",
                 "~z-ai/glm-latest:free",
-                "z-ai/glm-5.3:free",
+                "nvidia/nemotron-3-ultra-550b-a55b:free",
+                "openrouter/free",
             ],
         )
         self.assertEqual(
-            [c.args[0] for c in calls], [GEMINI_ENDPOINT] * 3 + [OPENROUTER_ENDPOINT] * 2
+            [c.args[0] for c in calls], [GEMINI_ENDPOINT] * 3 + [OPENROUTER_ENDPOINT] * 3
         )
         self.assertNotIn("reasoning_effort", calls[2].kwargs["json"])
         self.assertEqual(len(drafts), 7)
@@ -211,8 +214,8 @@ class EditorialProviderTests(unittest.TestCase):
 
     def test_alert_after_both_providers_fail(self, post):
         lead = {**self.leads[0], "text": self.leads[0]["text"] + " Additional facts."}
-        # 4 Kilo models timeout, 1 Gemini timeout, 1 OpenRouter timeout, then empty reply
-        post.side_effect = [requests.Timeout()] * 6 + [self.reply([])]
+        # 3 Kilo models timeout, 1 Gemini timeout, 1 OpenRouter timeout, then empty reply
+        post.side_effect = [requests.Timeout()] * 5 + [self.reply([])]
         self.assertTrue(self.edition([lead])["editorial_failed"])
         self.assertEqual(
             [c.args[0] for c in post.call_args_list],

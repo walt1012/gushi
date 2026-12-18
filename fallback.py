@@ -23,7 +23,8 @@ class FallbackSearch:
         results = self.primary.query(channel, query)
         if results:
             return results
-        if self.fallback is not None:
+        # Only fallback if primary is stopped (auth/quota failure), not just empty results
+        if self.fallback is not None and getattr(self.primary, "stopped", False):
             return self.fallback.query(channel, query)
         return []
 

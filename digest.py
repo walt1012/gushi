@@ -66,19 +66,19 @@ PARAGRAPH_LEN_MAX = 360
 DEFAULT_GEMINI_MODELS = ("gemini-4-hydrogen", "gemini-3.8-flash", "gemma-4-31b-it")
 GEMINI_ENDPOINT = "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions"
 OPENROUTER_ENDPOINT = "https://openrouter.ai/api/v1/chat/completions"
-KILO_ENDPOINT = "https://api.kilo.ai/api/gateway/chat/completions"
+# Kilo AI Gateway (official endpoint per https://kilo.ai/docs/gateway)
+KILO_ENDPOINT = "https://ai-gateway.kilo.ai/api/v1/chat/completions"
+# Shared model ID used by both Kilo and OpenRouter
 NEMOTRON_ULTRA_MODEL = "nvidia/nemotron-3-ultra-550b-a55b:free"
 OPENROUTER_MODELS = (
     ("~z-ai/glm-latest:free", "low"),
-    ("z-ai/glm-5.3:free", "low"),
-    ("meta/muse-ember-1.1:free", None),
     (NEMOTRON_ULTRA_MODEL, None),
     ("openrouter/free", None),
 )
 # Kilo free models (ordered by preference). Add or override via KILO_MODELS variable.
 # Valid free model IDs from https://api.kilo.ai/api/gateway/models (isFree=True).
 KILO_MODELS = (
-    ("nvidia/nemotron-3-ultra-550b-a55b:free", None),
+    (NEMOTRON_ULTRA_MODEL, None),
     ("nvidia/nemotron-3.5-super-vl:free", None),
     ("kilo-auto/free", None),
 )
@@ -518,21 +518,36 @@ def configured_models(value, defaults):
     return tuple(dict.fromkeys(models)) or tuple(defaults)
 
 
+def _editorial_provider_order() -> list[str]:
+    """Return ordered list of provider names from env or default."""
+    raw = get_env("EDITORIAL_PROVIDER_ORDER", "")
+    if raw:
+        return [p.strip() for p in re.split(r"[\s,，;；]+", raw) if p.strip()]
+    return ["Kilo", "Google AI Studio", "OpenRouter"]
+
+
 def editorial_models(gemini_key, openrouter_key, kilo_key):
     """Keep credentials bound to the API that issued them."""
-    # Priority: Kilo (most stable) → Google AI Studio → OpenRouter
-    if kilo_key:
-        efforts = dict(KILO_MODELS)
-        for model in configured_models(get_env("KILO_MODELS"), efforts):
-            yield "Kilo", KILO_ENDPOINT, kilo_key, model, efforts.get(model)
-    if gemini_key:
-        setting = get_env("GEMINI_MODELS") or get_env("GEMINI_MODEL")
-        for model in configured_models(setting, DEFAULT_GEMINI_MODELS):
-            yield "Google AI Studio", GEMINI_ENDPOINT, gemini_key, model, None
-    if openrouter_key:
-        efforts = dict(OPENROUTER_MODELS)
-        for model in configured_models(get_env("OPENROUTER_MODELS"), efforts):
-            yield "OpenRouter", OPENROUTER_ENDPOINT, openrouter_key, model, efforts.get(model)
+    # Provider priority configurable via EDITORIAL_PROVIDER_ORDER env var
+    # Default: Kilo → Google AI Studio → OpenRouter
+    providers = {
+        "Kilo": (kilo_key, KILO_ENDPOINT, KILO_MODELS),
+        "Google AI Studio": (gemini_key, GEMINI_ENDPOINT, DEFAULT_GEMINI_MODELS),
+        "OpenRouter": (openrouter_key, OPENROUTER_ENDPOINT, OPENROUTER_MODELS),
+    }
+    for name in _editorial_provider_order():
+        key, endpoint, model_specs = providers.get(name, (None, None, None))
+        if not key:
+            continue
+        if name == "Google AI Studio":
+            setting = get_env("GEMINI_MODELS") or get_env("GEMINI_MODEL")
+            for model in configured_models(setting, model_specs):
+                yield name, endpoint, key, model, None
+        else:
+            efforts = dict(model_specs)
+            env_key = "KILO_MODELS" if name == "Kilo" else "OPENROUTER_MODELS"
+            for model in configured_models(get_env(env_key), efforts):
+                yield name, endpoint, key, model, efforts.get(model)
 
 
 def prepare_drafts(
@@ -651,10 +666,12 @@ def prepare_drafts(
             if model.startswith("gemini-"):
                 # gemini-4-hydrogen benefits from medium reasoning for multi-source synthesis
                 payload["reasoning_effort"] = "medium" if "4-hydrogen" in model else "low"
-        else:
+        elif endpoint == OPENROUTER_ENDPOINT:
+            # OpenRouter-specific parameters
             payload["provider"] = {"require_parameters": True}
             if effort is not None:
                 payload["reasoning"] = {"effort": effort, "exclude": True}
+        # Kilo endpoint: no special parameters needed (standard OpenAI-compatible)
         if endpoint == OPENROUTER_ENDPOINT and model == NEMOTRON_ULTRA_MODEL:
             draft_format = payload.pop("response_format")["json_schema"]
             function = {
@@ -672,7 +689,7 @@ def prepare_drafts(
             retry=endpoint == OPENROUTER_ENDPOINT and model == "openrouter/free",
             provider=provider,
         )
-        print(f"Editorial model · {provider} · {model} · {status}", flush=True)
+        print(f"{provider} | editorial | attempt | model={model} | status={status}", flush=True)
         attempts.append(f"- {provider} · `{model}` · {status}")
         for index, draft in drafts.items():
             if not batch[index]["submitted"]:
@@ -832,7 +849,7 @@ def drafts_from_chat(batch, endpoint, key, request, *, retry, provider: str):
             body = error.response.text[:300]
         except Exception:
             body = "<unreadable>"
-        print(f"{provider} editorial failed (code={error.response.status_code}). body={body!r}")
+        print(f"{provider} | editorial | failed | code={error.response.status_code} | body={body!r}")
         return {}, f"HTTP {error.response.status_code}"
     except requests.Timeout:
         return {}, "Request timed out"

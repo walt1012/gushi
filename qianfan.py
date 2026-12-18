@@ -8,7 +8,7 @@ from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date, timedelta
 from pathlib import Path
-from time import monotonic, sleep
+from time import monotonic
 from typing import Any
 from urllib.parse import urlsplit
 
@@ -35,21 +35,26 @@ NOISE = re.compile(
 MIN_PARAGRAPH_LEN = 14
 
 
-
-
-
 class Search(BaseSearch):
     """Qianfan web search provider using the official AI Search API."""
 
     ENDPOINT = ENDPOINT
     PROVIDER_NAME = "Qianfan"
-    # Qianfan uses a fixed model (API handles model selection), no rotation needed
     MODELS = ()
+    CONNECT_TIMEOUT = 5
+    READ_TIMEOUT = 16
+
+    def __init__(self, key: str) -> None:
+        super().__init__(key)
+        self.stats: dict[str, Counter] = {}
 
     def query(self, channel: str, query: str) -> list[dict[str, Any]]:
         stats = self.stats.setdefault(channel, Counter())
         if self.stopped or self.calls >= MAX_CALLS or monotonic() - self.started >= MAX_SECONDS:
             return []
+        self.calls += 1
+        stats["calls"] += 1
+
         payload = {
             "messages": [{"role": "user", "content": query}],
             "search_source": "baidu_search_v2",
@@ -60,17 +65,15 @@ class Search(BaseSearch):
             payload["search_recency_filter"] = "week"
         if channel in SITES:
             payload["search_filter"] = {"match": {"site": [SITES[channel]]}}
-        if self.calls:
-            sleep(0.4)
-        self.calls += 1
-        stats["calls"] += 1
+
+        started = monotonic()
         try:
             response = self.session.post(
-                ENDPOINT,
+                self.ENDPOINT,
                 json=payload,
                 headers={"Authorization": f"Bearer {self.key}"},
                 allow_redirects=False,
-                timeout=(5, 16),
+                timeout=(self.CONNECT_TIMEOUT, self.READ_TIMEOUT),
             )
             if response.status_code in (401, 403, 429):
                 self.stopped = True
@@ -102,29 +105,31 @@ class Search(BaseSearch):
             stats["hits"] += len(results)
             self.failures = 0
             return results
+        except requests.Timeout as error:
+            self.failures += 1
+            stats["errors"] += 1
+            self.stopped |= self.failures >= self.TIMEOUT_FAILURE_THRESHOLD
+            elapsed = monotonic() - started
+            self._log_timeout(channel, self.failures)
+            return []
         except (requests.RequestException, ValueError) as error:
             self.failures += 1
             stats["errors"] += 1
             self.stopped |= self.failures >= 3
+            elapsed = monotonic() - started
             response = getattr(error, "response", None)
-            code = getattr(response, "status_code", None) if response else None
             body = ""
             if response is not None:
                 try:
                     body = response.text[:400]
                 except Exception:
                     body = "<unreadable>"
-            elapsed = monotonic() - self.started
-            print(
-                f"Qianfan {channel} request failed "
-                f"(code={code}, type={type(error).__name__}, elapsed={elapsed:.1f}s). body={body!r}"
-            )
+            self._log_error(channel, error, elapsed, body)
             return []
 
     def reports(self) -> list[tuple[str, str]]:
-        # Use Counter's direct access for hits/calls/errors
         return [
-            (f"Qianfan {k}", f"{c['calls']} queries · {c['hits']} hits · {c['errors']} errors")
+            (f"{self.PROVIDER_NAME} {k}", f"{c['calls']} queries · {c['hits']} hits · {c['errors']} errors")
             for k, c in self.stats.items()
         ]
 
