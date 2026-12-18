@@ -32,7 +32,8 @@ from news_layout import (
     render_stories,
     wechat_html,
 )
-from qianfan import FallbackSearch, Search, find_news, grams
+from qianfan import Search, find_news, grams
+from fallback import FallbackSearch
 from story_history import FILENAME, StoryIndex, canonical_url, previous, record
 from utils.env import get_env
 from utils.exceptions import (
@@ -958,21 +959,24 @@ def main():
     elif not options.demo:
         with ThreadPoolExecutor(max_workers=1) as pool:
             fixed = pool.submit(collect, load_list(ROOT / "sources.json"), now.date())
-            qianfan = Search(get_env("QIANFAN_API_KEY"))
+            # Separate Qianfan instances to avoid stats double-counting between history and news
+            qianfan_history = Search(get_env("QIANFAN_API_KEY"))
+            qianfan_news = Search(get_env("QIANFAN_API_KEY"))
             groq = GroqSearch(get_env("GROQ_API_KEY")) if get_env("GROQ_API_KEY") else None
             kilo = KiloSearch(get_env("KILO_API_KEY")) if get_env("KILO_API_KEY") else None
             # History search: Qianfan → Groq → Kilo (Groq handles history only).
-            history_search = FallbackSearch(FallbackSearch(qianfan, groq), kilo)
+            history_search = FallbackSearch(FallbackSearch(qianfan_history, groq), kilo)
             # News search: Qianfan → Kilo (Groq is not used for news search).
-            news_search = FallbackSearch(qianfan, kilo)
+            news_search = FallbackSearch(qianfan_news, kilo)
             try:
-                if not qianfan.key and not groq and not kilo:
+                if not qianfan_history.key and not groq and not kilo:
                     problems.append("No search API key configured (Qianfan, Groq, or Kilo).")
                 else:
                     history = history_event_for(now.date(), history_search)
                     leads = find_news(news_search, now.date())
             finally:
-                qianfan.session.close()
+                qianfan_history.session.close()
+                qianfan_news.session.close()
                 if groq is not None:
                     groq.session.close()
                 if kilo is not None:
@@ -984,7 +988,8 @@ def main():
         # Collect per-provider, per-channel search stats for edition.json and step summary.
         search_stats = {}
         for provider, label in (
-            (qianfan, "Qianfan"),
+            (qianfan_history, "Qianfan history"),
+            (qianfan_news, "Qianfan news"),
             (groq, "Groq"),
             (kilo, "Kilo"),
         ):

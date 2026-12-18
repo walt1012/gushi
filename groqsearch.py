@@ -18,3 +18,4 @@ GROQ_MODELS = (
 class GroqSearch(BaseSearch):
     ENDPOINT = ENDPOINT
     MODELS = GROQ_MODELS
+    PROVIDER_NAME = "Groq"

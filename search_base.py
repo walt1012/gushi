@@ -10,7 +10,39 @@ from urllib.parse import urlsplit
 
 import requests
 
-from qianfan import SITES, channel_for, clean, public_url
+# Shared constants for all search providers
+MAX_CALLS = 23
+MAX_SECONDS = 180
+USER_AGENT = "GushiLifeDigest/1.0 (https://github.com/walt1012/gushi)"
+
+# Site configuration for channel-specific search
+SITES = {"wechat": "mp.weixin.qq.com", "douyin": "douyin.com"}
+
+# Shared utility functions
+def clean(value):
+    return " ".join(value.split()) if isinstance(value, str) else ""
+
+def public_url(raw):
+    """Accept only HTTPS web links with ordinary DNS names and no credentials."""
+    try:
+        url = re.sub(r"^http://", "https://", clean(raw)).split("#", 1)[0]
+        parsed = urlsplit(url)
+        if (
+            parsed.scheme != "https"
+            or parsed.netloc.lower() != parsed.hostname
+            or not re.fullmatch(r"[a-z0-9.-]+\.[a-z]{2,}", parsed.hostname or "")
+            or re.search(r'[\s<>\"\\]', url)
+        ):
+            return ""
+        return url
+    except ValueError:
+        return ""
+
+def channel_for(host):
+    for name, site in SITES.items():
+        if host == site or host.endswith("." + site):
+            return name
+    return "web"
 
 SEARCH_SYSTEM_PROMPT = (
     "你是一个专注于河南省固始县本地新闻的中文搜索引擎。"
@@ -23,10 +55,6 @@ SEARCH_SYSTEM_PROMPT = (
     "输出只包含 JSON，不要包含 Markdown 代码块标记。"
 )
 
-MAX_CALLS = 23
-MAX_SECONDS = 180
-USER_AGENT = "GushiLifeDigest/1.0 (https://github.com/walt1012/gushi)"
-
 
 class BaseSearch:
     """Base class for an LLM-backed search provider."""
@@ -34,6 +62,7 @@ class BaseSearch:
     ENDPOINT: str = ""
     MODELS: tuple[str, ...] = ()
     DEFAULT_MODEL: str = ""
+    PROVIDER_NAME: str = ""
 
     def __init__(self, key: str) -> None:
         self.key = key
@@ -158,9 +187,10 @@ class BaseSearch:
             return []
 
     def reports(self) -> list[tuple[str, str]]:
+        provider = self.PROVIDER_NAME or self.__class__.__name__
         return [
             (
-                f"{self.__class__.__name__} {k}",
+                f"{provider} {k}",
                 f"{v.get('calls', 0)} queries · {v.get('hits', 0)} hits · {v.get('errors', 0)} errors",
             )
             for k, v in self.stats.items()

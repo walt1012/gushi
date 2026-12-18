@@ -15,56 +15,36 @@ from urllib.parse import urlsplit
 import requests
 from bs4 import BeautifulSoup
 
+from search_base import (
+    BaseSearch,
+    MAX_CALLS,
+    MAX_SECONDS,
+    USER_AGENT,
+    SITES,
+    channel_for,
+    clean,
+    public_url,
+)
+
 ENDPOINT = "https://qianfan.baidubce.com/v2/ai_search/web_search"
-SITES = {"wechat": "mp.weixin.qq.com", "douyin": "douyin.com"}
 QUERIES = json.loads(Path(__file__).with_name("search_queries.json").read_text(encoding="utf-8"))
-MAX_CALLS = 23
-MAX_SECONDS = 180
 LOCAL = re.compile(r"固始")
 NOISE = re.compile(
     r"报废车回收|上门修车|汽车送油|代开发票|加微[信号]|代金券|县长办公会|主持召开|理论学习|县委常委会|动员部署会|政府采购意向|人民政府门户网站"
 )
-USER_AGENT = "GushiLifeDigest/1.0 (https://github.com/walt1012/gushi)"
 MIN_PARAGRAPH_LEN = 14
 
 
-def clean(value):
-    return " ".join(value.split()) if isinstance(value, str) else ""
 
 
-def public_url(raw):
-    """Accept only HTTPS web links with ordinary DNS names and no credentials."""
-    try:
-        url = re.sub(r"^http://", "https://", clean(raw)).split("#", 1)[0]
-        parsed = urlsplit(url)
-        if (
-            parsed.scheme != "https"
-            or parsed.netloc.lower() != parsed.hostname
-            or not re.fullmatch(r"[a-z0-9.-]+\.[a-z]{2,}", parsed.hostname or "")
-            or re.search(r'[\s<>"\\]', url)
-        ):
-            return ""
-        return url
-    except ValueError:
-        return ""
 
+class Search(BaseSearch):
+    """Qianfan web search provider using the official AI Search API."""
 
-def channel_for(host):
-    for name, site in SITES.items():
-        if host == site or host.endswith("." + site):
-            return name
-    return "web"
-
-
-class Search:
-    def __init__(self, key: str) -> None:
-        self.key = key
-        self.started = monotonic()
-        self.calls = 0
-        self.failures = 0
-        self.stopped = not key
-        self.stats: dict[str, Counter] = {}
-        self.session = requests.Session()
+    ENDPOINT = ENDPOINT
+    PROVIDER_NAME = "Qianfan"
+    # Qianfan uses a fixed model (API handles model selection), no rotation needed
+    MODELS = ()
 
     def query(self, channel: str, query: str) -> list[dict[str, Any]]:
         stats = self.stats.setdefault(channel, Counter())
@@ -142,37 +122,11 @@ class Search:
             return []
 
     def reports(self) -> list[tuple[str, str]]:
+        # Use Counter's direct access for hits/calls/errors
         return [
             (f"Qianfan {k}", f"{c['calls']} queries · {c['hits']} hits · {c['errors']} errors")
             for k, c in self.stats.items()
         ]
-
-
-class FallbackSearch:
-    """Wrap a primary Search with an optional fallback search provider.
-
-    Queries go to the primary first. If the primary returns no results and
-    is stopped (auth/quota failure), the fallback provider is tried.
-    """
-
-    def __init__(self, primary: Search, fallback: Any = None) -> None:
-        self.primary = primary
-        self.fallback = fallback
-        self.session = primary.session
-
-    def query(self, channel: str, query: str) -> list[dict[str, Any]]:
-        results = self.primary.query(channel, query)
-        if results:
-            return results
-        if self.fallback is not None:
-            return self.fallback.query(channel, query)
-        return []
-
-    def reports(self) -> list[tuple[str, str]]:
-        reports = self.primary.reports()
-        if self.fallback is not None:
-            reports.extend(self.fallback.reports())
-        return reports
 
 
 def news_queries(day: date):
