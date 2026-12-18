@@ -164,8 +164,6 @@ class FallbackSearch:
         results = self.primary.query(channel, query)
         if results:
             return results
-        if self.fallback is not None and not self.primary.stopped:
-            return []
         if self.fallback is not None:
             return self.fallback.query(channel, query)
         return []

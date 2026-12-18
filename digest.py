@@ -962,7 +962,17 @@ def main():
             checks, fixed_leads = fixed.result()
         leads = fixed_leads + leads
         checks.extend(search.reports())
+        # Collect per-provider, per-channel search stats for edition.json and step summary.
         search_stats = {}
+        if hasattr(search, "primary"):
+            for channel, stats in search.primary.stats.items():
+                search_stats[f"Qianfan {channel}"] = dict(stats)
+            if search.fallback is not None:
+                for channel, stats in search.fallback.stats.items():
+                    search_stats[f"Kilo {channel}"] = dict(stats)
+        else:
+            for channel, stats in search.stats.items():
+                search_stats[channel] = dict(stats)
     if not options.demo:
         leads.sort(key=lambda entry: entry.get("published_on", ""), reverse=True)
         raw = get_env("DIGEST_NOTICE_TEXT")
