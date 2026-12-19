@@ -292,7 +292,6 @@ def prepare_drafts(
                 endpoint,
                 key,
                 payload,
-                retry=endpoint == OPENROUTER_ENDPOINT and model == "openrouter/free",
                 provider=provider,
             )
             print(f"{provider} | editorial | attempt | model={model} | status={status}", flush=True)
@@ -338,7 +337,6 @@ def drafts_from_chat(
     key: str,
     request: dict,
     *,
-    retry: bool,
     provider: str,
 ) -> tuple[dict[int, dict], str]:
     import requests

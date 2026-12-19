@@ -166,6 +166,14 @@ def main():
                 )
                 fixed_leads = []
         leads = fixed_leads + leads
+        # If every news-search provider failed (stopped), there are no fresh
+        # leads from the web.  Don't burn editorial API quota on fixed-source
+        # leftovers — skip drafting entirely.
+        search_providers = [p for p in (qianfan_news, kilo, openrouter) if p is not None]
+        all_search_failed = search_providers and all(getattr(p, "stopped", False) for p in search_providers)
+        if all_search_failed and not fixed_leads:
+            leads = []
+            problems.append("All news-search providers failed (Qianfan, Kilo, OpenRouter). No fresh leads.")
         if history_search:
             checks.extend(history_search.reports())
         checks.extend(news_search.reports())
