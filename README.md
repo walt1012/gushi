@@ -8,7 +8,7 @@ Gushi Life gathers Gushi County-related reports from multiple channels every day
 
 - **Fixed sources**: Five local news feeds (Henan County Economy Network Xinyang Channel, Dahe Caifang Gushi Channel, Henan Government Procurement Network Gushi Column, CRI Online Henan Channel, China Education Online Henan Station), collecting reports from the past seven days with a publication date and article text.
 - **Baidu Qianfan Search**: Covers the open web, public WeChat articles on `mp.weixin.qq.com`, and public Douyin pages on `douyin.com`. Two rotating topics each day, with social leads triggering up to two follow-up web searches.
-- **On This Day**: Qianfan, Groq, and Kilo can provide candidate events for the current month and day. The pipeline randomly selects one and displays its year and event without a source link.
+- **On This Day**: Groq and Kilo provide candidate events for the current month and day. The pipeline randomly selects one and displays its year and event.
 
 News and history searches share a budget of 23 requests per build.
 

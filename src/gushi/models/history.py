@@ -11,16 +11,11 @@ from gushi.utils import canonical_url, grams, normalized, title_key
 class HistoryEvent:
     year: int
     description: str
-    source: str
-    url: str
-    license_url: str = ""
 
 
 DEMO_HISTORY = HistoryEvent(
     1906,
     "伦敦地铁皮卡迪利线首段开通，连接哈默史密斯和芬斯伯里公园。",
-    "伦敦交通局",
-    "https://content.tfl.gov.uk/research-guide-41-a-brief-history-of-the-piccadilly-line.pdf#page=2",
 )
 
 

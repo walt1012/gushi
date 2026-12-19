@@ -71,9 +71,8 @@ class SearchFlowTests(unittest.TestCase):
         groq.stopped = False
         kilo = Mock()
         expected = {
-            "url": "https://example.org/history",
-            "title": "History",
-            "text": "历史事件",
+            "year": 1978,
+            "event": "中美两国政府发表建交公报",
         }
         kilo.query.return_value = [expected]
         history = FallbackSearch(

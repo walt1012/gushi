@@ -23,7 +23,6 @@ from digest import (
     prepare_drafts,
     supported_details,
 )
-from history_today import historical_facts, history_event_for
 from qianfan import MAX_CALLS, QUERIES, Search, find_news, news_queries, public_url
 
 DAY = date(2026, 12, 16)
@@ -336,17 +335,6 @@ class SearchTests(unittest.TestCase):
         leads = [report(f"Title {i}", f"https://example.org/{i}", str(i) * 55) for i in range(35)]
         self.assertEqual(len(model_candidates(leads, [])), 30)
 
-    def test_history_accepts_a_valid_search_hit_without_corroboration(self):
-        text = "1978年12月16日，中美两国政府发表建交公报。"
-        row = report("History", "https://example.org/1", text)
-        search = Mock()
-        search.query.return_value = [row]
-        event = history_event_for(DAY, search)
-        self.assertEqual((event.year, event.url), (1978, row["url"]))
-        self.assertEqual(event.description, "中美两国政府发表建交公报。")
-        self.assertEqual(search.query.call_count, len(QUERIES["history"]))
-        for other in ("2026年12月16日", "1978年12月15日", "1978年11月16日"):
-            self.assertEqual(list(historical_facts(other + text[11:], DAY)), [])
 
 
 if __name__ == "__main__":

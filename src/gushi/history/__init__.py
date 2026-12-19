@@ -16,7 +16,6 @@ from gushi.history.story_history import (
 from gushi.history.history_today import (
     HistoryEvent,
     DEMO_HISTORY,
-    historical_facts,
     history_event_for,
 )
 
@@ -34,6 +33,5 @@ __all__ = [
     "MIN_PASSAGE_WORDS",
     "HistoryEvent",
     "DEMO_HISTORY",
-    "historical_facts",
     "history_event_for",
 ]

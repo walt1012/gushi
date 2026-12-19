@@ -52,8 +52,6 @@ def replay(path: Path, day):
         if date_match:
             year = int(date_match[2]) * (-1 if date_match[1] else 1)
             month, day_of_month = int(date_match[3]), int(date_match[4])
-            link = section.select_one("a")
-            url = public_url(link["href"]) if link and link.get("href") else ""
             if (
                 (month, day_of_month) == (day.month, day.day)
                 and year != 0
@@ -62,8 +60,6 @@ def replay(path: Path, day):
                 history = HistoryEvent(
                     year,
                     str(stamp.next_sibling).lstrip("，"),
-                    link.get_text().removeprefix("资料 · ") if link else "",
-                    url,
                 )
     checks = [
         (

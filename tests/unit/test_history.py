@@ -30,7 +30,6 @@ class HistoryEventTests(unittest.TestCase):
             (history.year, history.description),
             {(event["year"], event["event"]) for event in events},
         )
-        self.assertEqual((history.source, history.url), ("", ""))
         self.assertEqual(search.query.call_count, len(QUERIES["history"]))
 
     def test_history_rendering_omits_sources_and_links(self):
