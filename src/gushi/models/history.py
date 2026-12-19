@@ -1,23 +1,9 @@
-"""History event model and story history index."""
+"""Story history index."""
 
-from dataclasses import dataclass
 from typing import Any, Iterable
 
 from gushi.config import HISTORY_WINDOW_DAYS, MIN_PASSAGE_WORDS
 from gushi.utils import canonical_url, grams, normalized, title_key
-
-
-@dataclass(frozen=True)
-class HistoryEvent:
-    year: int
-    description: str
-
-
-DEMO_HISTORY = HistoryEvent(
-    1906,
-    "伦敦地铁皮卡迪利线首段开通，连接哈默史密斯和芬斯伯里公园。",
-)
-
 
 class StoryIndex:
     def __init__(self, records: Iterable[dict[str, Any]] = ()) -> None:
