@@ -1,0 +1,96 @@
+"""Shared HTTP/URL utilities."""
+
+import re
+import unicodedata
+from urllib.parse import parse_qsl, urlencode, urlsplit
+
+# Site configuration for channel-specific search
+SITES = {"wechat": "mp.weixin.qq.com", "douyin": "douyin.com"}
+
+
+def clean(value):
+    """Normalize whitespace in a string."""
+    return " ".join(value.split()) if isinstance(value, str) else ""
+
+
+def public_url(raw):
+    """Accept only HTTPS web links with ordinary DNS names and no credentials."""
+    try:
+        url = re.sub(r"^http://", "https://", clean(raw)).split("#", 1)[0]
+        parsed = urlsplit(url)
+        if (
+            parsed.scheme != "https"
+            or parsed.netloc.lower() != parsed.hostname
+            or not re.fullmatch(r"[a-z0-9.-]+\.[a-z]{2,}", parsed.hostname or "")
+            or re.search(r'[\s<>\\"]', url)
+        ):
+            return ""
+        return url
+    except ValueError:
+        return ""
+
+
+def canonical_url(url: str) -> str:
+    """Normalize URL for deduplication: remove tracking params, www prefix."""
+    parts = urlsplit(url)
+    host = (parts.hostname or "").removeprefix("www.")
+    params = []
+    for key, value in parse_qsl(parts.query):
+        if key.lower().startswith("utm_") or key.lower() in {"fbclid", "gclid", "spm"}:
+            continue
+        if host == "mp.weixin.qq.com" and key in {
+            "scene",
+            "from",
+            "isappinstalled",
+            "clicktime",
+            "subscene",
+        }:
+            continue
+        params.append((key, value))
+    return host + parts.path.rstrip("/") + "?" + urlencode(sorted(params))
+
+
+def channel_for(host):
+    """Determine channel from hostname."""
+    for name, site in SITES.items():
+        if host == site or host.endswith("." + site):
+            return name
+    return "web"
+
+
+def normalized(text: str) -> str:
+    """Normalize text for comparison."""
+    return re.sub(r"\W+", "", unicodedata.normalize("NFKC", text)).casefold()
+
+
+def title_key(title: str) -> str:
+    """Generate normalized title key for story history deduplication."""
+    return re.sub(r"^(?:固始县?|县)", "", normalized(title))
+
+
+def story_title_key(title: str) -> str:
+    """Generate normalized title key for candidate/draft deduplication (uses local_headline)."""
+    return re.sub(r"[^\w]+", "", local_headline(title)).casefold()
+
+
+def local_headline(value: str) -> str:
+    """Remove a redundant county label while keeping local proper names."""
+    original = clean(value)
+    title = re.sub(r"^(?:【固始县?】|固始县?\s*[：:·｜|—])\s*", "", original)
+    title = re.sub(
+        r"(^|[，、；]\s*)固始(?=县(?:委|人大|政协|人民政府|政府|人民医院|中医院|妇幼保健院|公安局|总工会|城|内|域)|农行)",
+        r"\1",
+        title,
+    )
+    title = re.sub(
+        r"^固始(?:县(?![籍界外与和])|(?=拟|将|城区|全县|今天|明天|昨日|今早|\s))",
+        "",
+        title,
+    )
+    return title.strip() or original
+
+
+def grams(text: str, n: int = 5) -> set[str]:
+    """Generate n-grams for text similarity comparison."""
+    text = re.sub(r"\W+", "", text)
+    return {text[i : i + n] for i in range(len(text) - n + 1)}
