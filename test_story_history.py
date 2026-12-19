@@ -9,8 +9,12 @@ from tempfile import TemporaryDirectory
 from unittest.mock import patch
 from zipfile import ZipFile
 
-from digest import main, model_candidates, prepare_drafts
-from story_history import FILENAME, StoryIndex, canonical_url, previous, restore
+from gushi.common.urls import canonical_url
+from gushi.digest.app import main
+from gushi.digest.drafting import prepare_drafts
+from gushi.digest.editorial import model_candidates
+from gushi.digest.history import FILENAME, StoryIndex, previous
+from gushi.digest.history_archive import restore
 
 DAY = date(2026, 12, 16)
 BODY = "县总工会举行线上招聘会，54家企业提供1365个岗位，求职者可以在直播间咨询工资、工作地点和招聘要求。"
@@ -65,7 +69,7 @@ class StoryTests(unittest.TestCase):
         records = [{**ROW, "day": str(DAY - timedelta(days=n))} for n in [0, 1, 30, 31]]
         self.assertEqual(previous(records, DAY), records[1:3])
 
-    @patch("digest.drafts_from_chat")
+    @patch("gushi.digest.drafting.drafts_from_chat")
     def test_repeat_after_editing_and_reserve(self, chat):
         rows = [report(str(i), f"https://example.org/{i}", "Candidate " * 10) for i in range(2)]
         chat.return_value = (
@@ -93,8 +97,8 @@ class StoryTests(unittest.TestCase):
             ROW["headline"], json.loads(payload["messages"][1]["content"])["already_covered"]
         )
 
-    @patch("digest.requests.post")
-    @patch("digest.collect", return_value=([], []))
+    @patch("gushi.digest.drafting.requests.post")
+    @patch("gushi.digest.app.collect", return_value=([], []))
     @patch.dict("os.environ", {"QIANFAN_API_KEY": "", "DIGEST_NOTICE_TEXT": ""})
     def test_same_day_rebuild_and_next_day_repeats_only(self, collect, post):
         notice = {
@@ -106,7 +110,7 @@ class StoryTests(unittest.TestCase):
         }
         with (
             TemporaryDirectory() as folder,
-            patch("digest.load_list", wraps=self.load_files(notice)),
+            patch("gushi.digest.app.load_list", wraps=self.load_files(notice)),
         ):
             path = Path(folder)
             for day, count in [(ROW["day"], 1), (ROW["day"], 1), (str(DAY), 0)]:
@@ -121,12 +125,12 @@ class StoryTests(unittest.TestCase):
 
     @staticmethod
     def load_files(notice):
-        from digest import load_list
+        from gushi.digest.app import load_list
 
         return lambda path: [notice] if path.name == "inbox.json" else load_list(path)
 
     @patch.dict("os.environ", {"GITHUB_REPOSITORY": "example/news"})
-    @patch("story_history.subprocess.check_output")
+    @patch("gushi.digest.history_archive.subprocess.check_output")
     def test_restore_skips_demo_and_reads_latest_successful_archive(self, gh):
         def zipped(name, data):
             stream = BytesIO()

@@ -21,6 +21,8 @@ Raw search hits go through a deduplication and editing pipeline:
 3. **Editing**: The editor model ranks candidates by relevance, freshness, and variety, selecting up to seven distinct stories, each with a matching source excerpt and original link. Two reserves are available for the seven slots.
 4. **Model fallback**: Kilo is the primary editor model. On errors, rate limits, or incomplete results, it falls back to Google AI Studio, then OpenRouter as the final fallback.
 
+Implementation is organized under `gushi/`: `common/` owns shared text, URL, time, path, and environment helpers; `search/` owns provider adapters, query scheduling, and safe article retrieval; `digest/` owns edition selection, notices, history, and rendering; `publishing/` owns the WeChat client and draft flow; and `maintenance/` owns scheduled repository updates. The original root-level CLI script names remain as compatibility entry points.
+
 Repeat checks compare against stories selected in the past 30 days. If all stories are repeats, WeChat sync is skipped without raising an editorial alert.
 
 ## Output Artifacts

@@ -2,14 +2,17 @@
 
 import json
 import unittest
-from datetime import date
+from datetime import date, datetime
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import Mock, patch
 
 import requests
 
-from digest import (
+from gushi.common.constants import CHINA
+from gushi.common.urls import public_url
+from gushi.digest.app import main
+from gushi.digest.drafting import (
     DEFAULT_GEMINI_MODELS,
     GEMINI_ENDPOINT,
     KILO_ENDPOINT,
@@ -17,14 +20,21 @@ from digest import (
     OPENROUTER_MODELS,
     clean_draft_copy,
     editorial_models,
-    editorial_pool,
-    main,
-    model_candidates,
     prepare_drafts,
     supported_details,
 )
-from history_today import historical_facts, history_event_for
-from qianfan import MAX_CALLS, QUERIES, Search, find_news, news_queries, public_url
+from gushi.digest.editorial import (
+    editorial_pool,
+    model_candidates,
+)
+from gushi.digest.history_today import historical_facts, history_event_for
+from gushi.digest.notices import confirmed_notices
+from gushi.search.base import MAX_CALLS
+from gushi.search.fallback import FallbackSearch
+from gushi.search.news import find_news, news_queries
+from gushi.search.providers.groq import GroqSearch
+from gushi.search.qianfan import Search
+from gushi.search.queries import QUERIES
 
 DAY = date(2026, 12, 16)
 
@@ -42,7 +52,7 @@ def report(title, url, text, published="2026-12-15"):
     }
 
 
-@patch("digest.requests.post")
+@patch("gushi.digest.drafting.requests.post")
 class EditorialProviderTests(unittest.TestCase):
     def setUp(self):
         config = patch.dict(
@@ -206,8 +216,8 @@ class EditorialProviderTests(unittest.TestCase):
             TemporaryDirectory() as out,
             patch.dict("os.environ", config),
             patch("sys.argv", ["digest", "--date", str(DAY), "--redraft", "prior", "--out", out]),
-            patch("redraft.replay", return_value=([], leads, None)),
-            patch("digest.confirmed_notices", return_value=([], [])),
+            patch("gushi.digest.redraft.replay", return_value=([], leads, None)),
+            patch("gushi.digest.app.confirmed_notices", return_value=([], [])),
         ):
             main()
             return json.loads((Path(out) / "edition.json").read_text(encoding="utf-8"))
@@ -284,7 +294,17 @@ class SearchTests(unittest.TestCase):
         self.assertFalse(search.query("web", "test"))
         search.session.post.assert_not_called()
 
-    @patch("qianfan.article_body", return_value="")
+    def test_malformed_provider_payload_is_counted_as_a_search_error(self):
+        for payload in (None, [], {"choices": [{"message": {"content": None}}]}):
+            with self.subTest(payload=payload):
+                search = GroqSearch("test")
+                search.session = Mock()
+                search.session.post.return_value.json.return_value = payload
+
+                self.assertEqual(search.query("web", "test"), [])
+                self.assertEqual(search.stats["web"]["errors"], 1)
+
+    @patch("gushi.search.articles.article_body", return_value="")
     def test_social_and_unreadable_results_stay_out_of_the_draft(self, fetch):
         search = Mock()
         search.query.return_value = [
@@ -347,6 +367,82 @@ class SearchTests(unittest.TestCase):
         self.assertEqual(search.query.call_count, len(QUERIES["history"]))
         for other in ("2026年12月16日", "1978年12月15日", "1978年11月16日"):
             self.assertEqual(list(historical_facts(other + text[11:], DAY)), [])
+
+
+class FallbackSearchTests(unittest.TestCase):
+    def test_nested_fallback_reaches_the_last_provider_when_prior_ones_stop(self):
+        qianfan = Mock(stopped=True)
+        groq = Mock(stopped=True)
+        kilo = Mock(stopped=False)
+        qianfan.query.return_value = []
+        groq.query.return_value = []
+        kilo.query.return_value = [{"url": "https://example.org/story"}]
+        search = FallbackSearch(FallbackSearch(qianfan, groq), kilo)
+
+        self.assertEqual(search.query("history", "test"), kilo.query.return_value)
+        qianfan.query.assert_called_once_with("history", "test")
+        groq.query.assert_called_once_with("history", "test")
+        kilo.query.assert_called_once_with("history", "test")
+
+
+class NoticeTests(unittest.TestCase):
+    def test_invalid_notice_is_reported_for_review(self):
+        notice = {
+            "title": "水库通知",
+            "source": "Example",
+            "text": "A verified notice.",
+            "url": "not a URL",
+            "posted_on": str(DAY),
+        }
+
+        confirmed, problems = confirmed_notices([notice], datetime(2026, 12, 16, tzinfo=CHINA))
+
+        self.assertEqual(confirmed, [])
+        self.assertEqual(len(problems), 1)
+        self.assertIn("An HTTPS link to the original report is required", problems[0])
+
+
+class SearchReportTests(unittest.TestCase):
+    def test_shared_fallback_provider_is_reported_once(self):
+        class Provider:
+            def __init__(self, key):
+                self.key = key
+                self.session = Mock()
+                self.stats = {}
+
+            def reports(self):
+                return []
+
+        class KiloProvider(Provider):
+            def reports(self):
+                return [("Kilo web", "1 query · 1 hits · 0 errors")]
+
+        with (
+            TemporaryDirectory() as out,
+            patch.dict(
+                "os.environ",
+                {
+                    "QIANFAN_API_KEY": "qianfan",
+                    "GROQ_API_KEY": "groq",
+                    "KILO_API_KEY": "kilo",
+                    "GEMINI_API_KEY": "",
+                    "OPENROUTER_API_KEY": "",
+                    "DIGEST_NOTICE_TEXT": "",
+                },
+            ),
+            patch("sys.argv", ["digest", "--date", str(DAY), "--out", out]),
+            patch("gushi.digest.app.Search", Provider),
+            patch("gushi.digest.app.GroqSearch", Provider),
+            patch("gushi.digest.app.KiloSearch", KiloProvider),
+            patch("gushi.digest.app.collect", return_value=([], [])),
+            patch("gushi.digest.app.find_news", return_value=[]),
+            patch("gushi.digest.app.history_event_for", return_value=None),
+            patch("gushi.digest.app.confirmed_notices", return_value=([], [])),
+        ):
+            main()
+
+            review = (Path(out) / "review.md").read_text(encoding="utf-8")
+            self.assertEqual(review.count("Kilo web"), 1)
 
 
 if __name__ == "__main__":
