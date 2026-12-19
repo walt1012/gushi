@@ -1,6 +1,7 @@
 """Recheck the sources of a same-day GitHub digest without another search."""
 
 import json
+import re
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -45,16 +46,25 @@ def replay(path: Path, day):
     section = BeautifulSoup(previous["content"], "html.parser").select_one("section.history")
     if section:
         stamp = section.select_one("strong")
-        year = int(stamp.get_text().split("年")[0])
-        link = section.select_one("a")
-        url = public_url(link["href"])
-        if url and stamp.get_text() == f"{year}年{day.month}月{day.day}日" and 0 < year < day.year:
-            history = HistoryEvent(
-                year,
-                str(stamp.next_sibling).lstrip("，"),
-                link.get_text().removeprefix("资料 · "),
-                url,
-            )
+        date_match = (
+            re.fullmatch(r"(公元前)?(\d+)年(\d+)月(\d+)日", stamp.get_text()) if stamp else None
+        )
+        if date_match:
+            year = int(date_match[2]) * (-1 if date_match[1] else 1)
+            month, day_of_month = int(date_match[3]), int(date_match[4])
+            link = section.select_one("a")
+            url = public_url(link["href"]) if link and link.get("href") else ""
+            if (
+                (month, day_of_month) == (day.month, day.day)
+                and year != 0
+                and year < day.year
+            ):
+                history = HistoryEvent(
+                    year,
+                    str(stamp.next_sibling).lstrip("，"),
+                    link.get_text().removeprefix("资料 · ") if link else "",
+                    url,
+                )
     checks = [
         (
             "Same-day redraft",

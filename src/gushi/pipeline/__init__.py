@@ -131,7 +131,11 @@ def main():
             groq = GroqSearch(get_env("GROQ_API_KEY")) if get_env("GROQ_API_KEY") else None
             kilo = KiloSearch(get_env("KILO_API_KEY")) if get_env("KILO_API_KEY") else None
             # History search: Qianfan → Groq → Kilo (Groq handles history only).
-            history_search = FallbackSearch(FallbackSearch(qianfan_history, groq), kilo)
+            history_search = FallbackSearch(
+                FallbackSearch(qianfan_history, groq, fallback_on_empty=True),
+                kilo,
+                fallback_on_empty=True,
+            )
             # News search: Qianfan → Kilo (Groq is not used for news search).
             news_search = FallbackSearch(qianfan_news, kilo)
             try:
@@ -212,7 +216,7 @@ def main():
     if history:
         article += "\n" + render_history(now.date(), history)
     else:
-        problems.append("No dated Qianfan source could be verified for On This Day.")
+        problems.append("No historical events were returned for On This Day.")
     cover = cover_for(now.date(), demo=options.demo)
     article += (
         '\n<p style="margin:24px 0 0;color:#52646b;font-size:12px;line-height:1.6">'

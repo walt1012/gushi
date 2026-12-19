@@ -1,4 +1,4 @@
-"""Pick a dated event from historical sources discovered through Qianfan."""
+"""Collect historical events for a calendar date and pick one."""
 
 import re
 from dataclasses import dataclass
@@ -11,8 +11,8 @@ from gushi.search.qianfan import QUERIES, channel_for
 class HistoryEvent:
     year: int
     description: str
-    source: str
-    url: str
+    source: str = ""
+    url: str = ""
     license_url: str = ""
 
 
@@ -49,19 +49,37 @@ def historical_facts(text, day):
 def history_event_for(day, search):
     label = f"{day.month}月{day.day}日"
     refs = {}
+    candidates = []
+    seen_events = set()
     for query in QUERIES["history"]:
         for row in search.query("history", query.format(date=label)):
-            if channel_for(row["host"]) != "douyin" and "weibo." not in row["host"]:
+            if "event" in row:
+                year = row.get("year")
+                text = " ".join(row["event"].split()) if isinstance(row["event"], str) else ""
+                key = (year, text)
+                if (
+                    isinstance(year, int)
+                    and not isinstance(year, bool)
+                    and year != 0
+                    and year < day.year
+                    and text
+                    and key not in seen_events
+                ):
+                    seen_events.add(key)
+                    candidates.append((year, text, {"source": "", "url": ""}))
+                continue
+            host = row.get("host", "")
+            if channel_for(host) != "douyin" and "weibo." not in host:
                 refs[row["url"]] = row
-    candidates = [
+    candidates.extend(
         (year, text, ref)
         for ref in refs.values()
         for year, text in historical_facts(ref["text"], day)
-    ]
+    )
+    if not candidates:
+        return None
+
     rng = Random(day.isoformat())
     rng.shuffle(candidates)
-    for year, text, ref in sorted(
-        candidates, key=lambda item: channel_for(item[2]["host"]) != "web"
-    ):
-        return HistoryEvent(year, text, ref["source"], ref["url"])
-    return None
+    year, text, ref = candidates[0]
+    return HistoryEvent(year, text, ref.get("source", ""), ref.get("url", ""))

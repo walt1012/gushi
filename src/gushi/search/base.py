@@ -59,6 +59,13 @@ SEARCH_SYSTEM_PROMPT = (
     "输出只包含 JSON，不要包含 Markdown 代码块标记。"
 )
 
+HISTORY_SEARCH_SYSTEM_PROMPT = (
+    "你是一位历史知识助手。根据用户给出的月日，列出这一天发生过的若干重大历史事件。"
+    "返回 JSON 数组，每项只包含 year（事件发生年份，整数）和 event（简洁的事件内容）。"
+    "尽量提供 5 到 8 条不同事件，并确保事件发生在给定月日。"
+    "只输出 JSON，不要使用 Markdown。"
+)
+
 
 class BaseSearch:
     """Base class for an LLM-backed search provider."""
@@ -126,7 +133,36 @@ class BaseSearch:
             f"{self.PROVIDER_NAME} | {channel} | search_timeout | failures={failures}"
         )
 
-    def _parse_results(self, content: str) -> list[dict[str, Any]]:
+    def _parse_history_results(self, content: str) -> list[dict[str, Any]]:
+        try:
+            parsed = json.loads(content)
+        except json.JSONDecodeError:
+            return []
+
+        items = parsed.get("events", []) if isinstance(parsed, dict) else parsed
+        if not isinstance(items, list):
+            return []
+
+        results: list[dict[str, Any]] = []
+        for item in items:
+            if not isinstance(item, dict):
+                continue
+            year = item.get("year")
+            if isinstance(year, bool):
+                continue
+            if isinstance(year, str) and re.fullmatch(r"-?\d{1,4}", year.strip()):
+                year = int(year)
+            if not isinstance(year, int) or year == 0:
+                continue
+            event = clean(item.get("event"))
+            if event:
+                results.append({"year": year, "event": event})
+        return results
+
+    def _parse_results(self, content: str, channel: str = "web") -> list[dict[str, Any]]:
+        if channel == "history":
+            return self._parse_history_results(content)
+
         try:
             parsed = json.loads(content)
         except json.JSONDecodeError:
@@ -177,7 +213,11 @@ class BaseSearch:
             sleep(0.4)
 
         site_hint = self._site_hint(channel)
-        system_prompt = SEARCH_SYSTEM_PROMPT.format(site_hint=site_hint)
+        system_prompt = (
+            HISTORY_SEARCH_SYSTEM_PROMPT
+            if channel == "history"
+            else SEARCH_SYSTEM_PROMPT.format(site_hint=site_hint)
+        )
         model = self._current_model()
         payload = self._make_payload(model, system_prompt, query)
         started = monotonic()
@@ -197,7 +237,7 @@ class BaseSearch:
                 self.stopped = True
             response.raise_for_status()
             content = self._parse_response(response)
-            results = self._parse_results(content)
+            results = self._parse_results(content, channel)
             stats["hits"] += len(results)
             self.failures = 0
             return results

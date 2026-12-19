@@ -1,7 +1,7 @@
-"""Groq search fallback for Qianfan.
+"""Groq fallback for history-event generation.
 
 Groq is an LLM inference API. This module uses its /chat/completions endpoint
-to generate search-result-like JSON when Qianfan is unavailable or empty.
+to generate candidate events when Qianfan is unavailable or returns no events.
 """
 
 from typing import Any
@@ -23,9 +23,8 @@ class GroqSearch(BaseSearch):
     PROVIDER_NAME = "Groq"
     # Groq in Actions often hangs silently - use shorter read timeout
     READ_TIMEOUT = 15
-    # Groq free tier limits output tokens per minute (OTPM). Keep max_tokens
-    # small for history search queries which only need short answers.
-    MAX_TOKENS = 512
+    # Keep the event batch concise while allowing several candidates per query.
+    MAX_TOKENS = 1024
     # Allow override via GROQ_MODELS env var (comma/semicolon/space separated)
     # DEFAULT_MODEL = GROQ_MODELS[0]  # Inherited from BaseSearch
 
