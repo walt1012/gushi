@@ -2,8 +2,9 @@
 
 import argparse
 import json
+from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
-from datetime import date, datetime, time, timedelta
+from datetime import date, datetime, time
 from html import escape
 from pathlib import Path
 from shutil import copyfile

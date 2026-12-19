@@ -9,7 +9,6 @@ from urllib.parse import urljoin, urlsplit
 import requests
 from bs4 import BeautifulSoup
 
-from gushi.config import MAX_RETRY_AFTER_SECONDS
 from gushi.utils import clean, public_url
 from gushi.utils.exceptions import InvalidListFormat
 
