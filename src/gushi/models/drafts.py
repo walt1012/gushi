@@ -109,6 +109,16 @@ def supported_details(headline: str, paragraphs: list[str], report: dict) -> boo
             return False
     return True
 
+
+def _normalize_for_match(text: str) -> str:
+    """Normalize text for evidence matching: remove whitespace, unify punctuation."""
+    text = re.sub(r"\s+", "", text)
+    text = text.replace("，", ",").replace("。", ".").replace("：", ":").replace("；", ";")
+    text = text.replace("“", '"').replace("”", '"').replace("‘", "'").replace("’", "'")
+    text = text.replace("（", "(").replace("）", ")").replace("【", "[").replace("】", "]")
+    text = text.replace("「", "'").replace("」", "'").replace("《", "'").replace("》", "'")
+    return text
+
 def prepare_drafts(
     leads: list[dict],
     confirmed: list[Notice],
@@ -367,7 +377,7 @@ def drafts_from_chat(
             paragraphs = [p for p in paragraphs if p]
             if (
                 EVIDENCE_LEN_MIN <= len(evidence) <= EVIDENCE_LEN_MAX
-                and evidence in batch[index].body
+                and _normalize_for_match(evidence) in _normalize_for_match(batch[index].body)
                 and HEADLINE_LEN_MIN <= len(headline) <= HEADLINE_LEN_MAX
                 and PARAGRAPHS_MIN <= len(paragraphs) <= PARAGRAPHS_MAX
                 and all(1 <= len(p) <= PARAGRAPH_LEN_MAX for p in paragraphs)

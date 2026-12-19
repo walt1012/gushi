@@ -1,0 +1,10 @@
+Fix L3: relax evidence validation in drafts_from_chat
+
+- Add _normalize_for_match() helper: removes whitespace and unifies
+  Chinese/Western punctuation before substring comparison
+- Evidence check now uses normalized comparison instead of exact substring,
+  so valid drafts are not rejected due to punctuation or whitespace differences
+- Re-lax validation allows model to return evidence with different quote
+  styles, comma/period variants, or minor whitespace differences
+
+Verified: all gushi.* imports OK.
