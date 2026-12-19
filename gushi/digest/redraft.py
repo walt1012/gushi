@@ -6,10 +6,12 @@ from pathlib import Path
 
 from bs4 import BeautifulSoup
 
-from history_today import HistoryEvent
-from qianfan import article_body, grams, public_url
+from gushi.common.text import grams
+from gushi.common.urls import public_url
+from gushi.digest.constants import MIN_LEAD_TEXT_LEN
+from gushi.digest.history_today import HistoryEvent
+from gushi.search.articles import article_body
 
-MIN_LEAD_TEXT_LEN = 45
 MIN_GRAM_OVERLAP = 8
 
 

@@ -3,13 +3,14 @@
 import json
 from datetime import date
 from html import escape
-from pathlib import Path
 from string import Template
+
+from gushi.common.constants import REPO_ROOT
 
 MASTHEAD = "固始生活"
 MASTHEAD_FONT = "'Noto Serif SC','Songti SC','STSong',SimSun,serif"
 TEXT_FONT = "'Noto Sans SC','PingFang SC','Microsoft YaHei',sans-serif"
-ASSETS = Path(__file__).resolve().parent / "assets"
+ASSETS = REPO_ROOT / "assets"
 COVER_FILENAME = "cover.jpg"
 INK = "#1e3037"
 MUTED = "#52646b"
@@ -57,6 +58,11 @@ def cover_credit(cover):
     )
 
 
+def story_meta(story):
+    date_text = story.posted_on.isoformat() if story.posted_on else ""
+    return " · ".join(filter(None, (date_text, story.source)))
+
+
 def render_stories(stories):
     if not stories:
         return f'<p style="color:{MUTED}">本期暂无可入稿的消息。</p>'
@@ -64,16 +70,15 @@ def render_stories(stories):
     sections = []
     for index, story in enumerate(stories):
         # Format: 2026-12-17 · 微信公众号
-        meta_parts = []
-        if story.posted_on:
-            meta_parts.append(story.posted_on.isoformat())
-        if story.source:
-            meta_parts.append(story.source)
-        meta_line = " · ".join(meta_parts)
+        meta_line = story_meta(story)
         meta_html = (
-            f'<p class="meta" style="margin:0 0 8px;color:{MUTED};font-size:13px;line-height:1.5">'
-            f"{escape(meta_line)}</p>"
-        ) if meta_line else ""
+            (
+                f'<p class="meta" style="margin:0 0 8px;color:{MUTED};font-size:13px;line-height:1.5">'
+                f"{escape(meta_line)}</p>"
+            )
+            if meta_line
+            else ""
+        )
 
         heading = (
             f'<h2 style="margin:0 0 4px;color:{INK};font-size:23px;line-height:1.45;'
@@ -124,13 +129,12 @@ def render_history(day, event):
 
 
 def browser_section(story, anchor):
-    meta_parts = []
-    if story.posted_on:
-        meta_parts.append(story.posted_on.isoformat())
-    if story.source:
-        meta_parts.append(story.source)
-    meta_line = " · ".join(meta_parts)
-    meta_html = f'    <p class="meta" style="color:{MUTED};font-size:13px;line-height:1.5">{escape(meta_line)}</p>' if meta_line else ""
+    meta_line = story_meta(story)
+    meta_html = (
+        f'    <p class="meta" style="color:{MUTED};font-size:13px;line-height:1.5">{escape(meta_line)}</p>'
+        if meta_line
+        else ""
+    )
 
     paragraphs = "\n".join(f"    <p>{escape(p)}</p>" for p in story.public_paragraphs())
     return (

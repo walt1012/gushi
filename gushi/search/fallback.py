@@ -16,8 +16,12 @@ class FallbackSearch:
     def __init__(self, primary: Any, fallback: Any = None) -> None:
         self.primary = primary
         self.fallback = fallback
-        # Delegate session to primary for potential connection reuse
-        self.session = getattr(primary, "session", None)
+
+    @property
+    def stopped(self) -> bool:
+        return getattr(self.primary, "stopped", False) and (
+            self.fallback is None or getattr(self.fallback, "stopped", False)
+        )
 
     def query(self, channel: str, query: str) -> list[dict[str, Any]]:
         results = self.primary.query(channel, query)
@@ -27,9 +31,3 @@ class FallbackSearch:
         if self.fallback is not None and getattr(self.primary, "stopped", False):
             return self.fallback.query(channel, query)
         return []
-
-    def reports(self) -> list[tuple[str, str]]:
-        reports = self.primary.reports()
-        if self.fallback is not None:
-            reports.extend(self.fallback.reports())
-        return reports
