@@ -20,10 +20,11 @@ from gushi.config import (
 from gushi.utils.env import get_env
 from gushi.models.notices import Notice, confirmed_notices
 from gushi.models.leads import candidate_text, model_candidates, editorial_pool
-from gushi.models.history import StoryIndex, record, previous
+from gushi.story_history import StoryIndex, record, previous
 from gushi.models.drafts import prepare_drafts, draft_stories
 from gushi.search import GroqSearch, KiloSearch, Search, find_news, FallbackSearch
-from gushi.history import DEMO_HISTORY, history_event_for, FILENAME
+from gushi.on_this_day import DEMO_HISTORY, history_event_for
+from gushi.story_history import FILENAME
 from gushi.render import (
     ASSETS,
     cover_for,

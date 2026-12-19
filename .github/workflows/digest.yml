@@ -61,7 +61,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
           PYTHONPATH: src
-        run: python src/gushi/history/story_history.py
+        run: python src/gushi/story_history/archive.py
       - name: Retrieve a same-day candidate list
         if: inputs.redraft_run_id != '' && !inputs.demo
         env:

@@ -10,7 +10,7 @@ from unittest.mock import patch
 from zipfile import ZipFile
 
 from digest import main, model_candidates, prepare_drafts
-from story_history import FILENAME, StoryIndex, canonical_url, previous, restore
+from gushi.story_history.archive import FILENAME, StoryIndex, canonical_url, previous, restore
 
 DAY = date(2026, 12, 16)
 BODY = "县总工会举行线上招聘会，54家企业提供1365个岗位，求职者可以在直播间咨询工资、工作地点和招聘要求。"
@@ -126,7 +126,7 @@ class StoryTests(unittest.TestCase):
         return lambda path: [notice] if path.name == "inbox.json" else load_list(path)
 
     @patch.dict("os.environ", {"GITHUB_REPOSITORY": "example/news"})
-    @patch("story_history.subprocess.check_output")
+    @patch("gushi.story_history.archive.subprocess.check_output")
     def test_restore_skips_demo_and_reads_latest_successful_archive(self, gh):
         def zipped(name, data):
             stream = BytesIO()

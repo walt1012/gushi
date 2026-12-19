@@ -7,7 +7,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import Mock
 
-from gushi.history.history_today import HistoryEvent, history_event_for
+from gushi.on_this_day.history_today import HistoryEvent, history_event_for
 from gushi.pipeline.redraft import replay
 from gushi.render.layout import browser_history, render_history
 from gushi.search import QUERIES

@@ -7,7 +7,7 @@ from pathlib import Path
 
 from bs4 import BeautifulSoup
 
-from gushi.history import HistoryEvent
+from gushi.on_this_day import HistoryEvent
 from gushi.search import article_body, grams, public_url
 
 MIN_LEAD_TEXT_LEN = 45
