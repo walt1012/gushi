@@ -20,10 +20,11 @@ from gushi.config import (
 from gushi.utils.env import get_env
 from gushi.models.notices import Notice, confirmed_notices
 from gushi.models.leads import candidate_text, model_candidates, editorial_pool
-from gushi.models.history import StoryIndex, record, previous
+from gushi.story_history import StoryIndex, record, previous
 from gushi.models.drafts import prepare_drafts, draft_stories
 from gushi.search import GroqSearch, KiloSearch, Search, find_news, FallbackSearch
-from gushi.history import DEMO_HISTORY, history_event_for, FILENAME
+from gushi.on_this_day import DEMO_HISTORY, history_event_for
+from gushi.story_history import FILENAME
 from gushi.render import (
     ASSETS,
     cover_for,
@@ -125,23 +126,21 @@ def main():
     elif not options.demo:
         with ThreadPoolExecutor(max_workers=1) as pool:
             fixed = pool.submit(collect, load_list(PROJECT_ROOT / "sources.json"), now.date())
-            # Separate Qianfan instances to avoid stats double-counting between history and news
-            qianfan_history = Search(get_env("QIANFAN_API_KEY"))
             qianfan_news = Search(get_env("QIANFAN_API_KEY"))
             groq = GroqSearch(get_env("GROQ_API_KEY")) if get_env("GROQ_API_KEY") else None
             kilo = KiloSearch(get_env("KILO_API_KEY")) if get_env("KILO_API_KEY") else None
-            # History search: Qianfan → Groq → Kilo (Groq handles history only).
-            history_search = FallbackSearch(FallbackSearch(qianfan_history, groq), kilo)
+            # History events come from LLMs; Qianfan is reserved for news web search.
+            history_search = FallbackSearch(groq, kilo, fallback_on_empty=True) if groq else kilo
             # News search: Qianfan → Kilo (Groq is not used for news search).
             news_search = FallbackSearch(qianfan_news, kilo)
             try:
-                if not qianfan_history.key and not groq and not kilo:
+                if not qianfan_news.key and not groq and not kilo:
                     problems.append("No search API key configured (Qianfan, Groq, or Kilo).")
                 else:
-                    history = history_event_for(now.date(), history_search)
+                    if history_search:
+                        history = history_event_for(now.date(), history_search)
                     leads = find_news(news_search, now.date())
             finally:
-                qianfan_history.session.close()
                 qianfan_news.session.close()
                 if groq is not None:
                     groq.session.close()
@@ -158,12 +157,12 @@ def main():
                 )
                 fixed_leads = []
         leads = fixed_leads + leads
-        checks.extend(history_search.reports())
+        if history_search:
+            checks.extend(history_search.reports())
         checks.extend(news_search.reports())
         # Collect per-provider, per-channel search stats for edition.json and step summary.
         search_stats = {}
         for provider, label in (
-            (qianfan_history, "Qianfan history"),
             (qianfan_news, "Qianfan news"),
             (groq, "Groq"),
             (kilo, "Kilo"),
@@ -212,7 +211,7 @@ def main():
     if history:
         article += "\n" + render_history(now.date(), history)
     else:
-        problems.append("No dated Qianfan source could be verified for On This Day.")
+        problems.append("No historical events were returned for On This Day.")
     cover = cover_for(now.date(), demo=options.demo)
     article += (
         '\n<p style="margin:24px 0 0;color:#52646b;font-size:12px;line-height:1.6">'

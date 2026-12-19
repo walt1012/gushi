@@ -6,34 +6,38 @@ import subprocess
 from datetime import date, datetime, timedelta, timezone
 from io import BytesIO
 from pathlib import Path
-from typing import Any
 from zipfile import ZipFile
-
-from bs4 import BeautifulSoup
-
-from gushi.models.history import StoryIndex, legacy_records, previous
-from gushi.search import grams
-from gushi.utils import canonical_url, normalized, title_key
 
 WINDOW = 30
 FILENAME = "story-history.json"
 MIN_PASSAGE_WORDS = 20
 
 
-def record(day: date, item: Any, source: dict[str, Any] | None = None) -> dict[str, Any]:
-    source = source or {}
-    return {
-        "day": str(day),
-        "url": item.url,
-        "headline": item.title,
-        "title": source.get("title", item.title),
-        "excerpt": source.get("excerpt", "")[:350],
-        "copy": " ".join(item.public_paragraphs())[:350],
-        "cancelled": item.cancelled,
-    }
+def legacy_records(edition: dict, candidates: list[dict]) -> list[dict]:
+    from bs4 import BeautifulSoup
+
+    selected = {row["url"]: row for row in candidates if row["selected"]}
+    result = []
+    for section in BeautifulSoup(edition["content"], "html.parser").select("section.story"):
+        url = section.select_one("a[href]")["href"]
+        title = section.h2.get_text(strip=True)
+        source = selected.get(url, {})
+        result.append(
+            {
+                "day": edition["date"],
+                "url": url,
+                "headline": title,
+                "title": source.get("title", title),
+                "excerpt": source.get("excerpt", ""),
+                "copy": " ".join(
+                    p.get_text() for p in section.select("p:not(.source)")
+                )[:350],
+            }
+        )
+    return result
 
 
-def restore(day: date, branch: str) -> list[dict[str, Any]]:
+def restore(day: date, branch: str) -> list[dict]:
     """Read successful default-branch runs only. Stop at the latest rolling archive."""
 
     def gh(*args):
@@ -79,7 +83,6 @@ def restore(day: date, branch: str) -> list[dict[str, Any]]:
             with ZipFile(BytesIO(gh("api", f"{api}/artifacts/{artifact['id']}/zip"))) as archive:
                 if prefix == "gushi-stories-":
                     return json.loads(archive.read(FILENAME))
-                # Older runs did not have a separate history artifact.
                 if "edition.json" not in archive.namelist():
                     continue
                 edition = json.loads(archive.read("edition.json"))
@@ -103,8 +106,8 @@ if __name__ == "__main__":
     today = datetime.now(timezone(timedelta(hours=8))).date()
     default_branch = os.environ.get("DEFAULT_BRANCH", "main")
     rows = restore(today, default_branch)
-    # Atomic write to avoid race conditions in concurrent workflow runs
     import tempfile
+
     with tempfile.NamedTemporaryFile(
         mode="w", encoding="utf-8", dir=".", delete=False, suffix=".tmp"
     ) as tmp:

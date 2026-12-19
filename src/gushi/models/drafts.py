@@ -25,7 +25,7 @@ from gushi.config import (
 )
 from gushi.utils import get_env, clean, story_title_key
 from gushi.models.notices import Notice
-from gushi.models.history import StoryIndex
+from gushi.story_history import StoryIndex
 from gushi.models.leads import candidate_text
 
 

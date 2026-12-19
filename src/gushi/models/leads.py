@@ -13,7 +13,7 @@ from gushi.config import (
     PUBLIC_SERVICE_PATTERN,
 )
 from gushi.utils import grams, canonical_url, title_key as story_title_key
-from gushi.models.history import StoryIndex
+from gushi.story_history import StoryIndex
 
 
 def candidate_text(lead: dict) -> str:

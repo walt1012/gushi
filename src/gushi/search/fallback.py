@@ -10,12 +10,20 @@ class FallbackSearch:
     """Wrap a primary search provider with an optional fallback.
 
     Queries go to the primary first. If the primary returns no results and
-    is stopped (auth/quota failure), the fallback provider is tried.
+    is stopped (auth/quota failure), the fallback provider is tried. Callers
+    can also opt into trying the fallback after an empty result.
     """
 
-    def __init__(self, primary: Any, fallback: Any = None) -> None:
+    def __init__(
+        self,
+        primary: Any,
+        fallback: Any = None,
+        *,
+        fallback_on_empty: bool = False,
+    ) -> None:
         self.primary = primary
         self.fallback = fallback
+        self.fallback_on_empty = fallback_on_empty
         # Delegate session to primary for potential connection reuse
         self.session = getattr(primary, "session", None)
 
@@ -23,8 +31,10 @@ class FallbackSearch:
         results = self.primary.query(channel, query)
         if results:
             return results
-        # Only fallback if primary is stopped (auth/quota failure), not just empty results
-        if self.fallback is not None and getattr(self.primary, "stopped", False):
+        # Empty results can advance a chain when explicitly enabled.
+        if self.fallback is not None and (
+            self.fallback_on_empty or getattr(self.primary, "stopped", False)
+        ):
             return self.fallback.query(channel, query)
         return []
 

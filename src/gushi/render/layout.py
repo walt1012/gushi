@@ -109,17 +109,11 @@ def history_date(day, event):
 
 
 def render_history(day, event):
-    link_style = f"color:{LINK};text-decoration:underline;text-underline-offset:3px"
-    credit = f'<a href="{escape(event.url, quote=True)}" style="{link_style}">资料 · {escape(event.source)}</a>'
-    if event.license_url:
-        credit += f' · <a href="{escape(event.license_url, quote=True)}" style="{link_style}">CC BY-SA 4.0</a>'
-
     return (
         f'<section class="history" style="margin:38px 0 0;padding:18px 0 0;border-top:1px solid {RULE}">'
         f'<h2 style="margin:0 0 8px;color:{INK};font-size:18px;line-height:1.5">历史上的今天</h2>'
         f'<p style="margin:0 0 8px;color:{INK};font-size:17px;line-height:1.82">'
-        f"<strong>{escape(history_date(day, event))}</strong>，{escape(event.description)}</p>"
-        f'<p class="source" style="margin:0;font-size:14px;line-height:1.6">{credit}</p></section>'
+        f"<strong>{escape(history_date(day, event))}</strong>，{escape(event.description)}</p></section>"
     )
 
 
@@ -143,17 +137,10 @@ def browser_section(story, anchor):
 
 
 def browser_history(day, history):
-    credit = f'<a class="link" href="{escape(history.url, quote=True)}">资料 · {escape(history.source)}</a>'
-    if history.license_url:
-        license_url = escape(history.license_url, quote=True)
-        credit += (
-            f' <span class="license">· <a class="link" href="{license_url}">CC BY-SA 4.0</a></span>'
-        )
     return (
         '  <section class="history" id="history-today" tabindex="-1" aria-labelledby="history-title">\n'
         '    <h2 id="history-title">历史上的今天</h2>\n'
         f"    <p><strong>{escape(history_date(day, history))}</strong>，{escape(history.description)}</p>\n"
-        f'    <p class="source">{credit}</p>\n'
         "  </section>"
     )
 
