@@ -147,7 +147,16 @@ def main():
                     groq.session.close()
                 if kilo is not None:
                     kilo.session.close()
-            checks, fixed_leads = fixed.result()
+            try:
+                checks, fixed_leads = fixed.result()
+            except Exception as error:
+                checks.append(
+                    (
+                        "Fixed sources",
+                        f"Fetch failed · {type(error).__name__}",
+                    )
+                )
+                fixed_leads = []
         leads = fixed_leads + leads
         checks.extend(history_search.reports())
         checks.extend(news_search.reports())
@@ -173,13 +182,11 @@ def main():
             problems.append("The submitted notice link is invalid. The notice text was kept.")
         if clip:
             leads.insert(0, clip)
-    pool = []
     if options.demo:
         drafts, model_status = {}, "This edition uses the manually written sample stories."
     else:
         indices = model_candidates(leads, items, seen_stories)
         candidates = [i for i in indices if not leads[i].get("submitted")]
-        pool = editorial_pool(leads, indices)
         drafts, model_status = prepare_drafts(
             leads,
             items,
