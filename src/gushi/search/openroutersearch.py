@@ -62,7 +62,7 @@ class OpenRouterSearch(BaseSearch):
         -------
         list of search-result dicts, same shape as ``BaseSearch._parse_results``.
         """
-        if not queries:
+        if not queries or self.stopped:
             return []
 
         # Enforce per-endpoint RPM quota before issuing the request.

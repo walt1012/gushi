@@ -144,6 +144,8 @@ def main():
                 else:
                     if history_search:
                         history = history_event_for(now.date(), history_search)
+                        if hasattr(history_search, "flush_merged"):
+                            history_search.flush_merged()
                     leads = find_news(news_search, now.date())
             finally:
                 qianfan_news.session.close()
@@ -173,6 +175,7 @@ def main():
             (qianfan_news, "Qianfan news"),
             (groq, "Groq"),
             (kilo, "Kilo"),
+            (openrouter, "OpenRouter"),
         ):
             if provider is None:
                 continue

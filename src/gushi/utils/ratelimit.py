@@ -18,6 +18,8 @@ from __future__ import annotations
 
 from time import monotonic
 
+from gushi.config import MAX_RETRY_AFTER_SECONDS
+
 
 class RateLimiter:
     """Token-bucket style rate limiter keyed per endpoint.
@@ -83,11 +85,11 @@ class RateLimiter:
         if not success:
             delay = 0.0
             if retry_after and retry_after.isdecimal():
-                delay = min(int(retry_after), 60)
+                delay = min(int(retry_after), MAX_RETRY_AFTER_SECONDS)
             else:
                 # Exponential backoff based on recent failure count.
                 recent = sum(1 for t in self._timestamps if now - t < 60.0)
-                delay = min(2.0 ** min(recent, 5), 60.0)
+                delay = min(2.0 ** min(recent, 5), MAX_RETRY_AFTER_SECONDS)
             self._cooldown_until = now + delay
 
     def in_cooldown(self) -> bool:
