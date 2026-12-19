@@ -169,6 +169,13 @@ class EditorialProviderTests(unittest.TestCase):
         self.assertEqual([r["id"] for r in json.loads(payload["messages"][1]["content"])], [6])
         self.assertIn("Choose 1 distinct", payload["messages"][0]["content"])
 
+    @patch("gushi.models.drafts.monotonic", side_effect=[100.0, 301.0])
+    def test_editorial_total_timeout_is_configured(self, monotonic, post):
+        drafts, status = self.generate()
+        self.assertEqual(drafts, {})
+        post.assert_not_called()
+        self.assertIn("editorial total timeout", status)
+
     def test_rate_limit_timeout_and_malformed_response_fail_over(self, post):
         limited = Mock(status_code=429)
         limited.raise_for_status.side_effect = requests.HTTPError(response=limited)
