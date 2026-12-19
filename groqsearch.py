@@ -4,7 +4,7 @@ Groq is an LLM inference API. This module uses its /chat/completions endpoint
 to generate search-result-like JSON when Qianfan is unavailable or empty.
 """
 
-from gushi.search.base import BaseSearch
+from search_base import BaseSearch
 
 ENDPOINT = "https://api.groq.com/openai/v1/chat/completions"
 
@@ -21,3 +21,5 @@ class GroqSearch(BaseSearch):
     PROVIDER_NAME = "Groq"
     # Groq in Actions often hangs silently - use shorter read timeout
     READ_TIMEOUT = 15
+    # Allow override via GROQ_MODELS env var (comma/semicolon/space separated)
+    # DEFAULT_MODEL = GROQ_MODELS[0]  # Inherited from BaseSearch

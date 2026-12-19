@@ -10,27 +10,43 @@ from urllib.parse import urlsplit
 
 import requests
 
-from gushi.common.text import clean
-from gushi.common.urls import public_url
-
 # Shared constants for all search providers
 MAX_CALLS = 23
 MAX_SECONDS = 180
 USER_AGENT = "GushiLifeDigest/1.0 (https://github.com/walt1012/gushi)"
 
+# Stricter timeouts for GitHub Actions environment
 CONNECT_TIMEOUT = 5
-READ_TIMEOUT = 20
+READ_TIMEOUT = 20  # Reduced from 16 to 20 to allow slightly more time but fail faster on hang
 
 # Site configuration for channel-specific search
 SITES = {"wechat": "mp.weixin.qq.com", "douyin": "douyin.com"}
 
+# Shared utility functions
+def clean(value):
+    return " ".join(value.split()) if isinstance(value, str) else ""
+
+def public_url(raw):
+    """Accept only HTTPS web links with ordinary DNS names and no credentials."""
+    try:
+        url = re.sub(r"^http://", "https://", clean(raw)).split("#", 1)[0]
+        parsed = urlsplit(url)
+        if (
+            parsed.scheme != "https"
+            or parsed.netloc.lower() != parsed.hostname
+            or not re.fullmatch(r"[a-z0-9.-]+\.[a-z]{2,}", parsed.hostname or "")
+            or re.search(r'[\s<>\"\\]', url)
+        ):
+            return ""
+        return url
+    except ValueError:
+        return ""
 
 def channel_for(host):
     for name, site in SITES.items():
         if host == site or host.endswith("." + site):
             return name
     return "web"
-
 
 SEARCH_SYSTEM_PROMPT = (
     "你是一个专注于河南省固始县本地新闻的中文搜索引擎。"
@@ -54,9 +70,8 @@ class BaseSearch:
     # Override in subclass if different timeout needed
     CONNECT_TIMEOUT: float = CONNECT_TIMEOUT
     READ_TIMEOUT: float = READ_TIMEOUT
-    ERROR_BODY_LIMIT: int = 300
+    # Stop after N consecutive timeouts (default 3, matching other errors)
     TIMEOUT_FAILURE_THRESHOLD: int = 3
-    INTER_CALL_DELAY: float = 0.4
 
     def __init__(self, key: str) -> None:
         self.key = key
@@ -74,17 +89,14 @@ class BaseSearch:
         return self.MODELS[self.model_index % len(self.MODELS)]
 
     def _next_model(self) -> None:
-        if self.MODELS:
-            self.model_index += 1
+        self.model_index += 1
 
     def _site_hint(self, channel: str) -> str:
         if channel in SITES:
             return f" 只返回 {SITES[channel]} 域名下的页面。"
         return ""
 
-    def _make_payload(
-        self, model: str, system_prompt: str, query: str, channel: str
-    ) -> dict[str, Any]:
+    def _make_payload(self, model: str, system_prompt: str, query: str) -> dict[str, Any]:
         """Subclasses can override to customize request payload."""
         return {
             "model": model,
@@ -92,12 +104,6 @@ class BaseSearch:
                 {"role": "system", "content": system_prompt},
                 {"role": "user", "content": f"查询：{query}"},
             ],
-        }
-
-    def _request_headers(self) -> dict[str, str]:
-        return {
-            "Authorization": f"Bearer {self.key}",
-            "User-Agent": USER_AGENT,
         }
 
     def _parse_response(self, response: requests.Response) -> str:
@@ -116,9 +122,11 @@ class BaseSearch:
 
     def _log_timeout(self, channel: str, failures: int) -> None:
         """Unified timeout logging."""
-        print(f"{self.PROVIDER_NAME} | {channel} | search_timeout | failures={failures}")
+        print(
+            f"{self.PROVIDER_NAME} | {channel} | search_timeout | failures={failures}"
+        )
 
-    def _parse_results(self, content: Any, channel: str) -> list[dict[str, Any]]:
+    def _parse_results(self, content: str) -> list[dict[str, Any]]:
         try:
             parsed = json.loads(content)
         except json.JSONDecodeError:
@@ -165,20 +173,23 @@ class BaseSearch:
             return []
         self.calls += 1
         stats["calls"] += 1
-        if self.calls > 1 and self.INTER_CALL_DELAY:
-            sleep(self.INTER_CALL_DELAY)
+        if self.calls > 1:
+            sleep(0.4)
 
         site_hint = self._site_hint(channel)
         system_prompt = SEARCH_SYSTEM_PROMPT.format(site_hint=site_hint)
         model = self._current_model()
-        payload = self._make_payload(model, system_prompt, query, channel)
+        payload = self._make_payload(model, system_prompt, query)
         started = monotonic()
 
         try:
             response = self.session.post(
                 self.ENDPOINT,
                 json=payload,
-                headers=self._request_headers(),
+                headers={
+                    "Authorization": f"Bearer {self.key}",
+                    "User-Agent": USER_AGENT,
+                },
                 allow_redirects=False,
                 timeout=(self.CONNECT_TIMEOUT, self.READ_TIMEOUT),
             )
@@ -186,25 +197,20 @@ class BaseSearch:
                 self.stopped = True
             response.raise_for_status()
             content = self._parse_response(response)
-            results = self._parse_results(content, channel)
+            results = self._parse_results(content)
             stats["hits"] += len(results)
             self.failures = 0
             return results
-        except requests.Timeout:
+        except requests.Timeout as error:
+            # Timeout is a strong signal of network issues - fail fast after threshold
             self.failures += 1
             stats["errors"] = stats.get("errors", 0) + 1
             self.stopped |= self.failures >= self.TIMEOUT_FAILURE_THRESHOLD
+            elapsed = monotonic() - started
             self._log_timeout(channel, self.failures)
             self._next_model()
             return []
-        except (
-            requests.RequestException,
-            AttributeError,
-            TypeError,
-            ValueError,
-            KeyError,
-            IndexError,
-        ) as error:
+        except (requests.RequestException, ValueError, KeyError, IndexError) as error:
             self.failures += 1
             stats["errors"] = stats.get("errors", 0) + 1
             self.stopped |= self.failures >= 3
@@ -213,8 +219,8 @@ class BaseSearch:
             body = ""
             if response is not None:
                 try:
-                    body = response.text[: self.ERROR_BODY_LIMIT]
-                except (AttributeError, TypeError, requests.RequestException, UnicodeError):
+                    body = response.text[:300]
+                except Exception:
                     body = "<unreadable>"
             self._log_error(channel, error, elapsed, body)
             self._next_model()

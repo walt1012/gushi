@@ -1,1 +1,0 @@
-"""Gushi Life application services."""

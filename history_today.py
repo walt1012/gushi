@@ -4,8 +4,7 @@ import re
 from dataclasses import dataclass
 from random import Random
 
-from gushi.search.base import channel_for
-from gushi.search.queries import QUERIES
+from qianfan import QUERIES, channel_for
 
 
 @dataclass(frozen=True)
