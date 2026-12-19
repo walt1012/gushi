@@ -3,6 +3,7 @@
 import json
 import re
 from dataclasses import dataclass
+from time import monotonic
 from typing import Any
 
 from gushi.config import (
@@ -199,7 +200,7 @@ def prepare_drafts(
         "max_tokens": EDITORIAL_MAX_TOKENS,
         "response_format": {
             "type": "json_schema",
-            "json_schema": {"name": "local_news_drafts", "strict": True, "schema": schema},
+            "json_schema": {"name": "local_news_drafts", "schema": schema},
         },
     }
     instruction = (
@@ -227,9 +228,14 @@ def prepare_drafts(
     titles = {story_title_key(item.title) for item in confirmed}
     needed = max(0, min(remaining, sum(not item["submitted"] for item in batch.values())))
     repeated = set()
+    editorial_started = monotonic()
     for provider, endpoint, key, model, effort in editorial_models(
         gemini_key, openrouter_key, kilo_key
     ):
+        # Global timeout guard: stop trying more providers if we've spent too long.
+        if monotonic() - editorial_started >= EDITORIAL_TOTAL_TIMEOUT_SECONDS:
+            attempts.append(f"- {provider} · skipped (editorial total timeout)")
+            break
         pending = {i: row for i, row in batch.items() if i not in best and i not in repeated}
         if not pending:
             break
@@ -330,12 +336,16 @@ def drafts_from_chat(
     provider: str,
 ) -> tuple[dict[int, dict], str]:
     import requests
-    from time import sleep
+    from time import sleep, monotonic
 
     limiter = _get_rate_limiter(endpoint)
+    started = monotonic()
     try:
         max_attempts = EDITORIAL_MAX_RETRIES + 1
         for attempt in range(max_attempts):
+            # Global timeout guard: stop retrying if we've spent too long.
+            if monotonic() - started >= EDITORIAL_TOTAL_TIMEOUT_SECONDS:
+                return {}, "Editorial total timeout reached"
             last_attempt = attempt + 1 == max_attempts
             # Enforce per-endpoint RPM quota before issuing the request.
             limiter_wait = limiter.acquire()
@@ -352,7 +362,7 @@ def drafts_from_chat(
             except (requests.Timeout, requests.ConnectionError) as error:
                 limiter.record(success=False)
                 if last_attempt:
-                    raise
+                    return {}, "Request timed out"
                 sleep(
                     RATE_LIMIT_BACKOFF[
                         min(attempt, len(RATE_LIMIT_BACKOFF) - 1)
@@ -362,19 +372,19 @@ def drafts_from_chat(
             if response.status_code == 429:
                 retry_after = response.headers.get("Retry-After", "")
                 limiter.record(success=False, retry_after=retry_after)
-                if retry_after and retry_after.isdecimal():
-                    delay = min(int(retry_after), MAX_RETRY_AFTER_SECONDS)
-                else:
-                    delay = RATE_LIMIT_BACKOFF[
-                        min(attempt, len(RATE_LIMIT_BACKOFF) - 1)
-                    ]
                 if last_attempt:
                     body = ""
                     try:
                         body = response.text[:300]
                     except Exception:
                         body = "<unreadable>"
-                    response.raise_for_status()
+                    return {}, f"HTTP 429"
+                if retry_after and retry_after.isdecimal():
+                    delay = min(int(retry_after), MAX_RETRY_AFTER_SECONDS)
+                else:
+                    delay = RATE_LIMIT_BACKOFF[
+                        min(attempt, len(RATE_LIMIT_BACKOFF) - 1)
+                    ]
                 if delay > 0:
                     sleep(delay)
                 continue
