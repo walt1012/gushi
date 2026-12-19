@@ -51,6 +51,10 @@ class SearchFlowTests(unittest.TestCase):
         results = provider.query("history", "12月16日 历史上的今天")
 
         self.assertEqual(
+            provider.session.post.call_args.kwargs["json"]["max_tokens"],
+            768,
+        )
+        self.assertEqual(
             results,
             [
                 {"year": 1978, "event": "中美两国政府发表建交公报"},

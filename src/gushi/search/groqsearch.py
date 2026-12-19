@@ -24,7 +24,7 @@ class GroqSearch(BaseSearch):
     # Groq in Actions often hangs silently - use shorter read timeout
     READ_TIMEOUT = 15
     # Keep the event batch concise while allowing several candidates per query.
-    MAX_TOKENS = 1024
+    MAX_TOKENS = 768
     # Allow override via GROQ_MODELS env var (comma/semicolon/space separated)
     # DEFAULT_MODEL = GROQ_MODELS[0]  # Inherited from BaseSearch
 
