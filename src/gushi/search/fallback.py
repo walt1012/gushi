@@ -3,7 +3,6 @@
 Decouples fallback logic from any specific provider implementation.
 """
 
-from collections.abc import Callable
 from typing import Any
 
 
@@ -21,21 +20,16 @@ class FallbackSearch:
         fallback: Any = None,
         *,
         fallback_on_empty: bool = False,
-        accept_results: Callable[[list[dict[str, Any]]], bool] | None = None,
     ) -> None:
         self.primary = primary
         self.fallback = fallback
         self.fallback_on_empty = fallback_on_empty
-        self.accept_results = accept_results
         # Delegate session to primary for potential connection reuse
         self.session = getattr(primary, "session", None)
 
     def query(self, channel: str, query: str) -> list[dict[str, Any]]:
         results = self.primary.query(channel, query)
-        accepted = bool(results) and (
-            self.accept_results is None or self.accept_results(results)
-        )
-        if accepted:
+        if results:
             return results
         # Empty results can advance a chain when explicitly enabled.
         if self.fallback is not None and (
