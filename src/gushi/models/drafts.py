@@ -134,14 +134,14 @@ def prepare_drafts(
         return {}, "No editorial API key configured. The original reports are listed below."
     remaining = ISSUE_STORY_TARGET - len(confirmed)
     batch = {
-        i: DraftBatch(
-            id=i,
-            headline=leads[i]["title"],
-            published_on=leads[i].get("published_on"),
-            source=leads[i]["source"],
-            body=leads[i]["text"],
-            submitted=bool(leads[i].get("submitted")),
-        )
+        i: {
+            "id": i,
+            "headline": leads[i]["title"],
+            "published_on": leads[i].get("published_on"),
+            "source": leads[i]["source"],
+            "body": leads[i]["text"],
+            "submitted": bool(leads[i].get("submitted")),
+        }
         for i in indices
         if remaining or leads[i].get("submitted")
     }
@@ -215,7 +215,7 @@ def prepare_drafts(
         attempts.append("- Kilo · KILO_API_KEY not configured")
     best = {}
     titles = {story_title_key(item.title) for item in confirmed}
-    needed = max(0, min(remaining, sum(not item.submitted for item in batch.values())))
+    needed = max(0, min(remaining, sum(not item["submitted"] for item in batch.values())))
     repeated = set()
     for provider, endpoint, key, model, effort in editorial_models(
         gemini_key, openrouter_key, kilo_key
@@ -266,7 +266,7 @@ def prepare_drafts(
         print(f"{provider} | editorial | attempt | model={model} | status={status}", flush=True)
         attempts.append(f"- {provider} · `{model}` · {status}")
         for index, draft in drafts.items():
-            if not batch[index].submitted:
+            if not batch[index]["submitted"]:
                 title = story_title_key(draft["headline"])
                 if not title or title in titles:
                     continue
@@ -299,7 +299,7 @@ def prepare_drafts(
 
 
 def drafts_from_chat(
-    batch: dict[int, DraftBatch],
+    batch: dict[int, dict],
     endpoint: str,
     key: str,
     request: dict,
@@ -373,11 +373,11 @@ def drafts_from_chat(
             paragraphs = row.get("paragraphs")
             if not isinstance(paragraphs, list):
                 continue
-            paragraphs = [clean_draft_copy(clean(p), batch[index].body) for p in paragraphs]
+            paragraphs = [clean_draft_copy(clean(p), batch[index]["body"]) for p in paragraphs]
             paragraphs = [p for p in paragraphs if p]
             if (
                 EVIDENCE_LEN_MIN <= len(evidence) <= EVIDENCE_LEN_MAX
-                and _normalize_for_match(evidence) in _normalize_for_match(batch[index].body)
+                and _normalize_for_match(evidence) in _normalize_for_match(batch[index]["body"])
                 and HEADLINE_LEN_MIN <= len(headline) <= HEADLINE_LEN_MAX
                 and PARAGRAPHS_MIN <= len(paragraphs) <= PARAGRAPHS_MAX
                 and all(1 <= len(p) <= PARAGRAPH_LEN_MAX for p in paragraphs)

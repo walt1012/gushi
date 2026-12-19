@@ -59,9 +59,9 @@ DEFAULT_GEMINI_MODELS = (
 )
 
 KILO_MODELS = (
-    NEMOTRON_ULTRA_MODEL,
-    "nvidia/nemotron-3.5-super-vl:free",
-    "kilo-auto/free",
+    (NEMOTRON_ULTRA_MODEL, None),
+    ("nvidia/nemotron-3.5-super-vl:free", None),
+    ("kilo-auto/free", None),
 )
 
 KILO_SEARCH_MODELS = (
