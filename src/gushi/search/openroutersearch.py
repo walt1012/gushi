@@ -46,9 +46,6 @@ class OpenRouterSearch(BaseSearch):
     MODELS = OPENROUTER_SEARCH_MODELS
     DEFAULT_MODEL = OPENROUTER_SEARCH_MODELS[0]
     PROVIDER_NAME = "OpenRouter"
-    # Merged multi-intent queries need more time for the model to reason
-    # across several aspects and produce a larger JSON response.
-    READ_TIMEOUT = 300
 
     def query_merged(self, queries: list[tuple[str, str]]) -> list[dict[str, Any]]:
         """Batch multiple failed Qianfan queries into one OpenRouter LLM request.
@@ -119,6 +116,8 @@ class OpenRouterSearch(BaseSearch):
             stats["hits"] += len(results)
             self.failures = 0
             self._rate_limiter_record(success=True)
+            elapsed = monotonic() - started
+            self._log_info("merged", f"{len(results)} hits", elapsed)
             return results
         except ActivityTimeout as error:
             self.failures += 1

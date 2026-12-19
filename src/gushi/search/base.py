@@ -86,9 +86,8 @@ class BaseSearch:
     MODELS: tuple[str, ...] = ()
     DEFAULT_MODEL: str = ""
     PROVIDER_NAME: str = ""
-    # Override in subclass if different timeout needed
+    # Override in subclass if different connect timeout needed
     CONNECT_TIMEOUT: float = CONNECT_TIMEOUT
-    READ_TIMEOUT: float = READ_TIMEOUT
     # Stop after N consecutive timeouts (default 3, matching other errors)
     TIMEOUT_FAILURE_THRESHOLD: int = 3
     # Number of retries for transient errors (timeout / 5xx)
@@ -155,6 +154,13 @@ class BaseSearch:
         print(
             f"{self.PROVIDER_NAME} | {channel} | search_failed | "
             f"code={code} | type={type(error).__name__} | elapsed={elapsed:.1f}s | body={body!r}"
+        )
+
+    def _log_info(self, channel: str, detail: str, elapsed: float) -> None:
+        """Unified info logging for successful requests."""
+        print(
+            f"{self.PROVIDER_NAME} | {channel} | search_ok | "
+            f"{detail} | elapsed={elapsed:.1f}s"
         )
 
     def _log_timeout(self, channel: str, failures: int) -> None:
@@ -287,6 +293,8 @@ class BaseSearch:
                 stats["hits"] += len(results)
                 self.failures = 0
                 self._rate_limiter_record(success=True)
+                elapsed = monotonic() - started
+                self._log_info(channel, f"{len(results)} hits", elapsed)
                 return results
             except ActivityTimeout as error:
                 last_error = error

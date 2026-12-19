@@ -50,9 +50,6 @@ class KiloSearch(BaseSearch):
     MODELS = KILO_SEARCH_MODELS
     DEFAULT_MODEL = KILO_SEARCH_MODELS[0]
     PROVIDER_NAME = "Kilo"
-    # Merged multi-intent queries need more time for the model to reason
-    # across several aspects and produce a larger JSON response.
-    READ_TIMEOUT = 300
 
     def query_merged(self, queries: list[tuple[str, str]]) -> list[dict[str, Any]]:
         """Batch multiple failed Qianfan queries into one Kilo LLM request.
@@ -123,6 +120,8 @@ class KiloSearch(BaseSearch):
             stats["hits"] += len(results)
             self.failures = 0
             self._rate_limiter_record(success=True)
+            elapsed = monotonic() - started
+            self._log_info("merged", f"{len(results)} hits", elapsed)
             return results
         except ActivityTimeout as error:
             self.failures += 1

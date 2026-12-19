@@ -43,7 +43,6 @@ class Search(BaseSearch):
     PROVIDER_NAME = "Qianfan"
     MODELS = ()
     CONNECT_TIMEOUT = 5
-    READ_TIMEOUT = 16
 
     def __init__(self, key: str) -> None:
         super().__init__(key)
@@ -120,6 +119,8 @@ class Search(BaseSearch):
             stats["hits"] += len(results)
             self.failures = 0
             self._rate_limiter_record(success=True)
+            elapsed = monotonic() - started
+            self._log_info(channel, f"{len(results)} hits", elapsed)
             return results
         except ActivityTimeout as error:
             self.failures += 1
