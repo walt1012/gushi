@@ -320,7 +320,7 @@ def drafts_from_chat(
                     headers={"Authorization": f"Bearer {key}"},
                     json=request,
                     allow_redirects=False,
-                    timeout=(10, 240) if endpoint == GEMINI_ENDPOINT else (5, 75),
+                    timeout=(15, 300),  # 连接 15s，读取 5 分钟；LLM 响应可能较慢
                 )
             except (requests.Timeout, requests.ConnectionError):
                 if last_attempt:
