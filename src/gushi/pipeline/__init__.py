@@ -187,6 +187,7 @@ def main():
     else:
         indices = model_candidates(leads, items, seen_stories)
         candidates = [i for i in indices if not leads[i].get("submitted")]
+        pool = editorial_pool(leads, indices)
         drafts, model_status = prepare_drafts(
             leads,
             items,
