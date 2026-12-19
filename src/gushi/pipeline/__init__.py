@@ -291,3 +291,7 @@ def main():
         print(f"{name} · {status}")
 
 
+if __name__ == "__main__":
+    main()
+
+

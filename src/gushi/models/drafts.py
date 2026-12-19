@@ -205,7 +205,7 @@ def prepare_drafts(
         attempts.append("- Kilo · KILO_API_KEY not configured")
     best = {}
     titles = {story_title_key(item.title) for item in confirmed}
-    needed = min(remaining, sum(not item.submitted for item in batch.values()))
+    needed = max(0, min(remaining, sum(not item.submitted for item in batch.values())))
     repeated = set()
     for provider, endpoint, key, model, effort in editorial_models(
         gemini_key, openrouter_key, kilo_key

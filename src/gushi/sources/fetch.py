@@ -2,6 +2,7 @@
 
 import json
 import re
+import time
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date, timedelta
 from urllib.parse import urljoin, urlsplit
@@ -69,6 +70,7 @@ def fetch_listing(source):
             try:
                 page, final_url = fetch_page(base_url, origin)
             except requests.Timeout:
+                time.sleep(2)
                 page, final_url = fetch_page(base_url, origin)
             if links := page.select(source["link_selector"]):
                 return base_url, final_url, origin, links

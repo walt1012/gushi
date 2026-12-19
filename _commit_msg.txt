@@ -1,0 +1,5 @@
+Fix logic bugs found in deep review
+
+- pipeline/__init__.py: Add `if __name__ == "__main__": main()` entry point
+- models/drafts.py: Fix `needed` to use max(0, ...) when remaining <= 0
+- sources/fetch.py: Add 2s sleep before timeout retry in fetch_listing
