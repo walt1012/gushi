@@ -1,7 +1,0 @@
-Fix ASSETS path after src layout move
-
-render/layout.py ASSETS used Path(__file__).parent / 'assets', which
-resolved to src/gushi/render/assets/ after the move. Fixed to traverse
-up to the project root so assets/ is found correctly.
-
-Verified: ASSETS exists and all gushi.* imports still OK.
