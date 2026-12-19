@@ -1,0 +1,17 @@
+Optimize pipeline: remove duplicate functions and unused imports
+
+- Remove 20+ duplicate function definitions from pipeline/__init__.py
+  (fetch_page, publication_date, article_text, fetch_listing, discover,
+   collect, submitted_lead, story_title_key, candidate_text, model_candidates,
+   editorial_pool, ROUTINE/SNOW/PUBLIC_SERVICE patterns, configured_models,
+   editorial_models, prepare_drafts, clean_draft_copy, supported_details,
+   drafts_from_chat, draft_stories, format_local_time)
+  All now imported from their proper modules (gushi.sources, gushi.models.*)
+- Remove unused imports from pipeline/__init__.py (timedelta, clean,
+  canonical_url, story_title_key, local_headline, grams, and 20+ config
+  constants/models/utils not directly used by main()/review_text())
+- pipeline/__init__.py now only contains review_text() and main()
+- Fixed FILENAME import from gushi.history (not gushi.config)
+- Added ThreadPoolExecutor import
+
+Verified: all gushi.* imports OK.
