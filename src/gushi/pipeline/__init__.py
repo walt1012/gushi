@@ -5,7 +5,7 @@ import json
 import re
 from collections import Counter, defaultdict
 from concurrent.futures import ThreadPoolExecutor
-from datetime import date, datetime, time, timedelta, timezone
+from datetime import date, datetime, time, timedelta
 from html import escape
 from pathlib import Path
 from shutil import copyfile
@@ -22,22 +22,12 @@ from gushi.config import (
     MASTHEAD,
     COVER_FILENAME,
 )
-from gushi.utils import clean, public_url, canonical_url, story_title_key, local_headline, grams
+from gushi.utils import clean, canonical_url, story_title_key, local_headline, grams
 from gushi.utils.env import get_env
-from gushi.utils.exceptions import (
-    InvalidCancelled,
-    InvalidLead,
-    InvalidListFormat,
-    InvalidParagraphs,
-    InvalidUrl,
-    MissingRequiredFields,
-)
 from gushi.models.notices import Notice
 from gushi.models.leads import candidate_text, model_candidates, editorial_pool
 from gushi.models.history import StoryIndex, record, previous
 from gushi.models.drafts import (
-    Draft,
-    DraftBatch,
     prepare_drafts,
     draft_stories,
     clean_draft_copy,
@@ -47,6 +37,7 @@ from gushi.models.drafts import (
 from gushi.search import GroqSearch, KiloSearch, Search, find_news, FallbackSearch
 from gushi.history import DEMO_HISTORY, history_event_for
 from gushi.render import (
+    ASSETS,
     cover_for,
     cover_credit,
     render_stories,
@@ -55,6 +46,8 @@ from gushi.render import (
     wechat_html,
 )
 from gushi.sources import load_list, collect, submitted_lead
+
+PROJECT_ROOT = Path(__file__).resolve().parent.parent.parent.parent
 
 
 def fetch_page(url, origin):
@@ -737,7 +730,7 @@ def main():
     )
     parser.add_argument("--redraft", type=Path, help="Re-read a same-day candidate archive")
     parser.add_argument("--story-history", type=Path, help="Selected stories from prior editions")
-    parser.add_argument("--out", type=Path, default=ROOT / "dist")
+    parser.add_argument("--out", type=Path, default=PROJECT_ROOT / "dist")
     options = parser.parse_args()
     if options.demo and options.date:
         parser.error("--demo uses its own fixed date and cannot be combined with --date")
@@ -745,10 +738,10 @@ def main():
     if options.demo or options.date:
         now = datetime.combine(DEMO_DAY if options.demo else options.date, time.min, CHINA)
     if options.demo:
-        confirmed = [Notice.from_input(row) for row in load_list(ROOT / "demo.json")]
+        confirmed = [Notice.from_input(row) for row in load_list(PROJECT_ROOT / "demo.json")]
         problems = []
     else:
-        confirmed, problems = confirmed_notices(load_list(ROOT / "inbox.json"), now)
+        confirmed, problems = confirmed_notices(load_list(PROJECT_ROOT / "inbox.json"), now)
     archive = options.story_history or options.out / FILENAME
     records = (
         []
@@ -771,12 +764,12 @@ def main():
     history = DEMO_HISTORY if options.demo else None
     search_stats = {}
     if options.redraft and not options.demo:
-        from redraft import replay
+        from gushi.pipeline.redraft import replay
 
         checks, leads, history = replay(options.redraft, now.date())
     elif not options.demo:
         with ThreadPoolExecutor(max_workers=1) as pool:
-            fixed = pool.submit(collect, load_list(ROOT / "sources.json"), now.date())
+            fixed = pool.submit(collect, load_list(PROJECT_ROOT / "sources.json"), now.date())
             # Separate Qianfan instances to avoid stats double-counting between history and news
             qianfan_history = Search(get_env("QIANFAN_API_KEY"))
             qianfan_news = Search(get_env("QIANFAN_API_KEY"))

@@ -2,59 +2,16 @@
 
 import json
 import re
-from collections import Counter, defaultdict
 from concurrent.futures import ThreadPoolExecutor
-from datetime import date, datetime, time, timedelta
-from html import escape
-from itertools import zip_longest
-from pathlib import Path
-from shutil import copyfile
-from time import sleep
+from datetime import date, timedelta
 from urllib.parse import urljoin, urlsplit
 
 import requests
 from bs4 import BeautifulSoup
 
-from gushi.config import (
-    CHINA,
-    DATE_ISO_LEN,
-    MIN_LEAD_TEXT_LEN,
-    MAX_WORD_SET_SIZE,
-    ROUTINE_PATTERN,
-    SNOW_PATTERN,
-    PUBLIC_SERVICE_PATTERN,
-    ISSUE_STORY_TARGET,
-    MODEL_CANDIDATE_LIMIT,
-    MAX_RETRY_AFTER_SECONDS,
-    EVIDENCE_LEN_MIN,
-    EVIDENCE_LEN_MAX,
-    HEADLINE_LEN_MIN,
-    HEADLINE_LEN_MAX,
-    PARAGRAPHS_MIN,
-    PARAGRAPHS_MAX,
-    PARAGRAPH_LEN_MAX,
-    NEMOTRON_ULTRA_MODEL,
-    GEMINI_ENDPOINT,
-    OPENROUTER_ENDPOINT,
-    KILO_ENDPOINT,
-    DEFAULT_GEMINI_MODELS,
-    KILO_MODELS,
-    OPENROUTER_MODELS,
-)
-from gushi.utils import clean, public_url, canonical_url, story_title_key, local_headline, grams
+from gushi.config import MAX_RETRY_AFTER_SECONDS
+from gushi.utils import clean, public_url
 from gushi.utils.exceptions import InvalidListFormat
-from gushi.models.notices import Notice
-from gushi.models.leads import candidate_text, model_candidates, editorial_pool
-from gushi.models.history import StoryIndex
-from gushi.models.drafts import (
-    Draft,
-    DraftBatch,
-    prepare_drafts,
-    draft_stories,
-    clean_draft_copy,
-    supported_details,
-    editorial_models,
-)
 
 
 def load_list(path):
@@ -225,4 +182,3 @@ def submitted_lead(text, url):
         "text": text[:1600],
         "submitted": True,
     }
-    return None
