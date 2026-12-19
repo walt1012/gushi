@@ -162,13 +162,14 @@ class Search(BaseSearch):
 
 
 def news_queries(day: date):
+    for channel in ("web", *SITES):
+        if queries := [query.strip() for query in QUERIES[channel] if query.strip()]:
+            yield channel, " OR ".join(dict.fromkeys(queries))
+
     rotation = QUERIES["rotate"]
-    for i in range(max(len(QUERIES[k]) for k in ("web", *SITES))):
-        for channel in ("web", *SITES):
-            if i < len(QUERIES[channel]):
-                yield channel, QUERIES[channel][i]
-    for i in range(2):
-        yield "web", rotation[(day.toordinal() * 2 + i) % len(rotation)]
+    first = (day.toordinal() * 2) % len(rotation)
+    second = (first + 1) % len(rotation)
+    yield "web", " OR ".join(dict.fromkeys((rotation[first], rotation[second])))
 
 
 def article_body(url: str) -> str:

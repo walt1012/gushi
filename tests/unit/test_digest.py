@@ -283,6 +283,7 @@ class SearchTests(unittest.TestCase):
     def test_queries_and_budget(self):
         queries = list(news_queries(DAY))
         self.assertEqual({channel for channel, _ in queries}, {"web", "wechat", "douyin"})
+        self.assertEqual(len(queries), 4)
         self.assertLessEqual(len(queries) + 4, MAX_CALLS)
         search = Search("test")
         search.session = Mock()
