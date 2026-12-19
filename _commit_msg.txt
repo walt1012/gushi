@@ -1,0 +1,9 @@
+Fix F1: eliminate redraft.py code duplication
+
+- scripts/redraft.py now imports replay from gushi.pipeline.redraft
+  instead of re-defining reread() and replay()
+- Removes ~55 lines of duplicated code
+- F2 (sources/__init__ re-exports) and F3 (notices local_headline import chain)
+  are normal Python packaging patterns, not bugs — left as-is
+
+Verified: scripts/redraft.py and gushi.pipeline.redraft both import OK.
