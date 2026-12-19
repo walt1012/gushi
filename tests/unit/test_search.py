@@ -63,9 +63,6 @@ class SearchFlowTests(unittest.TestCase):
         )
 
     def test_history_fallback_tries_kilo_after_empty_results(self):
-        qianfan = Mock()
-        qianfan.query.return_value = []
-        qianfan.stopped = False
         groq = Mock()
         groq.query.return_value = []
         groq.stopped = False
@@ -75,14 +72,9 @@ class SearchFlowTests(unittest.TestCase):
             "event": "中美两国政府发表建交公报",
         }
         kilo.query.return_value = [expected]
-        history = FallbackSearch(
-            FallbackSearch(qianfan, groq, fallback_on_empty=True),
-            kilo,
-            fallback_on_empty=True,
-        )
+        history = FallbackSearch(groq, kilo, fallback_on_empty=True)
 
         self.assertEqual(history.query("history", "历史上的今天"), [expected])
-        qianfan.query.assert_called_once()
         groq.query.assert_called_once()
         kilo.query.assert_called_once()
 
