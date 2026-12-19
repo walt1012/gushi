@@ -60,7 +60,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
-        run: python story_history.py
+          PYTHONPATH: src
+        run: python src/gushi/history/story_history.py
       - name: Retrieve a same-day candidate list
         if: inputs.redraft_run_id != '' && !inputs.demo
         env:
@@ -93,13 +94,13 @@ jobs:
         shell: bash
         run: |
           if [[ "$DEMO" == 'true' ]]; then
-            python digest.py --demo
+            python scripts/digest.py --demo
           elif [[ -n "$PREVIOUS" ]]; then
             source_file=$(find prior -name candidates.json -type f | sort -V | tail -1)
             test -n "$source_file"
-            python digest.py --story-history story-history.json --redraft "$(dirname "$source_file")"
+            python scripts/digest.py --story-history story-history.json --redraft "$(dirname "$source_file")"
           else
-            python digest.py --story-history story-history.json
+            python scripts/digest.py --story-history story-history.json
           fi
           python - <<'PY'
           import json
@@ -194,4 +195,4 @@ jobs:
         env:
           WECHAT_APP_ID: ${{ secrets.WECHAT_APP_ID }}
           WECHAT_APP_SECRET: ${{ secrets.WECHAT_APP_SECRET }}
-        run: python wechat_draft.py dist/edition.json
+        run: python scripts/wechat_draft.py dist/edition.json

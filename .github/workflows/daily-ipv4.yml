@@ -33,7 +33,7 @@ jobs:
       - name: Check published IPv4 ranges
         env:
           GITHUB_TOKEN: ${{ github.token }}
-        run: python daily_ipv4.py
+        run: python scripts/daily_ipv4.py
       - name: Commit only changed ranges
         id: update
         shell: bash
