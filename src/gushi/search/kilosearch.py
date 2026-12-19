@@ -21,7 +21,7 @@ from urllib.parse import urlsplit
 import requests
 
 from gushi.search.base import BaseSearch, USER_AGENT, clean, public_url
-from gushi.utils import RateLimiter
+from gushi.utils import RateLimiter, post_with_activity, ActivityTimeout
 
 # Kilo AI Gateway (official endpoint per https://kilo.ai/docs/gateway)
 ENDPOINT = "https://ai-gateway.kilo.ai/api/v1/chat/completions"
@@ -95,7 +95,8 @@ class KiloSearch(BaseSearch):
 
         started = monotonic()
         try:
-            response = self.session.post(
+            response = post_with_activity(
+                self.session,
                 self.ENDPOINT,
                 json=payload,
                 headers={
@@ -103,7 +104,9 @@ class KiloSearch(BaseSearch):
                     "User-Agent": USER_AGENT,
                 },
                 allow_redirects=False,
-                timeout=(self.CONNECT_TIMEOUT, self.READ_TIMEOUT),
+                max_total=300.0,
+                idle_timeout=30.0,
+                connect_timeout=self.CONNECT_TIMEOUT,
             )
             if response.status_code == 429:
                 retry_after = response.headers.get("Retry-After", "")
@@ -121,6 +124,13 @@ class KiloSearch(BaseSearch):
             self.failures = 0
             self._rate_limiter_record(success=True)
             return results
+        except ActivityTimeout as error:
+            self.failures += 1
+            stats["errors"] += 1
+            self._rate_limiter_record(success=False)
+            elapsed = monotonic() - started
+            self._log_error("merged", error, elapsed, "")
+            return []
         except (requests.RequestException, ValueError, KeyError, IndexError) as error:
             self.failures += 1
             stats["errors"] += 1

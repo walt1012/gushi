@@ -25,6 +25,7 @@ from gushi.search.base import (
     clean,
     public_url,
 )
+from gushi.utils import post_with_activity, ActivityTimeout
 
 ENDPOINT = "https://qianfan.baidubce.com/v2/ai_search/web_search"
 QUERIES = json.loads(Path(__file__).with_name("search_queries.json").read_text(encoding="utf-8"))
@@ -70,12 +71,15 @@ class Search(BaseSearch):
 
         started = monotonic()
         try:
-            response = self.session.post(
+            response = post_with_activity(
+                self.session,
                 self.ENDPOINT,
                 json=payload,
                 headers={"Authorization": f"Bearer {self.key}"},
                 allow_redirects=False,
-                timeout=(self.CONNECT_TIMEOUT, self.READ_TIMEOUT),
+                max_total=300.0,
+                idle_timeout=30.0,
+                connect_timeout=self.CONNECT_TIMEOUT,
             )
             if response.status_code == 429:
                 retry_after = response.headers.get("Retry-After", "")
@@ -117,6 +121,14 @@ class Search(BaseSearch):
             self.failures = 0
             self._rate_limiter_record(success=True)
             return results
+        except ActivityTimeout as error:
+            self.failures += 1
+            stats["errors"] += 1
+            self.stopped |= self.failures >= self.TIMEOUT_FAILURE_THRESHOLD
+            elapsed = monotonic() - started
+            self._log_timeout(channel, self.failures)
+            self._rate_limiter_record(success=False)
+            return []
         except requests.Timeout as error:
             self.failures += 1
             stats["errors"] += 1

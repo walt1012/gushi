@@ -13,6 +13,7 @@ from gushi.utils.exceptions import (
 )
 from gushi.utils.http import clean, public_url, canonical_url, channel_for, normalized, title_key, story_title_key, grams, local_headline
 from gushi.utils.ratelimit import RateLimiter
+from gushi.utils.httptimeout import post_with_activity, ActivityTimeout
 
 __all__ = [
     "get_env",
@@ -35,4 +36,6 @@ __all__ = [
     "grams",
     "local_headline",
     "RateLimiter",
+    "post_with_activity",
+    "ActivityTimeout",
 ]

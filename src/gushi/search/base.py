@@ -20,7 +20,7 @@ from gushi.config import (
     MAX_RETRY_AFTER_SECONDS,
     RATE_LIMITS,
 )
-from gushi.utils import RateLimiter
+from gushi.utils import RateLimiter, post_with_activity, ActivityTimeout
 
 # Shared constants for all search providers
 MAX_CALLS = _CFG_MAX_CALLS
@@ -257,7 +257,8 @@ class BaseSearch:
         last_error: Exception | None = None
         for attempt in range(self.MAX_RETRIES + 1):
             try:
-                response = self.session.post(
+                response = post_with_activity(
+                    self.session,
                     self.ENDPOINT,
                     json=payload,
                     headers={
@@ -265,7 +266,9 @@ class BaseSearch:
                         "User-Agent": USER_AGENT,
                     },
                     allow_redirects=False,
-                    timeout=(self.CONNECT_TIMEOUT, self.READ_TIMEOUT),
+                    max_total=300.0,
+                    idle_timeout=30.0,
+                    connect_timeout=self.CONNECT_TIMEOUT,
                 )
                 if response.status_code == 429:
                     retry_after = response.headers.get("Retry-After", "")
@@ -285,6 +288,19 @@ class BaseSearch:
                 self.failures = 0
                 self._rate_limiter_record(success=True)
                 return results
+            except ActivityTimeout as error:
+                last_error = error
+                self.failures += 1
+                stats["errors"] = stats.get("errors", 0) + 1
+                elapsed = monotonic() - started
+                self._log_timeout(channel, self.failures)
+                self._rate_limiter_record(success=False)
+                if attempt < self.MAX_RETRIES:
+                    sleep(RATE_LIMIT_BACKOFF[min(self.failures - 1, len(RATE_LIMIT_BACKOFF) - 1)])
+                    continue
+                self.stopped |= self.failures >= self.TIMEOUT_FAILURE_THRESHOLD
+                self._next_model()
+                return []
             except requests.Timeout as error:
                 last_error = error
                 self.failures += 1

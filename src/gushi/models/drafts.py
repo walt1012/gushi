@@ -31,7 +31,7 @@ from gushi.config import (
     RATE_LIMIT_BACKOFF,
     RATE_LIMITS,
 )
-from gushi.utils import RateLimiter
+from gushi.utils import RateLimiter, post_with_activity, ActivityTimeout
 
 # Per-endpoint rate limiter cache for editorial (draft) API calls.
 _EDITORIAL_RATE_LIMITERS: dict[str, RateLimiter] = {}
@@ -340,6 +340,7 @@ def drafts_from_chat(
 
     limiter = _get_rate_limiter(endpoint)
     started = monotonic()
+    session = requests.Session()
     try:
         max_attempts = EDITORIAL_MAX_RETRIES + 1
         for attempt in range(max_attempts):
@@ -352,13 +353,26 @@ def drafts_from_chat(
             if limiter_wait > 0:
                 sleep(limiter_wait)
             try:
-                response = requests.post(
+                response = post_with_activity(
+                    session,
                     endpoint,
                     headers={"Authorization": f"Bearer {key}"},
                     json=request,
                     allow_redirects=False,
-                    timeout=(EDITORIAL_CONNECT_TIMEOUT, EDITORIAL_READ_TIMEOUT),
+                    max_total=300.0,
+                    idle_timeout=30.0,
+                    connect_timeout=EDITORIAL_CONNECT_TIMEOUT,
                 )
+            except ActivityTimeout as error:
+                limiter.record(success=False)
+                if last_attempt:
+                    return {}, "Request timed out"
+                sleep(
+                    RATE_LIMIT_BACKOFF[
+                        min(attempt, len(RATE_LIMIT_BACKOFF) - 1)
+                    ]
+                )
+                continue
             except (requests.Timeout, requests.ConnectionError) as error:
                 limiter.record(success=False)
                 if last_attempt:
