@@ -9,7 +9,7 @@ from string import Template
 MASTHEAD = "固始生活"
 MASTHEAD_FONT = "'Noto Serif SC','Songti SC','STSong',SimSun,serif"
 TEXT_FONT = "'Noto Sans SC','PingFang SC','Microsoft YaHei',sans-serif"
-ASSETS = Path(__file__).resolve().parent / "assets"
+ASSETS = Path(__file__).resolve().parent.parent.parent.parent / "assets"
 COVER_FILENAME = "cover.jpg"
 INK = "#1e3037"
 MUTED = "#52646b"
