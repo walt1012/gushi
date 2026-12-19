@@ -22,7 +22,7 @@ from gushi.models.notices import Notice, confirmed_notices
 from gushi.models.leads import candidate_text, model_candidates, editorial_pool
 from gushi.story_history import StoryIndex, record, previous
 from gushi.models.drafts import prepare_drafts, draft_stories
-from gushi.search import GroqSearch, KiloSearch, Search, find_news, FallbackSearch
+from gushi.search import GroqSearch, KiloSearch, OpenRouterSearch, Search, find_news, FallbackSearch
 from gushi.on_this_day import DEMO_HISTORY, history_event_for
 from gushi.story_history import FILENAME
 from gushi.render import (
@@ -129,10 +129,15 @@ def main():
             qianfan_news = Search(get_env("QIANFAN_API_KEY"))
             groq = GroqSearch(get_env("GROQ_API_KEY")) if get_env("GROQ_API_KEY") else None
             kilo = KiloSearch(get_env("KILO_API_KEY")) if get_env("KILO_API_KEY") else None
+            openrouter = OpenRouterSearch(get_env("OPENROUTER_API_KEY")) if get_env("OPENROUTER_API_KEY") else None
             # History events come from LLMs; Qianfan is reserved for news web search.
             history_search = FallbackSearch(groq, kilo, fallback_on_empty=True) if groq else kilo
-            # News search: Qianfan → Kilo (Groq is not used for news search).
-            news_search = FallbackSearch(qianfan_news, kilo)
+            # News search: Qianfan → Kilo → OpenRouter (Groq is not used for news search).
+            # Fall back to Kilo, then OpenRouter, when Qianfan returns empty.
+            # All fallbacks use merged multi-intent queries to save free-tier API quota.
+            news_search = FallbackSearch(
+                qianfan_news, kilo, openrouter, fallback_on_empty=True
+            )
             try:
                 if not qianfan_news.key and not groq and not kilo:
                     problems.append("No search API key configured (Qianfan, Groq, or Kilo).")
@@ -146,6 +151,8 @@ def main():
                     groq.session.close()
                 if kilo is not None:
                     kilo.session.close()
+                if openrouter is not None:
+                    openrouter.session.close()
             try:
                 checks, fixed_leads = fixed.result()
             except Exception as error:

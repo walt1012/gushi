@@ -10,14 +10,26 @@ from urllib.parse import urlsplit
 
 import requests
 
+from gushi.config import (
+    MAX_CALLS as _CFG_MAX_CALLS,
+    MAX_SECONDS as _CFG_MAX_SECONDS,
+    CONNECT_TIMEOUT as _CFG_CONNECT_TIMEOUT,
+    READ_TIMEOUT as _CFG_READ_TIMEOUT,
+    TIMEOUT_FAILURE_THRESHOLD as _CFG_TIMEOUT_FAILURE_THRESHOLD,
+    RATE_LIMIT_BACKOFF,
+    MAX_RETRY_AFTER_SECONDS,
+    RATE_LIMITS,
+)
+from gushi.utils import RateLimiter
+
 # Shared constants for all search providers
-MAX_CALLS = 23
-MAX_SECONDS = 180
+MAX_CALLS = _CFG_MAX_CALLS
+MAX_SECONDS = _CFG_MAX_SECONDS
 USER_AGENT = "GushiLifeDigest/1.0 (https://github.com/walt1012/gushi)"
 
 # Stricter timeouts for GitHub Actions environment
-CONNECT_TIMEOUT = 5
-READ_TIMEOUT = 20  # Reduced from 16 to 20 to allow slightly more time but fail faster on hang
+CONNECT_TIMEOUT = _CFG_CONNECT_TIMEOUT
+READ_TIMEOUT = _CFG_READ_TIMEOUT  # Reduced from 16 to 20 to allow slightly more time but fail faster on hang
 
 # Site configuration for channel-specific search
 SITES = {"wechat": "mp.weixin.qq.com", "douyin": "douyin.com"}
@@ -79,6 +91,8 @@ class BaseSearch:
     READ_TIMEOUT: float = READ_TIMEOUT
     # Stop after N consecutive timeouts (default 3, matching other errors)
     TIMEOUT_FAILURE_THRESHOLD: int = 3
+    # Number of retries for transient errors (timeout / 5xx)
+    MAX_RETRIES: int = 1
 
     def __init__(self, key: str) -> None:
         self.key = key
@@ -89,6 +103,22 @@ class BaseSearch:
         self.stats: dict[str, dict[str, int]] = {}
         self.session = requests.Session()
         self.model_index = 0
+        # Per-endpoint rate limiter (free-tier RPM quotas)
+        rl_cfg = RATE_LIMITS.get(self.ENDPOINT, {"max_rpm": 10, "min_interval": 6.0})
+        self._rate_limiter = RateLimiter(
+            max_rpm=int(rl_cfg["max_rpm"]),
+            min_interval=float(rl_cfg["min_interval"]),
+        )
+
+    def _rate_limiter_acquire(self) -> None:
+        """Sleep if needed to stay under the endpoint's RPM quota."""
+        wait = self._rate_limiter.acquire()
+        if wait > 0:
+            sleep(wait)
+
+    def _rate_limiter_record(self, success: bool, retry_after: str | None = None) -> None:
+        """Record request outcome for rate-limit tracking."""
+        self._rate_limiter.record(success=success, retry_after=retry_after)
 
     def _current_model(self) -> str:
         if not self.MODELS:
@@ -204,6 +234,8 @@ class BaseSearch:
         return results
 
     def query(self, channel: str, query: str) -> list[dict[str, Any]]:
+        # Enforce per-endpoint RPM quota before issuing any request.
+        self._rate_limiter_acquire()
         stats = self.stats.setdefault(channel, {"calls": 0, "hits": 0, "errors": 0})
         if self.stopped or self.calls >= MAX_CALLS or monotonic() - self.started >= MAX_SECONDS:
             return []
@@ -222,49 +254,71 @@ class BaseSearch:
         payload = self._make_payload(model, system_prompt, query)
         started = monotonic()
 
-        try:
-            response = self.session.post(
-                self.ENDPOINT,
-                json=payload,
-                headers={
-                    "Authorization": f"Bearer {self.key}",
-                    "User-Agent": USER_AGENT,
-                },
-                allow_redirects=False,
-                timeout=(self.CONNECT_TIMEOUT, self.READ_TIMEOUT),
-            )
-            if response.status_code in (401, 403, 429):
-                self.stopped = True
-            response.raise_for_status()
-            content = self._parse_response(response)
-            results = self._parse_results(content, channel)
-            stats["hits"] += len(results)
-            self.failures = 0
-            return results
-        except requests.Timeout as error:
-            # Timeout is a strong signal of network issues - fail fast after threshold
-            self.failures += 1
-            stats["errors"] = stats.get("errors", 0) + 1
-            self.stopped |= self.failures >= self.TIMEOUT_FAILURE_THRESHOLD
-            elapsed = monotonic() - started
-            self._log_timeout(channel, self.failures)
-            self._next_model()
-            return []
-        except (requests.RequestException, ValueError, KeyError, IndexError) as error:
-            self.failures += 1
-            stats["errors"] = stats.get("errors", 0) + 1
-            self.stopped |= self.failures >= 3
-            elapsed = monotonic() - started
-            response = getattr(error, "response", None)
-            body = ""
-            if response is not None:
-                try:
-                    body = response.text[:300]
-                except Exception:
-                    body = "<unreadable>"
-            self._log_error(channel, error, elapsed, body)
-            self._next_model()
-            return []
+        last_error: Exception | None = None
+        for attempt in range(self.MAX_RETRIES + 1):
+            try:
+                response = self.session.post(
+                    self.ENDPOINT,
+                    json=payload,
+                    headers={
+                        "Authorization": f"Bearer {self.key}",
+                        "User-Agent": USER_AGENT,
+                    },
+                    allow_redirects=False,
+                    timeout=(self.CONNECT_TIMEOUT, self.READ_TIMEOUT),
+                )
+                if response.status_code == 429:
+                    retry_after = response.headers.get("Retry-After", "")
+                    self._rate_limiter_record(success=False, retry_after=retry_after)
+                    self.stopped = True
+                    self.failures += 1
+                    stats["errors"] = stats.get("errors", 0) + 1
+                    elapsed = monotonic() - started
+                    self._log_error(channel, error=Exception("429 rate limited"), elapsed=elapsed, body=response.text[:200])
+                    return []
+                if response.status_code in (401, 403):
+                    self.stopped = True
+                response.raise_for_status()
+                content = self._parse_response(response)
+                results = self._parse_results(content, channel)
+                stats["hits"] += len(results)
+                self.failures = 0
+                self._rate_limiter_record(success=True)
+                return results
+            except requests.Timeout as error:
+                last_error = error
+                self.failures += 1
+                stats["errors"] = stats.get("errors", 0) + 1
+                elapsed = monotonic() - started
+                self._log_timeout(channel, self.failures)
+                self._rate_limiter_record(success=False)
+                if attempt < self.MAX_RETRIES:
+                    sleep(RATE_LIMIT_BACKOFF[min(self.failures - 1, len(RATE_LIMIT_BACKOFF) - 1)])
+                    continue
+                self.stopped |= self.failures >= self.TIMEOUT_FAILURE_THRESHOLD
+                self._next_model()
+                return []
+            except (requests.RequestException, ValueError, KeyError, IndexError) as error:
+                last_error = error
+                self.failures += 1
+                stats["errors"] = stats.get("errors", 0) + 1
+                elapsed = monotonic() - started
+                response = getattr(error, "response", None)
+                body = ""
+                if response is not None:
+                    try:
+                        body = response.text[:300]
+                    except Exception:
+                        body = "<unreadable>"
+                self._log_error(channel, error, elapsed, body)
+                self._rate_limiter_record(success=False, retry_after=getattr(response, "headers", {}).get("Retry-After", "") if response is not None else "")
+                if response is not None and response.status_code in (502, 503, 504) and attempt < self.MAX_RETRIES:
+                    sleep(RATE_LIMIT_BACKOFF[min(self.failures - 1, len(RATE_LIMIT_BACKOFF) - 1)])
+                    continue
+                self.stopped |= self.failures >= 3
+                self._next_model()
+                return []
+        return []
 
     def reports(self) -> list[tuple[str, str]]:
         provider = self.PROVIDER_NAME or self.__class__.__name__

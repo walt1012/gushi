@@ -12,6 +12,7 @@ from gushi.utils.exceptions import (
     InvalidLead,
 )
 from gushi.utils.http import clean, public_url, canonical_url, channel_for, normalized, title_key, story_title_key, grams, local_headline
+from gushi.utils.ratelimit import RateLimiter
 
 __all__ = [
     "get_env",
@@ -33,4 +34,5 @@ __all__ = [
     "story_title_key",
     "grams",
     "local_headline",
+    "RateLimiter",
 ]

@@ -22,7 +22,31 @@ from gushi.config import (
     OPENROUTER_MODELS,
     KILO_MODELS,
     MAX_RETRY_AFTER_SECONDS,
+    EDITORIAL_MAX_TOKENS,
+    EDITORIAL_BATCH_SIZE,
+    EDITORIAL_CONNECT_TIMEOUT,
+    EDITORIAL_READ_TIMEOUT,
+    EDITORIAL_MAX_RETRIES,
+    RATE_LIMIT_BACKOFF,
+    RATE_LIMITS,
 )
+from gushi.utils import RateLimiter
+
+# Per-endpoint rate limiter cache for editorial (draft) API calls.
+_EDITORIAL_RATE_LIMITERS: dict[str, RateLimiter] = {}
+
+
+def _get_rate_limiter(endpoint: str) -> RateLimiter:
+    """Return (creating if needed) a per-endpoint rate limiter."""
+    limiter = _EDITORIAL_RATE_LIMITERS.get(endpoint)
+    if limiter is None:
+        cfg = RATE_LIMITS.get(endpoint, {"max_rpm": 10, "min_interval": 6.0})
+        limiter = RateLimiter(
+            max_rpm=int(cfg["max_rpm"]),
+            min_interval=float(cfg["min_interval"]),
+        )
+        _EDITORIAL_RATE_LIMITERS[endpoint] = limiter
+    return limiter
 from gushi.utils import get_env, clean, story_title_key
 from gushi.models.notices import Notice
 from gushi.story_history import StoryIndex
@@ -172,7 +196,7 @@ def prepare_drafts(
         "additionalProperties": False,
     }
     request = {
-        "max_tokens": 12000,
+        "max_tokens": EDITORIAL_MAX_TOKENS,
         "response_format": {
             "type": "json_schema",
             "json_schema": {"name": "local_news_drafts", "strict": True, "schema": schema},
@@ -224,73 +248,83 @@ def prepare_drafts(
         if not pending:
             break
         prompt = instruction.format(count=needed)
-        data = list(pending.values())
-        if seen_stories and seen_stories.headlines:
-            prompt += (
-                " Skip events in already_covered, including other outlets and rewritten headlines. "
-                "A follow-up needs a specific new outcome. Use only the candidates as sources."
-            )
-            data = {"already_covered": seen_stories.headlines, "candidates": data}
-        payload = {
-            **request,
-            "model": model,
-            "messages": [
-                {"role": "system", "content": prompt},
-                {"role": "user", "content": json.dumps(data, ensure_ascii=False)},
-            ],
-        }
-        if endpoint == GEMINI_ENDPOINT:
-            if model.startswith("gemini-"):
-                payload["reasoning_effort"] = "medium" if "4-hydrogen" in model else "low"
-        elif endpoint == OPENROUTER_ENDPOINT:
-            payload["provider"] = {"require_parameters": True}
-            if effort is not None:
-                payload["reasoning"] = {"effort": effort, "exclude": True}
-        if endpoint == OPENROUTER_ENDPOINT and model == NEMOTRON_ULTRA_MODEL:
-            draft_format = payload.pop("response_format")["json_schema"]
-            function = {
-                "name": draft_format["name"],
-                "description": "Return this edition's Chinese news drafts and their exact source excerpts.",
-                "parameters": draft_format["schema"],
+        # Split pending candidates into small batches to keep request/response size
+        # manageable for free-tier LLM APIs.
+        pending_items = list(pending.items())
+        for batch_start in range(0, len(pending_items), EDITORIAL_BATCH_SIZE):
+            batch_slice = dict(pending_items[batch_start:batch_start + EDITORIAL_BATCH_SIZE])
+            data = list(batch_slice.values())
+            if seen_stories and seen_stories.headlines:
+                prompt_batch = (
+                    prompt
+                    + " Skip events in already_covered, including other outlets and rewritten headlines. "
+                    + "A follow-up needs a specific new outcome. Use only the candidates as sources."
+                )
+                data = {"already_covered": seen_stories.headlines, "candidates": data}
+            else:
+                prompt_batch = prompt
+            payload = {
+                **request,
+                "model": model,
+                "messages": [
+                    {"role": "system", "content": prompt_batch},
+                    {"role": "user", "content": json.dumps(data, ensure_ascii=False)},
+                ],
             }
-            payload["tools"] = [{"type": "function", "function": function}]
-            payload["tool_choice"] = {"type": "function", "function": {"name": function["name"]}}
-        drafts, status = drafts_from_chat(
-            pending,
-            endpoint,
-            key,
-            payload,
-            retry=endpoint == OPENROUTER_ENDPOINT and model == "openrouter/free",
-            provider=provider,
-        )
-        print(f"{provider} | editorial | attempt | model={model} | status={status}", flush=True)
-        attempts.append(f"- {provider} · `{model}` · {status}")
-        for index, draft in drafts.items():
-            if not batch[index]["submitted"]:
-                title = story_title_key(draft["headline"])
-                if not title or title in titles:
-                    continue
-                if seen_stories:
-                    row = leads[index]
-                    copy = " ".join(draft["paragraphs"])
-                    day_seen = seen_stories.match(row["url"], draft["headline"], copy)
-                    if day_seen:
-                        seen_stories.excluded[index] = day_seen
-                        repeated.add(index)
+            if endpoint == GEMINI_ENDPOINT:
+                if model.startswith("gemini-"):
+                    payload["reasoning_effort"] = "medium" if "4-hydrogen" in model else "low"
+            elif endpoint == OPENROUTER_ENDPOINT:
+                payload["provider"] = {"require_parameters": True}
+                if effort is not None:
+                    payload["reasoning"] = {"effort": effort, "exclude": True}
+            if endpoint == OPENROUTER_ENDPOINT and model == NEMOTRON_ULTRA_MODEL:
+                draft_format = payload.pop("response_format")["json_schema"]
+                function = {
+                    "name": draft_format["name"],
+                    "description": "Return this edition's Chinese news drafts and their exact source excerpts.",
+                    "parameters": draft_format["schema"],
+                }
+                payload["tools"] = [{"type": "function", "function": function}]
+                payload["tool_choice"] = {"type": "function", "function": {"name": function["name"]}}
+            drafts, status = drafts_from_chat(
+                batch_slice,
+                endpoint,
+                key,
+                payload,
+                retry=endpoint == OPENROUTER_ENDPOINT and model == "openrouter/free",
+                provider=provider,
+            )
+            print(f"{provider} | editorial | attempt | model={model} | status={status}", flush=True)
+            attempts.append(f"- {provider} · `{model}` · {status}")
+            for index, draft in drafts.items():
+                if not batch[index]["submitted"]:
+                    title = story_title_key(draft["headline"])
+                    if not title or title in titles:
                         continue
-                    seen_stories.add(
-                        {
-                            "day": str(day),
-                            "url": row["url"],
-                            "headline": draft["headline"],
-                            "title": row["title"],
-                            "copy": copy,
-                            "excerpt": candidate_text(row)[:350],
-                        }
-                    )
-                titles.add(title)
-                needed -= 1
-            best[index] = {**draft, "provider": provider, "model": model}
+                    if seen_stories:
+                        row = leads[index]
+                        copy = " ".join(draft["paragraphs"])
+                        day_seen = seen_stories.match(row["url"], draft["headline"], copy)
+                        if day_seen:
+                            seen_stories.excluded[index] = day_seen
+                            repeated.add(index)
+                            continue
+                        seen_stories.add(
+                            {
+                                "day": str(day),
+                                "url": row["url"],
+                                "headline": draft["headline"],
+                                "title": row["title"],
+                                "copy": copy,
+                                "excerpt": candidate_text(row)[:350],
+                            }
+                        )
+                    titles.add(title)
+                    needed -= 1
+                best[index] = {**draft, "provider": provider, "model": model}
+            if best and needed <= 0:
+                break
         if best and needed <= 0:
             break
     if not best:
@@ -310,24 +344,54 @@ def drafts_from_chat(
     import requests
     from time import sleep
 
+    limiter = _get_rate_limiter(endpoint)
     try:
-        attempt_count = 2 if retry else 1
-        for attempt in range(attempt_count):
-            last_attempt = attempt + 1 == attempt_count
+        max_attempts = EDITORIAL_MAX_RETRIES + 1
+        for attempt in range(max_attempts):
+            last_attempt = attempt + 1 == max_attempts
+            # Enforce per-endpoint RPM quota before issuing the request.
+            limiter_wait = limiter.acquire()
+            if limiter_wait > 0:
+                sleep(limiter_wait)
             try:
                 response = requests.post(
                     endpoint,
                     headers={"Authorization": f"Bearer {key}"},
                     json=request,
                     allow_redirects=False,
-                    timeout=(15, 300),  # 连接 15s，读取 5 分钟；LLM 响应可能较慢
+                    timeout=(EDITORIAL_CONNECT_TIMEOUT, EDITORIAL_READ_TIMEOUT),
                 )
-            except (requests.Timeout, requests.ConnectionError):
+            except (requests.Timeout, requests.ConnectionError) as error:
+                limiter.record(success=False)
                 if last_attempt:
                     raise
-                sleep(4)
+                sleep(
+                    RATE_LIMIT_BACKOFF[
+                        min(attempt, len(RATE_LIMIT_BACKOFF) - 1)
+                    ]
+                )
+                continue
+            if response.status_code == 429:
+                retry_after = response.headers.get("Retry-After", "")
+                limiter.record(success=False, retry_after=retry_after)
+                if retry_after and retry_after.isdecimal():
+                    delay = min(int(retry_after), MAX_RETRY_AFTER_SECONDS)
+                else:
+                    delay = RATE_LIMIT_BACKOFF[
+                        min(attempt, len(RATE_LIMIT_BACKOFF) - 1)
+                    ]
+                if last_attempt:
+                    body = ""
+                    try:
+                        body = response.text[:300]
+                    except Exception:
+                        body = "<unreadable>"
+                    response.raise_for_status()
+                if delay > 0:
+                    sleep(delay)
                 continue
             if last_attempt or response.status_code not in (429, 502, 503, 504):
+                limiter.record(success=True)
                 break
             retry_after = response.headers.get("Retry-After", "")
             if retry_after and (

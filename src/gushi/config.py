@@ -30,11 +30,22 @@ MIN_PASSAGE_WORDS = 20
 REREAD_MIN_LEAD_TEXT_LEN = 45
 
 # Search provider limits
-MAX_CALLS = 23
+MAX_CALLS = 16
 MAX_SECONDS = 180
 CONNECT_TIMEOUT = 5
 READ_TIMEOUT = 20
 TIMEOUT_FAILURE_THRESHOLD = 3
+
+# Rate-limit backoff (seconds) for 429 / transient failures on free APIs
+RATE_LIMIT_BACKOFF = (2, 5, 10, 20)
+MAX_RETRY_AFTER_SECONDS = 30
+
+# Editorial (draft) limits
+EDITORIAL_MAX_TOKENS = 4000
+EDITORIAL_BATCH_SIZE = 6
+EDITORIAL_CONNECT_TIMEOUT = 15
+EDITORIAL_READ_TIMEOUT = 120
+EDITORIAL_MAX_RETRIES = 2
 
 # User agent
 USER_AGENT = "GushiLifeDigest/1.0 (https://github.com/walt1012/gushi)"
@@ -48,6 +59,21 @@ OPENROUTER_ENDPOINT = "https://openrouter.ai/api/v1/chat/completions"
 KILO_ENDPOINT = "https://ai-gateway.kilo.ai/api/v1/chat/completions"
 QIANFAN_ENDPOINT = "https://qianfan.baidubce.com/v2/ai_search/web_search"
 GROQ_ENDPOINT = "https://api.groq.com/openai/v1/chat/completions"
+
+# Per-endpoint rate limits (free tiers).  RPM = requests per minute.
+# min_interval = 60 / RPM  ensures we never exceed the per-minute quota.
+RATE_LIMITS: dict[str, dict[str, float]] = {
+    # Google AI Studio (Gemini) - free tier ~15 RPM for most models
+    GEMINI_ENDPOINT: {"max_rpm": 12, "min_interval": 5.0},
+    # OpenRouter - free models ~10-30 RPM depending on model
+    OPENROUTER_ENDPOINT: {"max_rpm": 8, "min_interval": 8.0},
+    # Kilo AI Gateway - free tier conservative
+    KILO_ENDPOINT: {"max_rpm": 10, "min_interval": 6.0},
+    # Qianfan AI Search - conservative for free tier
+    QIANFAN_ENDPOINT: {"max_rpm": 12, "min_interval": 5.0},
+    # Groq - free tier: 10 RPM per model (official)
+    GROQ_ENDPOINT: {"max_rpm": 9, "min_interval": 7.0},
+}
 
 # Model IDs
 NEMOTRON_ULTRA_MODEL = "nvidia/nemotron-3-ultra-550b-a55b:free"

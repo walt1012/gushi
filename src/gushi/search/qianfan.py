@@ -49,6 +49,8 @@ class Search(BaseSearch):
         self.stats: dict[str, Counter] = {}
 
     def query(self, channel: str, query: str) -> list[dict[str, Any]]:
+        # Enforce per-endpoint RPM quota before issuing any request.
+        self._rate_limiter_acquire()
         stats = self.stats.setdefault(channel, Counter())
         if self.stopped or self.calls >= MAX_CALLS or monotonic() - self.started >= MAX_SECONDS:
             return []
@@ -75,7 +77,16 @@ class Search(BaseSearch):
                 allow_redirects=False,
                 timeout=(self.CONNECT_TIMEOUT, self.READ_TIMEOUT),
             )
-            if response.status_code in (401, 403, 429):
+            if response.status_code == 429:
+                retry_after = response.headers.get("Retry-After", "")
+                self._rate_limiter_record(success=False, retry_after=retry_after)
+                self.stopped = True
+                self.failures += 1
+                stats["errors"] += 1
+                elapsed = monotonic() - started
+                self._log_error(channel, Exception("429 rate limited"), elapsed, response.text[:200])
+                return []
+            if response.status_code in (401, 403):
                 self.stopped = True
             response.raise_for_status()
             data = response.json()
@@ -104,6 +115,7 @@ class Search(BaseSearch):
                 )
             stats["hits"] += len(results)
             self.failures = 0
+            self._rate_limiter_record(success=True)
             return results
         except requests.Timeout as error:
             self.failures += 1
@@ -111,6 +123,7 @@ class Search(BaseSearch):
             self.stopped |= self.failures >= self.TIMEOUT_FAILURE_THRESHOLD
             elapsed = monotonic() - started
             self._log_timeout(channel, self.failures)
+            self._rate_limiter_record(success=False)
             return []
         except (requests.RequestException, ValueError) as error:
             self.failures += 1
@@ -125,6 +138,7 @@ class Search(BaseSearch):
                 except Exception:
                     body = "<unreadable>"
             self._log_error(channel, error, elapsed, body)
+            self._rate_limiter_record(success=False)
             return []
 
     def reports(self) -> list[tuple[str, str]]:
@@ -242,8 +256,15 @@ def find_news(search: Search, day: date) -> list[dict[str, Any]]:
 
     for channel, query in news_queries(day):
         add_results(search.query(channel, query))
+    # Flush any buffered failed queries to Kilo via a single merged LLM call.
+    # This saves free-tier quota vs. one Kilo call per failed Qianfan query.
+    if hasattr(search, "flush_merged"):
+        merged_results = search.flush_merged()
+        add_results(merged_results)
     # A social post can point to a report elsewhere. Only that readable report
     # can enter the draft when the original post cannot be checked.
+    # 社交媒体跟进：把 wechat/douyin 的跟进主题合并为一次 web 查询，节省一次 API 调用。
+    followup_topics = []
     for platform in ("wechat", "douyin"):
         leads = [r for r in records.values() if r["channel"] == platform and len(r["text"]) >= 80]
         if not leads:
@@ -251,7 +272,10 @@ def find_news(search: Search, day: date) -> list[dict[str, Any]]:
         best = max(leads, key=lambda r: (r["published_on"], len(r["text"])))
         topic = re.sub(r"[#@].*| - 抖音$", "", best["title"])[:26]
         if len(topic) >= 5:
-            add_results(search.query("web", f"固始 {topic}"))
+            followup_topics.append(topic)
+    if followup_topics:
+        combined = " 或 ".join(followup_topics)[:30]
+        add_results(search.query("web", f"固始 {combined}"))
     rows = sorted(records.values(), key=lambda r: r["published_on"], reverse=True)
     # Bound network use even if the provider returns hundreds of results.
     with ThreadPoolExecutor(max_workers=6) as pool:
