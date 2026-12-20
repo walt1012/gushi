@@ -16,60 +16,29 @@ from gushi.config import (
     CONNECT_TIMEOUT as _CFG_CONNECT_TIMEOUT,
     READ_TIMEOUT as _CFG_READ_TIMEOUT,
     TIMEOUT_FAILURE_THRESHOLD as _CFG_TIMEOUT_FAILURE_THRESHOLD,
+    SEARCH_SYSTEM_PROMPT,
+    SITES,
+    USER_AGENT,
     RATE_LIMIT_BACKOFF,
     MAX_RETRY_AFTER_SECONDS,
     RATE_LIMITS,
 )
-from gushi.utils import RateLimiter, post_with_activity, ActivityTimeout
+from gushi.utils import (
+    ActivityTimeout,
+    RateLimiter,
+    channel_for,
+    clean,
+    post_with_activity,
+    public_url,
+)
 
 # Shared constants for all search providers
 MAX_CALLS = _CFG_MAX_CALLS
 MAX_SECONDS = _CFG_MAX_SECONDS
-USER_AGENT = "GushiLifeDigest/1.0 (https://github.com/walt1012/gushi)"
 
 # Stricter timeouts for GitHub Actions environment
 CONNECT_TIMEOUT = _CFG_CONNECT_TIMEOUT
-READ_TIMEOUT = _CFG_READ_TIMEOUT  # Reduced from 16 to 20 to allow slightly more time but fail faster on hang
-
-# Site configuration for channel-specific search
-SITES = {"wechat": "mp.weixin.qq.com", "douyin": "douyin.com"}
-
-# Shared utility functions
-def clean(value):
-    return " ".join(value.split()) if isinstance(value, str) else ""
-
-def public_url(raw):
-    """Accept only HTTPS web links with ordinary DNS names and no credentials."""
-    try:
-        url = re.sub(r"^http://", "https://", clean(raw)).split("#", 1)[0]
-        parsed = urlsplit(url)
-        if (
-            parsed.scheme != "https"
-            or parsed.netloc.lower() != parsed.hostname
-            or not re.fullmatch(r"[a-z0-9.-]+\.[a-z]{2,}", parsed.hostname or "")
-            or re.search(r'[\s<>\"\\]', url)
-        ):
-            return ""
-        return url
-    except ValueError:
-        return ""
-
-def channel_for(host):
-    for name, site in SITES.items():
-        if host == site or host.endswith("." + site):
-            return name
-    return "web"
-
-SEARCH_SYSTEM_PROMPT = (
-    "你是一个专注于河南省固始县本地新闻的中文搜索引擎。"
-    "用户会给出一个查询词，请返回 JSON 格式的搜索结果数组。"
-    "每个结果必须包含 url、title、snippet 三个字段。"
-    "url 必须是真实可访问的 HTTPS 链接，不要编造不存在的网址。"
-    "title 和 snippet 必须是中文，与固始县相关。"
-    "{site_hint}"
-    "如果不确定或没有相关结果，返回空数组 []。"
-    "输出只包含 JSON，不要包含 Markdown 代码块标记。"
-)
+READ_TIMEOUT = _CFG_READ_TIMEOUT
 
 HISTORY_SEARCH_SYSTEM_PROMPT = (
     "你是一位历史知识助手。根据用户给出的月日，列出这一天发生过的若干重大历史事件。"
@@ -89,7 +58,7 @@ class BaseSearch:
     # Override in subclass if different connect timeout needed
     CONNECT_TIMEOUT: float = CONNECT_TIMEOUT
     # Stop after N consecutive timeouts (default 3, matching other errors)
-    TIMEOUT_FAILURE_THRESHOLD: int = 3
+    TIMEOUT_FAILURE_THRESHOLD: int = _CFG_TIMEOUT_FAILURE_THRESHOLD
     # Number of retries for transient errors (timeout / 5xx)
     MAX_RETRIES: int = 1
 
