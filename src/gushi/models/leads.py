@@ -83,10 +83,10 @@ def editorial_pool(leads: list[dict], indices: list[int]) -> list[int]:
         if row.get("submitted"):
             pool.append(i)
             continue
-        if ROUTINE_PATTERN.search(row["title"]):
-            continue
         group = ""
-        if SNOW_PATTERN.search(row["title"]):
+        if ROUTINE_PATTERN.search(row["title"]):
+            group = "routine"
+        elif SNOW_PATTERN.search(row["title"]):
             group = "snow"
         elif "采购" in row["feed"]:
             group = "procurement"
