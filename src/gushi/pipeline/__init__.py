@@ -18,6 +18,7 @@ from gushi.config import (
     COVER_FILENAME,
 )
 from gushi.utils.env import get_env
+from gushi.utils.logging import get_logger
 from gushi.models.notices import Notice, confirmed_notices
 from gushi.models.leads import candidate_text, model_candidates, editorial_pool
 from gushi.story_history import StoryIndex, record, previous
@@ -38,6 +39,8 @@ from gushi.render import (
 from gushi.sources import load_list, collect, submitted_lead
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent.parent.parent
+
+logger = get_logger("pipeline")
 
 def review_text(checks, leads, problems, model_status, drafts, selected, candidates, excluded):
     lines = ["# 采集与核对", "", model_status, "", "## 栏目状态", ""]
@@ -76,24 +79,11 @@ def review_text(checks, leads, problems, model_status, drafts, selected, candida
     return "\n".join(lines) + "\n"
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument(
-        "--demo", action="store_true", help="Build the edition from the fixed-date sample stories"
-    )
-    parser.add_argument(
-        "--date", type=date.fromisoformat, help="Build for the specified date at local midnight"
-    )
-    parser.add_argument("--redraft", type=Path, help="Re-read a same-day candidate archive")
-    parser.add_argument("--story-history", type=Path, help="Selected stories from prior editions")
-    parser.add_argument("--out", type=Path, default=PROJECT_ROOT / "dist")
-    options = parser.parse_args()
-    if options.demo and options.date:
-        parser.error("--demo uses its own fixed date and cannot be combined with --date")
-    now = datetime.now(CHINA)
-    if options.demo or options.date:
-        day = date.fromisoformat(DEMO_DAY) if options.demo else options.date
-        now = datetime.combine(day, time.min, CHINA)
+def _load_confirmed(options, now):
+    """Load confirmed notices, apply story-history repeat filtering.
+
+    Returns (items, problems, seen_stories, prior, skipped_notices, records).
+    """
     if options.demo:
         confirmed = [Notice.from_input(row) for row in load_list(PROJECT_ROOT / "demo.json")]
         problems = []
@@ -117,7 +107,12 @@ def main():
         seen_stories.add(record(now.date(), item))
         if len(items) == ISSUE_STORY_TARGET:
             break
-    checks, leads, candidates = [], [], []
+    return items, problems, seen_stories, prior, skipped_notices, records
+
+
+def _run_search_phase(options, now, seen_stories, problems):
+    """Run fixed-source and LLM search, return (checks, leads, history, search_stats)."""
+    checks, leads = [], []
     history = DEMO_HISTORY if options.demo else None
     search_stats = {}
     if options.redraft and not options.demo:
@@ -125,6 +120,8 @@ def main():
 
         checks, leads, history = replay(options.redraft, now.date())
     elif not options.demo:
+        # 固定来源抓取在子线程中进行，主线程同时执行 Qianfan 搜索，
+        # 两者并行以节省总时长；max_workers=1 仅限制固定来源内部并发。
         with ThreadPoolExecutor(max_workers=1) as pool:
             fixed = pool.submit(collect, load_list(PROJECT_ROOT / "sources.json"), now.date())
             qianfan_news = Search(get_env("QIANFAN_API_KEY"))
@@ -184,6 +181,53 @@ def main():
                 search_stats[f"{label} {channel}"] = dict(stats)
     if not options.demo:
         leads.sort(key=lambda entry: entry.get("published_on", ""), reverse=True)
+    return checks, leads, history, search_stats
+
+
+def _run_editorial_phase(leads, items, now, seen_stories, options):
+    """Run candidate selection + editorial drafting.
+
+    Returns (drafts, model_status, pool, candidates).
+    """
+    if options.demo:
+        return {}, "This edition uses the manually written sample stories.", [], []
+    indices = model_candidates(leads, items, seen_stories)
+    candidates = [i for i in indices if not leads[i].get("submitted")]
+    pool = editorial_pool(leads, indices)
+    drafts, model_status = prepare_drafts(
+        leads,
+        items,
+        now.date(),
+        pool,
+        seen_stories=seen_stories,
+        gemini_key=get_env("GEMINI_API_KEY"),
+        openrouter_key=get_env("OPENROUTER_API_KEY"),
+        kilo_key=get_env("KILO_API_KEY"),
+    )
+    return drafts, model_status, pool, candidates
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--demo", action="store_true", help="Build the edition from the fixed-date sample stories"
+    )
+    parser.add_argument(
+        "--date", type=date.fromisoformat, help="Build for the specified date at local midnight"
+    )
+    parser.add_argument("--redraft", type=Path, help="Re-read a same-day candidate archive")
+    parser.add_argument("--story-history", type=Path, help="Selected stories from prior editions")
+    parser.add_argument("--out", type=Path, default=PROJECT_ROOT / "dist")
+    options = parser.parse_args()
+    if options.demo and options.date:
+        parser.error("--demo uses its own fixed date and cannot be combined with --date")
+    now = datetime.now(CHINA)
+    if options.demo or options.date:
+        day = date.fromisoformat(DEMO_DAY) if options.demo else options.date
+        now = datetime.combine(day, time.min, CHINA)
+    items, problems, seen_stories, prior, skipped_notices, records = _load_confirmed(options, now)
+    checks, leads, history, search_stats = _run_search_phase(options, now, seen_stories, problems)
+    if not options.demo:
         raw = get_env("DIGEST_NOTICE_TEXT")
         try:
             clip = submitted_lead(raw, get_env("DIGEST_NOTICE_URL"))
@@ -192,22 +236,9 @@ def main():
             problems.append("The submitted notice link is invalid. The notice text was kept.")
         if clip:
             leads.insert(0, clip)
-    if options.demo:
-        drafts, model_status = {}, "This edition uses the manually written sample stories."
-    else:
-        indices = model_candidates(leads, items, seen_stories)
-        candidates = [i for i in indices if not leads[i].get("submitted")]
-        pool = editorial_pool(leads, indices)
-        drafts, model_status = prepare_drafts(
-            leads,
-            items,
-            now.date(),
-            pool,
-            seen_stories=seen_stories,
-            gemini_key=get_env("GEMINI_API_KEY"),
-            openrouter_key=get_env("OPENROUTER_API_KEY"),
-            kilo_key=get_env("KILO_API_KEY"),
-        )
+    drafts, model_status, pool, candidates = _run_editorial_phase(
+        leads, items, now, seen_stories, options
+    )
     model_items, selected = draft_stories(leads, drafts, items)
     editorial_failed = (
         len(items) < ISSUE_STORY_TARGET
@@ -300,13 +331,18 @@ def main():
         + "\n",
         encoding="utf-8",
     )
-    print(
-        f"Edition {now.date()} · {len(items)} stories ({len(model_items)} model drafts) · {len(candidates)} candidates · {len(leads)} leads"
+    logger.info(
+        "Edition %s · %d stories (%d model drafts) · %d candidates · %d leads",
+        now.date(),
+        len(items),
+        len(model_items),
+        len(candidates),
+        len(leads),
     )
     for provider, count in providers.items():
-        print(f"Drafts by {provider} · {count}")
+        logger.info("Drafts by %s · %d", provider, count)
     for name, status in checks:
-        print(f"{name} · {status}")
+        logger.info("%s · %s", name, status)
 
 
 if __name__ == "__main__":

@@ -47,13 +47,16 @@ class StoryIndex:
 def previous(records: list[dict[str, Any]], day: Any) -> list[dict[str, Any]]:
     from datetime import date, timedelta
 
-    return [
-        r
-        for r in records
-        if day - timedelta(days=HISTORY_WINDOW_DAYS)
-        <= date.fromisoformat(r["day"])
-        < day
-    ]
+    result = []
+    for r in records:
+        try:
+            day_value = date.fromisoformat(r["day"])
+        except (ValueError, KeyError, TypeError):
+            # 归档数据损坏：跳过该条目，不中断整体重建。
+            continue
+        if day - timedelta(days=HISTORY_WINDOW_DAYS) <= day_value < day:
+            result.append(r)
+    return result
 
 
 def record(day: Any, item: Any, source: dict[str, Any] | None = None) -> dict[str, Any]:

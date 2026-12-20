@@ -14,6 +14,7 @@ from pathlib import Path
 import requests
 
 from gushi.utils.env import get_env
+from gushi.utils.logging import get_logger
 
 API = "https://api.weixin.qq.com/cgi-bin"
 IP_ECHO = "https://api.ipify.org"
@@ -25,6 +26,8 @@ RETRYABLE_ERRORS = {
     42001,
     42002,
 }  # 40164=invalid ip, 40014=invalid token, 40125=invalid appsecret, 42001/42002=token expired
+
+logger = get_logger("wechat_draft")
 
 
 @functools.lru_cache(maxsize=1)
@@ -51,7 +54,7 @@ def wechat_request(endpoint, *, max_retries=3, base_delay=5, **options):
     Logs egress IP on first attempt and on each retry for 40164.
     """
     egress_ip = get_egress_ip()
-    print(f"[wechat] egress IP: {egress_ip} → {endpoint}")
+    logger.info("[wechat] egress IP: %s → %s", egress_ip, endpoint)
 
     for attempt in range(1, max_retries + 1):
         try:
@@ -83,10 +86,14 @@ def wechat_request(endpoint, *, max_retries=3, base_delay=5, **options):
         # Log IP on every retryable error for diagnostics
         if errcode in RETRYABLE_ERRORS and attempt < max_retries:
             current_ip = get_egress_ip()
-            print(
-                f"[wechat] WeChat error {errcode} (attempt {attempt}/{max_retries}); egress IP now: {current_ip}"
+            logger.warning(
+                "[wechat] WeChat error %d (attempt %d/%d); egress IP now: %s",
+                errcode,
+                attempt,
+                max_retries,
+                current_ip,
             )
-            print(f"[wechat] Waiting {base_delay}s before retry...")
+            logger.warning("[wechat] Waiting %ds before retry...", base_delay)
             time.sleep(base_delay)
             continue
 
@@ -119,7 +126,7 @@ def upload_cover(path, token):
         raise RuntimeError(
             "The cover upload returned no media ID. Check the WeChat material library before retrying."
         )
-    print(f"Cover uploaded. Material ID: {media_id}")
+    logger.info("Cover uploaded. Material ID: %s", media_id)
     return media_id
 
 
@@ -161,7 +168,7 @@ def create_draft(path):
     token = wechat_post("stable_token", credentials)["access_token"]
     media_id = draft_with_title(edition["title"], token)
     if media_id:
-        print("This edition is already in the WeChat draft box.")
+        logger.info("This edition is already in the WeChat draft box.")
         return
     thumb = upload_cover(path.with_name("cover.jpg"), token)
     article = {
@@ -189,7 +196,7 @@ def create_draft(path):
         + "\n",
         encoding="utf-8",
     )
-    print("Edition synced to the WeChat draft box.")
+    logger.info("Edition synced to the WeChat draft box.")
 
 
 def main():

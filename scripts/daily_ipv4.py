@@ -13,11 +13,14 @@ import requests
 
 from gushi.utils.env import get_env
 from gushi.utils.exceptions import NoIPv4Ranges
+from gushi.utils.logging import get_logger
 
 GITHUB_META = "https://api.github.com/meta"
 IP_PROBE = "https://api.ipify.org"
 IP_SNAPSHOT = Path(__file__).resolve().with_name("github-actions-ipv4.json")
 IPV4_VERSION = 4
+
+logger = get_logger("daily_ipv4")
 
 
 def observed_runner_ipv4(session):
@@ -30,7 +33,7 @@ def observed_runner_ipv4(session):
         if address.is_global:
             return str(address)
     except (requests.RequestException, ValueError):
-        print("The current runner's public IPv4 probe was unavailable.")
+        logger.warning("The current runner's public IPv4 probe was unavailable.")
     return None
 
 
@@ -60,9 +63,13 @@ def update_ipv4_snapshot(session, checked_at):
     allowlist = IP_SNAPSHOT.with_suffix(".txt")
     lines = [cidr.removesuffix("/32") for cidr in cidrs]
     previous = allowlist.read_text(encoding="ascii").splitlines() if allowlist.exists() else []
-    print(f"GitHub all-category IPv4 ranges: {len(ipv4)} source ranges, {len(lines)} merged.")
+    logger.info(
+        "GitHub all-category IPv4 ranges: %d source ranges, %d merged.",
+        len(ipv4),
+        len(lines),
+    )
     if previous == lines:
-        print("IPv4 allowlist unchanged.")
+        logger.info("IPv4 allowlist unchanged.")
         return
 
     snapshot = {

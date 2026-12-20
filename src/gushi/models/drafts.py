@@ -44,6 +44,7 @@ from gushi.utils import (
     ActivityTimeout,
     RateLimiter,
     clean,
+    get_logger,
     get_env,
     parse_models,
     post_with_activity,
@@ -52,6 +53,7 @@ from gushi.utils import (
 
 # Per-endpoint rate limiter cache for editorial (draft) API calls.
 _EDITORIAL_RATE_LIMITERS: dict[str, RateLimiter] = {}
+logger = get_logger("drafts")
 
 
 def _get_rate_limiter(endpoint: str) -> RateLimiter:
@@ -175,6 +177,8 @@ def prepare_drafts(
     if not gemini_key and not openrouter_key and not kilo_key:
         return {}, "No editorial API key configured. The original reports are listed below."
     remaining = ISSUE_STORY_TARGET - len(confirmed)
+    # 只在还有编辑名额时才把非投稿条目拉入 LLM 批次；remaining == 0 时
+    # 仅保留 submitted（人工提交）条目，避免浪费一次完整的多 Provider 调用。
     batch = {
         i: {
             "id": i,
@@ -185,7 +189,7 @@ def prepare_drafts(
             "submitted": bool(leads[i].get("submitted")),
         }
         for i in indices
-        if remaining or leads[i].get("submitted")
+        if leads[i].get("submitted") or remaining > 0
     }
     if not batch:
         return (
@@ -307,7 +311,12 @@ def prepare_drafts(
                     payload,
                     provider=provider,
                 )
-                print(f"{provider} | editorial | attempt | model={model} | status={status}", flush=True)
+                logger.info(
+                    "%s | editorial | attempt | model=%s | status=%s",
+                    provider,
+                    model,
+                    status,
+                )
                 attempts.append(f"- {provider} · `{model}` · {status}")
                 for index, draft in drafts.items():
                     if not batch[index]["submitted"]:

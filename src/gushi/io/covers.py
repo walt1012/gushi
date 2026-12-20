@@ -11,6 +11,7 @@ from bs4 import BeautifulSoup
 
 from gushi.render import ASSETS, cover_for
 from gushi.utils.exceptions import DigestError
+from gushi.utils.logging import get_logger
 
 COMMONS_API = "https://commons.wikimedia.org/w/api.php"
 MAX_COVER_BYTES = 2 * 1024 * 1024
@@ -22,6 +23,8 @@ LANDSCAPE_SUBJECTS = re.compile(
     r"史河|淮河|水库|渡口|公园|日落|油菜花|大桥|广场|街景",
     re.IGNORECASE,
 )
+
+logger = get_logger("covers")
 
 
 def write_json(path, data):
@@ -166,7 +169,7 @@ def update_weekly_covers(session, today):
     week = monday.isoformat()
     batches = catalog.setdefault("weeks", {})
     if week in batches:
-        print(f"The cover batch for {week} is already set.")
+        logger.info("The cover batch for %s is already set.", week)
         return
     previous = [cover_for(monday - timedelta(days=i))["file"] for i in range(1, 8)]
     weekly_photos = catalog.setdefault("weekly_photos", [])
@@ -177,7 +180,9 @@ def update_weekly_covers(session, today):
             weekly_photos.append(cover)
             batch.append(cover["file"])
     except (requests.RequestException, KeyError, ValueError) as error:
-        print(f"Wikimedia cover refresh was unavailable ({type(error).__name__}).")
+        logger.warning(
+            "Wikimedia cover refresh was unavailable (%s).", type(error).__name__
+        )
     new_count = len(batch)
     available = [
         photo["file"] for photo in catalog["rotation"] + weekly_photos if photo["file"] not in batch
@@ -188,7 +193,11 @@ def update_weekly_covers(session, today):
         raise DigestError("The cover catalog could not supply seven different photos.")
     batches[week] = batch
     write_json(path, catalog)
-    print(f"Prepared seven daily covers for the week of {week}, including {new_count} new photos.")
+    logger.info(
+        "Prepared seven daily covers for the week of %s, including %d new photos.",
+        week,
+        new_count,
+    )
 
 
 def main():

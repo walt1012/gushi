@@ -27,6 +27,7 @@ from gushi.utils import (
     RateLimiter,
     channel_for,
     clean,
+    get_logger,
     post_with_activity,
     public_url,
 )
@@ -75,6 +76,7 @@ class BaseSearch:
             max_rpm=int(rl_cfg["max_rpm"]),
             min_interval=float(rl_cfg["min_interval"]),
         )
+        self.logger = get_logger(self.PROVIDER_NAME or self.__class__.__name__)
 
     def _rate_limiter_acquire(self) -> None:
         """Sleep if needed to stay under the endpoint's RPM quota."""
@@ -118,22 +120,33 @@ class BaseSearch:
         """Unified error logging. Subclasses can override for extra fields."""
         response = getattr(error, "response", None)
         code = getattr(response, "status_code", None) if response else None
-        print(
-            f"{self.PROVIDER_NAME} | {channel} | search_failed | "
-            f"code={code} | type={type(error).__name__} | elapsed={elapsed:.1f}s | body={body!r}"
+        self.logger.error(
+            "%s | %s | search_failed | code=%s | type=%s | elapsed=%.1fs | body=%r",
+            self.PROVIDER_NAME,
+            channel,
+            code,
+            type(error).__name__,
+            elapsed,
+            body,
         )
 
     def _log_info(self, channel: str, detail: str, elapsed: float) -> None:
         """Unified info logging for successful requests."""
-        print(
-            f"{self.PROVIDER_NAME} | {channel} | search_ok | "
-            f"{detail} | elapsed={elapsed:.1f}s"
+        self.logger.info(
+            "%s | %s | search_ok | %s | elapsed=%.1fs",
+            self.PROVIDER_NAME,
+            channel,
+            detail,
+            elapsed,
         )
 
     def _log_timeout(self, channel: str, failures: int) -> None:
         """Unified timeout logging."""
-        print(
-            f"{self.PROVIDER_NAME} | {channel} | search_timeout | failures={failures}"
+        self.logger.warning(
+            "%s | %s | search_timeout | failures=%d",
+            self.PROVIDER_NAME,
+            channel,
+            failures,
         )
 
     def _parse_history_results(self, content: str | dict | Any) -> list[dict[str, Any]]:
@@ -266,7 +279,24 @@ class BaseSearch:
                     self._log_error(channel, error=Exception("429 rate limited"), elapsed=elapsed, body=body)
                     return []
                 if status_code in (401, 403):
+                    # 授权/权限错误直接停止该 provider，不再进入通用重试分支。
                     self.stopped = True
+                    self.failures += 1
+                    stats["errors"] = stats.get("errors", 0) + 1
+                    elapsed = monotonic() - started
+                    body = ""
+                    try:
+                        body = response.text[:200]
+                    except Exception:
+                        body = "<unreadable>"
+                    self._log_error(
+                        channel,
+                        error=Exception(f"HTTP {status_code}"),
+                        elapsed=elapsed,
+                        body=body,
+                    )
+                    self._rate_limiter_record(success=False)
+                    return []
                 response.raise_for_status()
                 content = self._parse_response(response)
                 results = self._parse_results(content, channel)

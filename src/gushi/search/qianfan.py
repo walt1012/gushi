@@ -298,6 +298,10 @@ def find_news(search: Search, day: date) -> list[dict[str, Any]]:
     if followup_topics:
         combined = " 或 ".join(followup_topics)[:30]
         add_results(search.query("web", f"固始 {combined}"))
+        # follow-up 查询若由 FallbackSearch 缓冲，在此再 flush 一次，避免
+        # 跟进结果被丢弃而不进入候选池。
+        if hasattr(search, "flush_merged"):
+            add_results(search.flush_merged())
     rows = sorted(records.values(), key=lambda r: r["published_on"], reverse=True)
     # Bound network use even if the provider returns hundreds of results.
     session = requests.Session()
