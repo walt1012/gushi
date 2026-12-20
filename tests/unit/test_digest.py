@@ -43,6 +43,8 @@ def report(title, url, text, published="2026-12-15"):
 @patch("gushi.models.drafts.requests.post")
 class EditorialProviderTests(unittest.TestCase):
     def setUp(self):
+        from gushi.models.drafts import reset_rate_limiters
+        reset_rate_limiters()
         config = patch.dict(
             "os.environ", {"GEMINI_MODELS": "gemini-3.8-flash", "OPENROUTER_MODELS": ""}
         )
@@ -179,7 +181,8 @@ class EditorialProviderTests(unittest.TestCase):
     def test_rate_limit_timeout_and_malformed_response_fail_over(self, post):
         limited = Mock(status_code=429)
         limited.raise_for_status.side_effect = requests.HTTPError(response=limited)
-        for failure in [limited, requests.Timeout(), Mock(status_code=200)]:
+        ok_reply = self.reply(self.rows)
+        for failure in [limited, requests.Timeout(), ok_reply]:
             with self.subTest(failure=failure):
                 post.reset_mock()
                 post.side_effect = [failure, self.reply(self.rows)]

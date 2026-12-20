@@ -51,6 +51,11 @@ def _get_rate_limiter(endpoint: str) -> RateLimiter:
         )
         _EDITORIAL_RATE_LIMITERS[endpoint] = limiter
     return limiter
+
+
+def reset_rate_limiters() -> None:
+    """Reset all per-endpoint rate limiters (for testing)."""
+    _EDITORIAL_RATE_LIMITERS.clear()
 from gushi.utils import clean, get_env, parse_models, story_title_key
 from gushi.models.notices import Notice
 from gushi.story_history import StoryIndex
