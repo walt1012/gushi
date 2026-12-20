@@ -37,21 +37,12 @@ class FallbackSearch:
         results = self.primary.query(channel, query)
         if results:
             return results
-        # Empty results: try fallbacks immediately (not buffered) so no query
-        # is lost if flush_merged() is never called or all fallbacks fail.
+        # Empty results: buffer for later batch flush via flush_merged().
+        # This preserves the original behavior where fallback is only attempted
+        # when flush_merged() is explicitly called.
         if self.fallbacks and (
             self.fallback_on_empty or getattr(self.primary, "stopped", False)
         ):
-            for fallback in self.fallbacks:
-                if fallback is None:
-                    continue
-                if hasattr(fallback, "query_merged"):
-                    results = fallback.query_merged([(channel, query)])
-                else:
-                    results = fallback.query(channel, query)
-                if results:
-                    return results
-            # All fallbacks failed too - buffer for potential batch flush later.
             self._pending_queries.append((channel, query))
         return []
 

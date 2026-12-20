@@ -1,5 +1,8 @@
 """Draft data model and editorial processing."""
 
+
+from __future__ import annotations
+
 import json
 import re
 from dataclasses import dataclass
@@ -9,32 +12,43 @@ from typing import Any
 import requests
 
 from gushi.config import (
-    ISSUE_STORY_TARGET,
-    EVIDENCE_LEN_MIN,
-    EVIDENCE_LEN_MAX,
-    HEADLINE_LEN_MIN,
-    HEADLINE_LEN_MAX,
-    PARAGRAPHS_MIN,
-    PARAGRAPHS_MAX,
-    PARAGRAPH_LEN_MAX,
     DEFAULT_EDITORIAL_PROVIDER_ORDER,
     DEFAULT_GEMINI_MODELS,
-    GEMINI_ENDPOINT,
-    OPENROUTER_ENDPOINT,
-    KILO_ENDPOINT,
-    NEMOTRON_ULTRA_MODEL,
-    OPENROUTER_MODELS,
-    KILO_MODELS,
-    MAX_RETRY_AFTER_SECONDS,
-    EDITORIAL_MAX_TOKENS,
     EDITORIAL_BATCH_SIZE,
     EDITORIAL_CONNECT_TIMEOUT,
     EDITORIAL_MAX_RETRIES,
+    EDITORIAL_MAX_TOKENS,
     EDITORIAL_TOTAL_TIMEOUT_SECONDS,
+    EVIDENCE_LEN_MAX,
+    EVIDENCE_LEN_MIN,
+    GEMINI_ENDPOINT,
+    HEADLINE_LEN_MAX,
+    HEADLINE_LEN_MIN,
+    ISSUE_STORY_TARGET,
+    KILO_ENDPOINT,
+    KILO_MODELS,
+    MAX_RETRY_AFTER_SECONDS,
+    NEMOTRON_ULTRA_MODEL,
+    OPENROUTER_ENDPOINT,
+    OPENROUTER_MODELS,
+    PARAGRAPH_LEN_MAX,
+    PARAGRAPHS_MAX,
+    PARAGRAPHS_MIN,
     RATE_LIMIT_BACKOFF,
     RATE_LIMITS,
 )
-from gushi.utils import RateLimiter, post_with_activity, ActivityTimeout
+from gushi.models.leads import candidate_text
+from gushi.models.notices import Notice
+from gushi.story_history import StoryIndex
+from gushi.utils import (
+    ActivityTimeout,
+    RateLimiter,
+    clean,
+    get_env,
+    parse_models,
+    post_with_activity,
+    story_title_key,
+)
 
 # Per-endpoint rate limiter cache for editorial (draft) API calls.
 _EDITORIAL_RATE_LIMITERS: dict[str, RateLimiter] = {}
@@ -56,10 +70,6 @@ def _get_rate_limiter(endpoint: str) -> RateLimiter:
 def reset_rate_limiters() -> None:
     """Reset all per-endpoint rate limiters (for testing)."""
     _EDITORIAL_RATE_LIMITERS.clear()
-from gushi.utils import clean, get_env, parse_models, story_title_key
-from gushi.models.notices import Notice
-from gushi.story_history import StoryIndex
-from gushi.models.leads import candidate_text
 
 
 @dataclass
@@ -237,7 +247,7 @@ def prepare_drafts(
     repeated = set()
     editorial_started = monotonic()
     for provider, endpoint, key, model, effort in editorial_models(
-        gemini_key, openrouter_key, kilo_key
+        gemini_key, openrouter_key, kilo_key,
     ):
             # Global timeout guard: stop trying more providers if we've spent too long.
             if monotonic() - editorial_started >= EDITORIAL_TOTAL_TIMEOUT_SECONDS:
@@ -334,6 +344,145 @@ def prepare_drafts(
     return best, "\n".join(attempts)
 
 
+def _send_draft_request(
+    http_session: requests.Session,
+    endpoint: str,
+    key: str,
+    request: dict,
+    limiter: RateLimiter,
+    started: float,
+    attempt: int,
+    max_attempts: int,
+) -> tuple[requests.Response | None, str | None]:
+    """Send a single draft request with rate limiting and retry logic.
+
+    Returns (response, error_message). If error_message is not None, the caller
+    should return immediately.
+    """
+    last_attempt = attempt + 1 == max_attempts
+    limiter_wait = limiter.acquire()
+    if limiter_wait > 0:
+        sleep(limiter_wait)
+    try:
+        response = post_with_activity(
+            http_session,
+            endpoint,
+            headers={"Authorization": f"Bearer {key}"},
+            json=request,
+            allow_redirects=False,
+            max_total=120.0,
+            idle_timeout=10.0,
+            connect_timeout=EDITORIAL_CONNECT_TIMEOUT,
+        )
+    except ActivityTimeout:
+        limiter.record(success=False)
+        if last_attempt:
+            return None, "Request timed out"
+        sleep(RATE_LIMIT_BACKOFF[min(attempt, len(RATE_LIMIT_BACKOFF) - 1)])
+        return None, ""
+    except (requests.Timeout, requests.ConnectionError):
+        limiter.record(success=False)
+        if last_attempt:
+            return None, "Request timed out"
+        sleep(RATE_LIMIT_BACKOFF[min(attempt, len(RATE_LIMIT_BACKOFF) - 1)])
+        return None, ""
+    status_code = getattr(response, "status_code", 0)
+    try:
+        status_code = int(status_code)
+    except (TypeError, ValueError):
+        status_code = 0
+    if status_code == 429:
+        retry_after_raw = response.headers.get("Retry-After", "")
+        retry_after = str(retry_after_raw) if retry_after_raw else ""
+        limiter.record(success=False, retry_after=retry_after)
+        if last_attempt:
+            return None, "HTTP 429"
+        if retry_after and retry_after.isdecimal():
+            delay = min(int(retry_after), MAX_RETRY_AFTER_SECONDS)
+        else:
+            delay = RATE_LIMIT_BACKOFF[min(attempt, len(RATE_LIMIT_BACKOFF) - 1)]
+        if delay > 0:
+            sleep(delay)
+        return None, ""
+    if last_attempt or status_code not in (429, 502, 503, 504):
+        limiter.record(success=True)
+        return response, ""
+    retry_after_raw = response.headers.get("Retry-After", "")
+    retry_after = str(retry_after_raw) if retry_after_raw else ""
+    if retry_after and (
+        not retry_after.isdecimal() or int(retry_after) > MAX_RETRY_AFTER_SECONDS
+    ):
+        return None, ""
+    sleep(int(retry_after or "4"))
+    return None, ""
+
+
+def _parse_draft_response(
+    response: requests.Response,
+    request: dict,
+    batch: dict[int, dict],
+) -> tuple[dict[int, dict], str]:
+    """Parse and validate a draft API response."""
+    try:
+        body = response.text[:300]
+    except Exception:
+        body = "<unreadable>"
+    response.raise_for_status()
+    reply = response.json()
+    if reply.get("error"):
+        error_code = reply["error"].get("code")
+        detail = f" ({error_code})" if type(error_code) is int else ""
+        return {}, f"API error{detail}"
+    choice = reply["choices"][0]
+    try:
+        message = choice["message"]
+        if "tool_choice" in request:
+            function = message["tool_calls"][0]["function"]
+            if function["name"] != request["tool_choice"]["function"]["name"]:
+                raise ValueError("Unexpected draft function")
+            content = function["arguments"]
+        else:
+            content = message["content"]
+        returned = json.loads(content)["items"]
+    except (IndexError, KeyError, TypeError, ValueError):
+        if choice.get("finish_reason") == "length":
+            return {}, "Output limit reached"
+        raise
+    drafts = {}
+    for row in returned:
+        if not isinstance(row, dict):
+            continue
+        index = row.get("id")
+        if type(index) is not int or index not in batch or index in drafts:
+            continue
+        evidence = clean(row.get("evidence"))
+        headline = story_title_key(row.get("headline"))
+        paragraphs = row.get("paragraphs")
+        if not isinstance(paragraphs, list):
+            continue
+        paragraphs = [clean_draft_copy(clean(p), batch[index]["body"]) for p in paragraphs]
+        paragraphs = [p for p in paragraphs if p]
+        if (
+            EVIDENCE_LEN_MIN <= len(evidence) <= EVIDENCE_LEN_MAX
+            and _normalize_for_match(evidence) in _normalize_for_match(batch[index]["body"])
+            and HEADLINE_LEN_MIN <= len(headline) <= HEADLINE_LEN_MAX
+            and PARAGRAPHS_MIN <= len(paragraphs) <= PARAGRAPHS_MAX
+            and all(1 <= len(p) <= PARAGRAPH_LEN_MAX for p in paragraphs)
+            and supported_details(headline, paragraphs, batch[index])
+        ):
+            drafts[index] = {
+                "headline": headline,
+                "paragraphs": paragraphs,
+                "evidence": evidence,
+            }
+    if not drafts:
+        return {}, "No drafts passed the source excerpt check"
+    status = f"Drafted {len(drafts)} stories with source excerpts for review"
+    if model := clean(reply.get("model")):
+        status += f" · Model used {model}"
+    return drafts, status
+
+
 def drafts_from_chat(
     batch: dict[int, dict],
     endpoint: str,
@@ -352,136 +501,14 @@ def drafts_from_chat(
             # Global timeout guard: stop retrying if we've spent too long.
             if monotonic() - started >= EDITORIAL_TOTAL_TIMEOUT_SECONDS:
                 return {}, "Editorial total timeout reached"
-            last_attempt = attempt + 1 == max_attempts
-            # Enforce per-endpoint RPM quota before issuing the request.
-            limiter_wait = limiter.acquire()
-            if limiter_wait > 0:
-                sleep(limiter_wait)
-            try:
-                response = post_with_activity(
-                    http_session,
-                    endpoint,
-                    headers={"Authorization": f"Bearer {key}"},
-                    json=request,
-                    allow_redirects=False,
-                    max_total=120.0,
-                    idle_timeout=10.0,
-                    connect_timeout=EDITORIAL_CONNECT_TIMEOUT,
-                )
-            except ActivityTimeout as error:
-                limiter.record(success=False)
-                if last_attempt:
-                    return {}, "Request timed out"
-                sleep(
-                    RATE_LIMIT_BACKOFF[
-                        min(attempt, len(RATE_LIMIT_BACKOFF) - 1)
-                    ]
-                )
+            response, error = _send_draft_request(
+                http_session, endpoint, key, request, limiter, started, attempt, max_attempts
+            )
+            if error:
+                return {}, error
+            if response is None:
                 continue
-            except (requests.Timeout, requests.ConnectionError) as error:
-                limiter.record(success=False)
-                if last_attempt:
-                    return {}, "Request timed out"
-                sleep(
-                    RATE_LIMIT_BACKOFF[
-                        min(attempt, len(RATE_LIMIT_BACKOFF) - 1)
-                    ]
-                )
-                continue
-            status_code = getattr(response, "status_code", 0)
-            try:
-                status_code = int(status_code)
-            except (TypeError, ValueError):
-                status_code = 0
-            if status_code == 429:
-                retry_after_raw = response.headers.get("Retry-After", "")
-                retry_after = str(retry_after_raw) if retry_after_raw else ""
-                limiter.record(success=False, retry_after=retry_after)
-                if last_attempt:
-                    body = ""
-                    try:
-                        body = response.text[:300]
-                    except Exception:
-                        body = "<unreadable>"
-                    return {}, f"HTTP 429"
-                if retry_after and retry_after.isdecimal():
-                    delay = min(int(retry_after), MAX_RETRY_AFTER_SECONDS)
-                else:
-                    delay = RATE_LIMIT_BACKOFF[
-                        min(attempt, len(RATE_LIMIT_BACKOFF) - 1)
-                    ]
-                if delay > 0:
-                    sleep(delay)
-                continue
-            if last_attempt or status_code not in (429, 502, 503, 504):
-                limiter.record(success=True)
-                break
-            retry_after_raw = response.headers.get("Retry-After", "")
-            retry_after = str(retry_after_raw) if retry_after_raw else ""
-            if retry_after and (
-                not retry_after.isdecimal() or int(retry_after) > MAX_RETRY_AFTER_SECONDS
-            ):
-                break
-            sleep(int(retry_after or "4"))
-        body = ""
-        try:
-            body = response.text[:300]
-        except Exception:
-            body = "<unreadable>"
-        response.raise_for_status()
-        reply = response.json()
-        if reply.get("error"):
-            error_code = reply["error"].get("code")
-            detail = f" ({error_code})" if type(error_code) is int else ""
-            return {}, f"API error{detail}"
-        choice = reply["choices"][0]
-        try:
-            message = choice["message"]
-            if "tool_choice" in request:
-                function = message["tool_calls"][0]["function"]
-                if function["name"] != request["tool_choice"]["function"]["name"]:
-                    raise ValueError("Unexpected draft function")
-                content = function["arguments"]
-            else:
-                content = message["content"]
-            returned = json.loads(content)["items"]
-        except (IndexError, KeyError, TypeError, ValueError):
-            if choice.get("finish_reason") == "length":
-                return {}, "Output limit reached"
-            raise
-        drafts = {}
-        for row in returned:
-            if not isinstance(row, dict):
-                continue
-            index = row.get("id")
-            if type(index) is not int or index not in batch or index in drafts:
-                continue
-            evidence = clean(row.get("evidence"))
-            headline = story_title_key(row.get("headline"))
-            paragraphs = row.get("paragraphs")
-            if not isinstance(paragraphs, list):
-                continue
-            paragraphs = [clean_draft_copy(clean(p), batch[index]["body"]) for p in paragraphs]
-            paragraphs = [p for p in paragraphs if p]
-            if (
-                EVIDENCE_LEN_MIN <= len(evidence) <= EVIDENCE_LEN_MAX
-                and _normalize_for_match(evidence) in _normalize_for_match(batch[index]["body"])
-                and HEADLINE_LEN_MIN <= len(headline) <= HEADLINE_LEN_MAX
-                and PARAGRAPHS_MIN <= len(paragraphs) <= PARAGRAPHS_MAX
-                and all(1 <= len(p) <= PARAGRAPH_LEN_MAX for p in paragraphs)
-                and supported_details(headline, paragraphs, batch[index])
-            ):
-                drafts[index] = {
-                    "headline": headline,
-                    "paragraphs": paragraphs,
-                    "evidence": evidence,
-                }
-        if not drafts:
-            return {}, "No drafts passed the source excerpt check"
-        status = f"Drafted {len(drafts)} stories with source excerpts for review"
-        if model := clean(reply.get("model")):
-            status += f" · Model used {model}"
-        return drafts, status
+            return _parse_draft_response(response, request, batch)
     except requests.HTTPError as error:
         body = ""
         try:
@@ -494,7 +521,7 @@ def drafts_from_chat(
         return {}, "Request timed out"
     except requests.RequestException:
         return {}, "Network request failed"
-    except (AttributeError, KeyError, IndexError, TypeError, ValueError):
+    except (AttributeError, KeyError, IndexError, TypeError, ValueError, StopIteration):
         return {}, "The response did not contain parseable drafts"
 
 

@@ -136,10 +136,15 @@ class BaseSearch:
             f"{self.PROVIDER_NAME} | {channel} | search_timeout | failures={failures}"
         )
 
-    def _parse_history_results(self, content: str) -> list[dict[str, Any]]:
+    def _parse_history_results(self, content: str | dict | Any) -> list[dict[str, Any]]:
         try:
-            parsed = json.loads(content)
-        except json.JSONDecodeError:
+            if isinstance(content, dict):
+                parsed = content
+            elif isinstance(content, str):
+                parsed = json.loads(content)
+            else:
+                return []
+        except (json.JSONDecodeError, TypeError):
             return []
 
         items = parsed.get("events", []) if isinstance(parsed, dict) else parsed
