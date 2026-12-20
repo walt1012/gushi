@@ -4,8 +4,7 @@ import re
 import unicodedata
 from urllib.parse import parse_qsl, urlencode, urlsplit
 
-# Site configuration for channel-specific search
-SITES = {"wechat": "mp.weixin.qq.com", "douyin": "douyin.com"}
+from gushi.config import SITES
 
 
 def clean(value):

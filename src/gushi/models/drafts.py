@@ -15,6 +15,7 @@ from gushi.config import (
     PARAGRAPHS_MIN,
     PARAGRAPHS_MAX,
     PARAGRAPH_LEN_MAX,
+    DEFAULT_EDITORIAL_PROVIDER_ORDER,
     DEFAULT_GEMINI_MODELS,
     GEMINI_ENDPOINT,
     OPENROUTER_ENDPOINT,
@@ -48,7 +49,7 @@ def _get_rate_limiter(endpoint: str) -> RateLimiter:
         )
         _EDITORIAL_RATE_LIMITERS[endpoint] = limiter
     return limiter
-from gushi.utils import get_env, clean, story_title_key
+from gushi.utils import clean, get_env, parse_models, story_title_key
 from gushi.models.notices import Notice
 from gushi.story_history import StoryIndex
 from gushi.models.leads import candidate_text
@@ -74,15 +75,14 @@ class DraftBatch:
 
 
 def configured_models(value: str, defaults: tuple) -> tuple[str, ...]:
-    models = [model for model in re.split(r"[\s,，;；]+", value.strip()) if model]
-    return tuple(dict.fromkeys(models)) or defaults
+    return tuple(parse_models(value)) or defaults
 
 
 def _editorial_provider_order() -> list[str]:
     raw = get_env("EDITORIAL_PROVIDER_ORDER", "")
     if raw:
-        return [p.strip() for p in re.split(r"[\s,，;；]+", raw) if p.strip()]
-    return ["Kilo", "Google AI Studio", "OpenRouter"]
+        return [provider.strip() for provider in re.split(r"[\s,，;；]+", raw) if provider.strip()]
+    return list(DEFAULT_EDITORIAL_PROVIDER_ORDER)
 
 
 def editorial_models(gemini_key: str, openrouter_key: str, kilo_key: str):

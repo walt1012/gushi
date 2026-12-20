@@ -9,21 +9,25 @@ from unittest.mock import Mock, patch
 
 import requests
 
-from digest import (
+from gushi.config import (
     DEFAULT_GEMINI_MODELS,
     GEMINI_ENDPOINT,
     KILO_ENDPOINT,
+    MODEL_CANDIDATE_LIMIT,
     OPENROUTER_ENDPOINT,
     OPENROUTER_MODELS,
+)
+from gushi.models.drafts import (
+    _editorial_provider_order,
     clean_draft_copy,
     editorial_models,
-    editorial_pool,
-    main,
-    model_candidates,
     prepare_drafts,
     supported_details,
 )
-from qianfan import MAX_CALLS, QUERIES, Search, find_news, news_queries, public_url
+from gushi.models.leads import editorial_pool, model_candidates
+from gushi.pipeline import main
+from gushi.search.base import MAX_CALLS, public_url
+from gushi.search.qianfan import QUERIES, Search, find_news, news_queries
 
 DAY = date(2026, 12, 16)
 
@@ -41,9 +45,20 @@ def report(title, url, text, published="2026-12-15"):
     }
 
 
-@patch("digest.requests.post")
+@patch("gushi.models.drafts.post_with_activity")
 class EditorialProviderTests(unittest.TestCase):
     def setUp(self):
+        limiter = Mock()
+        limiter.acquire.return_value = 0
+        rate_limit = patch("gushi.models.drafts._get_rate_limiter", return_value=limiter)
+        rate_limit.start()
+        self.addCleanup(rate_limit.stop)
+        sleep = patch("time.sleep")
+        sleep.start()
+        self.addCleanup(sleep.stop)
+        retries = patch("gushi.models.drafts.EDITORIAL_MAX_RETRIES", 0)
+        retries.start()
+        self.addCleanup(retries.stop)
         config = patch.dict(
             "os.environ", {"GEMINI_MODELS": "gemini-3.8-flash", "OPENROUTER_MODELS": ""}
         )
@@ -85,21 +100,40 @@ class EditorialProviderTests(unittest.TestCase):
             kilo_key=kilo,
         )
 
+    @patch.dict("os.environ", {"EDITORIAL_PROVIDER_ORDER": "Kilo,OpenRouter,Kilo"})
+    def test_custom_provider_order_preserves_explicit_entries(self, post):
+        self.assertEqual(_editorial_provider_order(), ["Kilo", "OpenRouter", "Kilo"])
+
     @patch.dict("os.environ", {"GEMINI_MODELS": "", "GEMINI_MODEL": ""})
     def test_gemini_only_when_complete(self, post):
         post.return_value = self.reply(self.rows)
         drafts, status = self.generate()
         self.assertEqual(len(drafts), 7)
         post.assert_called_once()
-        self.assertEqual(post.call_args.args[0], GEMINI_ENDPOINT)
+        self.assertEqual(post.call_args.args[1], GEMINI_ENDPOINT)
         options = post.call_args.kwargs
         self.assertEqual(options["headers"]["Authorization"], "Bearer primary")
         self.assertFalse(options["allow_redirects"])
-        self.assertEqual(options["timeout"], (15, 120))
+        self.assertEqual(options["connect_timeout"], 15)
+        self.assertEqual(options["max_total"], 300.0)
+        self.assertEqual(options["idle_timeout"], 30.0)
         self.assertEqual(options["json"]["model"], DEFAULT_GEMINI_MODELS[0])
         self.assertNotIn("provider", options["json"])
         self.assertIn("Google AI Studio", status)
         self.assertNotIn("OpenRouter", status)
+
+    def test_timeout_retries_same_model_before_failover(self, post):
+        with patch("gushi.models.drafts.EDITORIAL_MAX_RETRIES", 1):
+            post.side_effect = [requests.Timeout(), self.reply(self.rows)]
+            drafts, _ = self.generate()
+
+        self.assertEqual(len(drafts), 7)
+        self.assertEqual(post.call_count, 2)
+        self.assertEqual([call.args[1] for call in post.call_args_list], [GEMINI_ENDPOINT] * 2)
+        self.assertEqual(
+            [call.kwargs["json"]["model"] for call in post.call_args_list],
+            ["gemini-3.8-flash"] * 2,
+        )
 
     @patch.dict(
         "os.environ",
@@ -121,7 +155,7 @@ class EditorialProviderTests(unittest.TestCase):
             self.reply(self.rows[3:]),
         ]
         drafts, _ = self.generate()
-        self.assertEqual([call.args[0] for call in post.call_args_list], [GEMINI_ENDPOINT] * 3)
+        self.assertEqual([call.args[1] for call in post.call_args_list], [GEMINI_ENDPOINT] * 3)
         self.assertEqual([d["model"] for d in drafts.values()], ["second"] * 3 + ["third"] * 4)
 
     @patch.dict("os.environ", {"GEMINI_MODELS": "", "GEMINI_MODEL": "", "KILO_MODELS": ""})
@@ -149,7 +183,7 @@ class EditorialProviderTests(unittest.TestCase):
             ],
         )
         self.assertEqual(
-            [c.args[0] for c in calls], [GEMINI_ENDPOINT] * 3 + [OPENROUTER_ENDPOINT] * 3
+            [c.args[1] for c in calls], [GEMINI_ENDPOINT] * 3 + [OPENROUTER_ENDPOINT] * 3
         )
         self.assertNotIn("reasoning_effort", calls[2].kwargs["json"])
         self.assertEqual(len(drafts), 7)
@@ -161,7 +195,7 @@ class EditorialProviderTests(unittest.TestCase):
         self.assertEqual(post.call_count, 2)
         self.assertEqual(drafts[0]["provider"], "Google AI Studio")
         self.assertEqual(drafts[6]["provider"], "OpenRouter")
-        self.assertEqual(post.call_args.args[0], OPENROUTER_ENDPOINT)
+        self.assertEqual(post.call_args.args[1], OPENROUTER_ENDPOINT)
         self.assertEqual(post.call_args.kwargs["headers"]["Authorization"], "Bearer backup")
         payload = post.call_args.kwargs["json"]
         self.assertEqual(payload["model"], OPENROUTER_MODELS[0][0])
@@ -195,7 +229,7 @@ class EditorialProviderTests(unittest.TestCase):
         self.assertEqual(len(self.generate(backup="")[0]), 7)
         self.assertEqual(post.call_args.kwargs["json"]["model"], "override-model")
         self.assertEqual(len(self.generate(primary="")[0]), 7)
-        self.assertEqual(post.call_args.args[0], OPENROUTER_ENDPOINT)
+        self.assertEqual(post.call_args.args[1], OPENROUTER_ENDPOINT)
         self.assertEqual(self.generate("", "")[0], {})
         self.assertEqual(post.call_count, 2)
 
@@ -212,8 +246,8 @@ class EditorialProviderTests(unittest.TestCase):
             TemporaryDirectory() as out,
             patch.dict("os.environ", config),
             patch("sys.argv", ["digest", "--date", str(DAY), "--redraft", "prior", "--out", out]),
-            patch("redraft.replay", return_value=([], leads, None)),
-            patch("digest.confirmed_notices", return_value=([], [])),
+            patch("gushi.pipeline.redraft.replay", return_value=([], leads, None)),
+            patch("gushi.pipeline.confirmed_notices", return_value=([], [])),
         ):
             main()
             return json.loads((Path(out) / "edition.json").read_text(encoding="utf-8"))
@@ -224,7 +258,7 @@ class EditorialProviderTests(unittest.TestCase):
         post.side_effect = [requests.Timeout()] * 5 + [self.reply([])]
         self.assertTrue(self.edition([lead])["editorial_failed"])
         self.assertEqual(
-            [c.args[0] for c in post.call_args_list],
+            [c.args[1] for c in post.call_args_list],
             [KILO_ENDPOINT] * 3 + [GEMINI_ENDPOINT] + [OPENROUTER_ENDPOINT],
         )
         post.side_effect = [requests.Timeout(), self.reply(self.rows[:1])]
@@ -261,10 +295,10 @@ class EditorialProviderTests(unittest.TestCase):
 
 
 class SearchTests(unittest.TestCase):
-    def test_site_scope_and_recency(self):
+    @patch("gushi.search.qianfan.post_with_activity")
+    def test_site_scope_and_recency(self, post):
         search = Search("test")
-        search.session = Mock()
-        response = search.session.post.return_value
+        response = Mock()
         response.status_code = 200
         response.json.return_value = {
             "references": [
@@ -272,8 +306,9 @@ class SearchTests(unittest.TestCase):
                 {"url": "https://mp.weixin.qq.com.example.com/other"},
             ]
         }
+        post.return_value = response
         self.assertEqual(len(search.query("wechat", "test")), 1)
-        body = search.session.post.call_args.kwargs["json"]
+        body = post.call_args.kwargs["json"]
         self.assertEqual(body["search_filter"]["match"]["site"], ["mp.weixin.qq.com"])
         self.assertEqual(body["search_recency_filter"], "week")
         self.assertEqual(public_url("http://www.example.com/p"), "https://www.example.com/p")
@@ -291,9 +326,9 @@ class SearchTests(unittest.TestCase):
         self.assertFalse(search.query("web", "test"))
         search.session.post.assert_not_called()
 
-    @patch("qianfan.article_body", return_value="")
+    @patch("gushi.search.qianfan.article_body", return_value="")
     def test_social_and_unreadable_results_stay_out_of_the_draft(self, fetch):
-        search = Mock()
+        search = Mock(spec=["query"])
         search.query.return_value = [
             report("固始新闻", "https://www.douyin.com/note/1", "x" * 92),
             report("固始公告", "https://mp.weixin.qq.com/s/2", "x" * 92),
@@ -341,7 +376,7 @@ class SearchTests(unittest.TestCase):
 
     def test_cap(self):
         leads = [report(f"Title {i}", f"https://example.org/{i}", str(i) * 55) for i in range(35)]
-        self.assertEqual(len(model_candidates(leads, [])), 30)
+        self.assertEqual(len(model_candidates(leads, [])), MODEL_CANDIDATE_LIMIT)
 
 
 

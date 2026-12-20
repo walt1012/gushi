@@ -9,7 +9,9 @@ from tempfile import TemporaryDirectory
 from unittest.mock import patch
 from zipfile import ZipFile
 
-from digest import main, model_candidates, prepare_drafts
+from gushi.models.drafts import prepare_drafts
+from gushi.models.leads import model_candidates
+from gushi.pipeline import main
 from gushi.story_history import FILENAME, StoryIndex, canonical_url, previous, restore
 
 DAY = date(2026, 12, 16)
@@ -65,7 +67,7 @@ class StoryTests(unittest.TestCase):
         records = [{**ROW, "day": str(DAY - timedelta(days=n))} for n in [0, 1, 30, 31]]
         self.assertEqual(previous(records, DAY), records[1:3])
 
-    @patch("digest.drafts_from_chat")
+    @patch("gushi.models.drafts.drafts_from_chat")
     def test_repeat_after_editing_and_reserve(self, chat):
         rows = [report(str(i), f"https://example.org/{i}", "Candidate " * 10) for i in range(2)]
         chat.return_value = (
@@ -93,8 +95,8 @@ class StoryTests(unittest.TestCase):
             ROW["headline"], json.loads(payload["messages"][1]["content"])["already_covered"]
         )
 
-    @patch("digest.requests.post")
-    @patch("digest.collect", return_value=([], []))
+    @patch("gushi.models.drafts.post_with_activity")
+    @patch("gushi.pipeline.collect", return_value=([], []))
     @patch.dict("os.environ", {"QIANFAN_API_KEY": "", "DIGEST_NOTICE_TEXT": ""})
     def test_same_day_rebuild_and_next_day_repeats_only(self, collect, post):
         notice = {
@@ -106,7 +108,7 @@ class StoryTests(unittest.TestCase):
         }
         with (
             TemporaryDirectory() as folder,
-            patch("digest.load_list", wraps=self.load_files(notice)),
+            patch("gushi.pipeline.load_list", wraps=self.load_files(notice)),
         ):
             path = Path(folder)
             for day, count in [(ROW["day"], 1), (ROW["day"], 1), (str(DAY), 0)]:
@@ -121,7 +123,7 @@ class StoryTests(unittest.TestCase):
 
     @staticmethod
     def load_files(notice):
-        from digest import load_list
+        from gushi.sources import load_list
 
         return lambda path: [notice] if path.name == "inbox.json" else load_list(path)
 
