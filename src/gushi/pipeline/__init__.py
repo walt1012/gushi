@@ -92,7 +92,8 @@ def main():
         parser.error("--demo uses its own fixed date and cannot be combined with --date")
     now = datetime.now(CHINA)
     if options.demo or options.date:
-        now = datetime.combine(DEMO_DAY if options.demo else options.date, time.min, CHINA)
+        day = date.fromisoformat(DEMO_DAY) if options.demo else options.date
+        now = datetime.combine(day, time.min, CHINA)
     if options.demo:
         confirmed = [Notice.from_input(row) for row in load_list(PROJECT_ROOT / "demo.json")]
         problems = []

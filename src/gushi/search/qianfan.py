@@ -25,7 +25,7 @@ from gushi.search.base import (
     clean,
     public_url,
 )
-from gushi.utils import post_with_activity, ActivityTimeout
+from gushi.utils import ActivityTimeout, grams, post_with_activity
 
 ENDPOINT = "https://qianfan.baidubce.com/v2/ai_search/web_search"
 QUERIES = json.loads(Path(__file__).with_name("search_queries.json").read_text(encoding="utf-8"))
@@ -146,7 +146,7 @@ class Search(BaseSearch):
         except (requests.RequestException, ValueError) as error:
             self.failures += 1
             stats["errors"] += 1
-            self.stopped |= self.failures >= 3
+            self.stopped |= self.failures >= self.TIMEOUT_FAILURE_THRESHOLD
             elapsed = monotonic() - started
             response = getattr(error, "response", None)
             body = ""
@@ -167,13 +167,14 @@ class Search(BaseSearch):
 
 
 def news_queries(day: date):
+    for channel in ("web", *SITES):
+        if queries := [query.strip() for query in QUERIES[channel] if query.strip()]:
+            yield channel, " OR ".join(dict.fromkeys(queries))
+
     rotation = QUERIES["rotate"]
-    for i in range(max(len(QUERIES[k]) for k in ("web", *SITES))):
-        for channel in ("web", *SITES):
-            if i < len(QUERIES[channel]):
-                yield channel, QUERIES[channel][i]
-    for i in range(2):
-        yield "web", rotation[(day.toordinal() * 2 + i) % len(rotation)]
+    first = (day.toordinal() * 2) % len(rotation)
+    second = (first + 1) % len(rotation)
+    yield "web", " OR ".join(dict.fromkeys((rotation[first], rotation[second])))
 
 
 def article_body(url: str) -> str:
@@ -221,11 +222,6 @@ def article_body(url: str) -> str:
         return text[:15000]
     except (OSError, requests.RequestException, ValueError, LookupError):
         return ""
-
-
-def grams(text: str, n: int = 5) -> set[str]:
-    text = re.sub(r"\W+", "", text)
-    return {text[i : i + n] for i in range(len(text) - n + 1)}
 
 
 def read_report(row: dict[str, Any]) -> None:
