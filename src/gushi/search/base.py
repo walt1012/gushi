@@ -264,7 +264,7 @@ class BaseSearch:
         for attempt in range(self.MAX_RETRIES + 1):
             try:
                 response = post_with_activity(
-                    self.session,
+                    requests,
                     self.ENDPOINT,
                     json=payload,
                     headers={
@@ -272,8 +272,8 @@ class BaseSearch:
                         "User-Agent": USER_AGENT,
                     },
                     allow_redirects=False,
-                    max_total=300.0,
-                    idle_timeout=30.0,
+                    max_total=120.0,
+                    idle_timeout=10.0,
                     connect_timeout=self.CONNECT_TIMEOUT,
                 )
                 if response.status_code == 429:

@@ -6,6 +6,8 @@ from dataclasses import dataclass
 from time import monotonic
 from typing import Any
 
+import requests
+
 from gushi.config import (
     ISSUE_STORY_TARGET,
     EVIDENCE_LEN_MIN,
@@ -27,6 +29,7 @@ from gushi.config import (
     EDITORIAL_BATCH_SIZE,
     EDITORIAL_CONNECT_TIMEOUT,
     EDITORIAL_MAX_RETRIES,
+    EDITORIAL_TOTAL_TIMEOUT_SECONDS,
     RATE_LIMIT_BACKOFF,
     RATE_LIMITS,
 )
@@ -334,12 +337,10 @@ def drafts_from_chat(
     *,
     provider: str,
 ) -> tuple[dict[int, dict], str]:
-    import requests
     from time import sleep, monotonic
 
     limiter = _get_rate_limiter(endpoint)
     started = monotonic()
-    session = requests.Session()
     try:
         max_attempts = EDITORIAL_MAX_RETRIES + 1
         for attempt in range(max_attempts):
@@ -353,13 +354,13 @@ def drafts_from_chat(
                 sleep(limiter_wait)
             try:
                 response = post_with_activity(
-                    session,
+                    requests,
                     endpoint,
                     headers={"Authorization": f"Bearer {key}"},
                     json=request,
                     allow_redirects=False,
-                    max_total=300.0,
-                    idle_timeout=30.0,
+                    max_total=120.0,
+                    idle_timeout=10.0,
                     connect_timeout=EDITORIAL_CONNECT_TIMEOUT,
                 )
             except ActivityTimeout as error:
@@ -382,7 +383,12 @@ def drafts_from_chat(
                     ]
                 )
                 continue
-            if response.status_code == 429:
+            status_code = getattr(response, "status_code", 0)
+            try:
+                status_code = int(status_code)
+            except (TypeError, ValueError):
+                status_code = 0
+            if status_code == 429:
                 retry_after = response.headers.get("Retry-After", "")
                 limiter.record(success=False, retry_after=retry_after)
                 if last_attempt:
@@ -401,7 +407,7 @@ def drafts_from_chat(
                 if delay > 0:
                     sleep(delay)
                 continue
-            if last_attempt or response.status_code not in (429, 502, 503, 504):
+            if last_attempt or status_code not in (429, 502, 503, 504):
                 limiter.record(success=True)
                 break
             retry_after = response.headers.get("Retry-After", "")

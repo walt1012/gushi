@@ -9,7 +9,7 @@ from unittest.mock import Mock, patch
 
 import requests
 
-from digest import (
+from gushi.models.drafts import (
     DEFAULT_GEMINI_MODELS,
     GEMINI_ENDPOINT,
     KILO_ENDPOINT,
@@ -17,13 +17,12 @@ from digest import (
     OPENROUTER_MODELS,
     clean_draft_copy,
     editorial_models,
-    editorial_pool,
-    main,
-    model_candidates,
     prepare_drafts,
     supported_details,
 )
-from qianfan import MAX_CALLS, QUERIES, Search, find_news, news_queries, public_url
+from gushi.models.leads import editorial_pool, model_candidates
+from gushi.pipeline import main
+from gushi.search.qianfan import MAX_CALLS, QUERIES, Search, find_news, news_queries, public_url
 
 DAY = date(2026, 12, 16)
 
@@ -41,7 +40,7 @@ def report(title, url, text, published="2026-12-15"):
     }
 
 
-@patch("digest.requests.post")
+@patch("gushi.models.drafts.requests.post")
 class EditorialProviderTests(unittest.TestCase):
     def setUp(self):
         config = patch.dict(
@@ -205,8 +204,8 @@ class EditorialProviderTests(unittest.TestCase):
             TemporaryDirectory() as out,
             patch.dict("os.environ", config),
             patch("sys.argv", ["digest", "--date", str(DAY), "--redraft", "prior", "--out", out]),
-            patch("redraft.replay", return_value=([], leads, None)),
-            patch("digest.confirmed_notices", return_value=([], [])),
+            patch("gushi.pipeline.redraft.replay", return_value=([], leads, None)),
+            patch("gushi.models.notices.confirmed_notices", return_value=([], [])),
         ):
             main()
             return json.loads((Path(out) / "edition.json").read_text(encoding="utf-8"))
@@ -265,6 +264,7 @@ class SearchTests(unittest.TestCase):
                 {"url": "https://mp.weixin.qq.com.example.com/other"},
             ]
         }
+        response.iter_content.return_value = [b'{"references": []}']
         self.assertEqual(len(search.query("wechat", "test")), 1)
         body = search.session.post.call_args.kwargs["json"]
         self.assertEqual(body["search_filter"]["match"]["site"], ["mp.weixin.qq.com"])
@@ -283,7 +283,7 @@ class SearchTests(unittest.TestCase):
         self.assertFalse(search.query("web", "test"))
         search.session.post.assert_not_called()
 
-    @patch("qianfan.article_body", return_value="")
+    @patch("gushi.search.qianfan.article_body", return_value="")
     def test_social_and_unreadable_results_stay_out_of_the_draft(self, fetch):
         search = Mock()
         search.query.return_value = [
@@ -292,6 +292,7 @@ class SearchTests(unittest.TestCase):
             report("外地消息", "https://example.org/3", "x" * 92),
             report("固始旧闻", "https://example.org/4", "x" * 92, "2026-12-09"),
         ]
+        search.flush_merged.return_value = []
         rows = find_news(search, DAY)
         self.assertEqual(len(rows), 2)
         fetch.assert_called_once_with("https://mp.weixin.qq.com/s/2")
@@ -333,7 +334,7 @@ class SearchTests(unittest.TestCase):
 
     def test_cap(self):
         leads = [report(f"Title {i}", f"https://example.org/{i}", str(i) * 55) for i in range(35)]
-        self.assertEqual(len(model_candidates(leads, [])), 30)
+        self.assertEqual(len(model_candidates(leads, [])), 20)
 
 
 

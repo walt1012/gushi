@@ -71,16 +71,21 @@ class Search(BaseSearch):
         started = monotonic()
         try:
             response = post_with_activity(
-                self.session,
+                requests,
                 self.ENDPOINT,
                 json=payload,
                 headers={"Authorization": f"Bearer {self.key}"},
                 allow_redirects=False,
-                max_total=300.0,
-                idle_timeout=30.0,
+                max_total=120.0,
+                idle_timeout=10.0,
                 connect_timeout=self.CONNECT_TIMEOUT,
             )
-            if response.status_code == 429:
+            status_code = getattr(response, "status_code", 0)
+            try:
+                status_code = int(status_code)
+            except (TypeError, ValueError):
+                status_code = 0
+            if status_code == 429:
                 retry_after = response.headers.get("Retry-After", "")
                 self._rate_limiter_record(success=False, retry_after=retry_after)
                 self.stopped = True
@@ -89,7 +94,7 @@ class Search(BaseSearch):
                 elapsed = monotonic() - started
                 self._log_error(channel, Exception("429 rate limited"), elapsed, response.text[:200])
                 return []
-            if response.status_code in (401, 403):
+            if status_code in (401, 403):
                 self.stopped = True
             response.raise_for_status()
             data = response.json()
@@ -177,7 +182,12 @@ def article_body(url: str) -> str:
         return ""
     try:
         host = urlsplit(url).hostname
-        records = socket.getaddrinfo(host, 443, type=socket.SOCK_STREAM)
+        old_timeout = socket.getdefaulttimeout()
+        socket.setdefaulttimeout(5.0)
+        try:
+            records = socket.getaddrinfo(host, 443, type=socket.SOCK_STREAM)
+        finally:
+            socket.setdefaulttimeout(old_timeout)
         if not records or any(not ipaddress.ip_address(r[4][0]).is_global for r in records):
             return ""
         with requests.get(

@@ -37,12 +37,22 @@ class FallbackSearch:
         results = self.primary.query(channel, query)
         if results:
             return results
-        # Empty results can advance a chain when explicitly enabled.
+        # Empty results: try fallbacks immediately (not buffered) so no query
+        # is lost if flush_merged() is never called or all fallbacks fail.
         if self.fallbacks and (
             self.fallback_on_empty or getattr(self.primary, "stopped", False)
         ):
-            # Buffer instead of immediate fallback so we can batch later.
-            self._pending_queries.append((channel, query))
+            for fallback in self.fallbacks:
+                if fallback is None:
+                    continue
+                if hasattr(fallback, "query_merged"):
+                    results = fallback.query_merged([(channel, query)])
+                else:
+                    results = fallback.query(channel, query)
+                if results:
+                    return results
+        # Buffer for potential batch flush later.
+        self._pending_queries.append((channel, query))
         return []
 
     def flush_merged(self) -> list[dict[str, Any]]:
