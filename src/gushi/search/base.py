@@ -14,7 +14,6 @@ from gushi.config import (
     MAX_CALLS as _CFG_MAX_CALLS,
     MAX_SECONDS as _CFG_MAX_SECONDS,
     CONNECT_TIMEOUT as _CFG_CONNECT_TIMEOUT,
-    READ_TIMEOUT as _CFG_READ_TIMEOUT,
     TIMEOUT_FAILURE_THRESHOLD as _CFG_TIMEOUT_FAILURE_THRESHOLD,
     SEARCH_SYSTEM_PROMPT,
     SITES,
@@ -38,7 +37,6 @@ MAX_SECONDS = _CFG_MAX_SECONDS
 
 # Stricter timeouts for GitHub Actions environment
 CONNECT_TIMEOUT = _CFG_CONNECT_TIMEOUT
-READ_TIMEOUT = _CFG_READ_TIMEOUT
 
 HISTORY_SEARCH_SYSTEM_PROMPT = (
     "你是一位历史知识助手。根据用户给出的月日，列出这一天发生过的若干重大历史事件。"
@@ -216,8 +214,6 @@ class BaseSearch:
             return []
         self.calls += 1
         stats["calls"] += 1
-        if self.calls > 1:
-            sleep(0.4)
 
         site_hint = self._site_hint(channel)
         system_prompt = (

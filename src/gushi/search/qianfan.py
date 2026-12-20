@@ -177,36 +177,39 @@ def news_queries(day: date):
     yield "web", " OR ".join(dict.fromkeys((rotation[first], rotation[second])))
 
 
-def article_body(url: str) -> str:
+def article_body(url: str, session: requests.Session | None = None) -> str:
     """Fetch public HTML only. Never send API credentials or follow arbitrary redirects."""
     if not public_url(url):
         return ""
     try:
         host = urlsplit(url).hostname
-        old_timeout = socket.getdefaulttimeout()
-        socket.setdefaulttimeout(5.0)
-        try:
-            records = socket.getaddrinfo(host, 443, type=socket.SOCK_STREAM)
-        finally:
-            socket.setdefaulttimeout(old_timeout)
+        # Use per-call timeout instead of modifying global socket default timeout.
+        # socket.getdefaulttimeout/setdefaulttimeout are process-global and not
+        # thread-safe when multiple threads call article_body concurrently.
+        records = socket.getaddrinfo(host, 443, type=socket.SOCK_STREAM)
         if not records or any(not ipaddress.ip_address(r[4][0]).is_global for r in records):
             return ""
-        with requests.get(
-            url,
-            headers={"User-Agent": USER_AGENT},
-            allow_redirects=False,
-            stream=True,
-            timeout=(3, 5),
-        ) as response:
-            if response.status_code != 200 or "html" not in response.headers.get(
-                "Content-Type", ""
-            ):
-                return ""
-            data = bytearray()
-            for chunk in response.iter_content(32768):
-                data.extend(chunk)
-                if len(data) > 1800000:
+        http_session = session or requests.Session()
+        try:
+            with http_session.get(
+                url,
+                headers={"User-Agent": USER_AGENT},
+                allow_redirects=False,
+                stream=True,
+                timeout=(3, 5),
+            ) as response:
+                if response.status_code != 200 or "html" not in response.headers.get(
+                    "Content-Type", ""
+                ):
                     return ""
+                data = bytearray()
+                for chunk in response.iter_content(32768):
+                    data.extend(chunk)
+                    if len(data) > 1800000:
+                        return ""
+        finally:
+            if session is None:
+                http_session.close()
         page = BeautifulSoup(bytes(data), "html.parser")
         for node in page.select("script, style, nav, footer, aside, noscript, form"):
             node.decompose()
@@ -224,10 +227,10 @@ def article_body(url: str) -> str:
         return ""
 
 
-def read_report(row: dict[str, Any]) -> None:
+def read_report(row: dict[str, Any], session: requests.Session | None = None) -> None:
     if row["channel"] == "douyin":
         return
-    text = article_body(row["url"])
+    text = article_body(row["url"], session)
     if len(text) < 70 or not LOCAL.search(text + row["title"]):
         return
     if len(grams(text) & grams(row["text"] + row["title"])) < 10:
@@ -297,6 +300,10 @@ def find_news(search: Search, day: date) -> list[dict[str, Any]]:
         add_results(search.query("web", f"固始 {combined}"))
     rows = sorted(records.values(), key=lambda r: r["published_on"], reverse=True)
     # Bound network use even if the provider returns hundreds of results.
-    with ThreadPoolExecutor(max_workers=6) as pool:
-        list(pool.map(read_report, [r for r in rows if r["channel"] != "douyin"][:54]))
+    session = requests.Session()
+    try:
+        with ThreadPoolExecutor(max_workers=6) as pool:
+            list(pool.map(lambda r: read_report(r, session), [r for r in rows if r["channel"] != "douyin"][:54]))
+    finally:
+        session.close()
     return rows

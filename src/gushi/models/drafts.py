@@ -3,7 +3,7 @@
 import json
 import re
 from dataclasses import dataclass
-from time import monotonic
+from time import monotonic, sleep
 from typing import Any
 
 import requests
@@ -239,96 +239,96 @@ def prepare_drafts(
     for provider, endpoint, key, model, effort in editorial_models(
         gemini_key, openrouter_key, kilo_key
     ):
-        # Global timeout guard: stop trying more providers if we've spent too long.
-        if monotonic() - editorial_started >= EDITORIAL_TOTAL_TIMEOUT_SECONDS:
-            attempts.append(f"- {provider} · skipped (editorial total timeout)")
-            break
-        pending = {i: row for i, row in batch.items() if i not in best and i not in repeated}
-        if not pending:
-            break
-        prompt = instruction.format(count=needed)
-        # Split pending candidates into small batches to keep request/response size
-        # manageable for free-tier LLM APIs.
-        pending_items = list(pending.items())
-        for batch_start in range(0, len(pending_items), EDITORIAL_BATCH_SIZE):
-            batch_slice = dict(pending_items[batch_start:batch_start + EDITORIAL_BATCH_SIZE])
-            # Truncate body to keep input size manageable for free-tier APIs.
-            data = [
-                {**row, "body": row["body"][:800]}
-                for row in batch_slice.values()
-            ]
-            if seen_stories and seen_stories.headlines:
-                prompt_batch = (
-                    prompt
-                    + " Skip events in already_covered, including other outlets and rewritten headlines. "
-                    + "A follow-up needs a specific new outcome. Use only the candidates as sources."
-                )
-                data = {"already_covered": seen_stories.headlines, "candidates": data}
-            else:
-                prompt_batch = prompt
-            payload = {
-                **request,
-                "model": model,
-                "messages": [
-                    {"role": "system", "content": prompt_batch},
-                    {"role": "user", "content": json.dumps(data, ensure_ascii=False)},
-                ],
-            }
-            if endpoint == GEMINI_ENDPOINT:
-                if model.startswith("gemini-"):
-                    payload["reasoning_effort"] = "medium" if "4-hydrogen" in model else "low"
-            elif endpoint == OPENROUTER_ENDPOINT:
-                payload["provider"] = {"require_parameters": True}
-                if effort is not None:
-                    payload["reasoning"] = {"effort": effort, "exclude": True}
-            if endpoint == OPENROUTER_ENDPOINT and model == NEMOTRON_ULTRA_MODEL:
-                draft_format = payload.pop("response_format")["json_schema"]
-                function = {
-                    "name": draft_format["name"],
-                    "description": "Return this edition's Chinese news drafts and their exact source excerpts.",
-                    "parameters": draft_format["schema"],
+            # Global timeout guard: stop trying more providers if we've spent too long.
+            if monotonic() - editorial_started >= EDITORIAL_TOTAL_TIMEOUT_SECONDS:
+                attempts.append(f"- {provider} · skipped (editorial total timeout)")
+                break
+            pending = {i: row for i, row in batch.items() if i not in best and i not in repeated}
+            if not pending:
+                break
+            prompt = instruction.format(count=needed)
+            # Split pending candidates into small batches to keep request/response size
+            # manageable for free-tier LLM APIs.
+            pending_items = list(pending.items())
+            for batch_start in range(0, len(pending_items), EDITORIAL_BATCH_SIZE):
+                batch_slice = dict(pending_items[batch_start:batch_start + EDITORIAL_BATCH_SIZE])
+                # Truncate body to keep input size manageable for free-tier APIs.
+                data = [
+                    {**row, "body": row["body"][:800]}
+                    for row in batch_slice.values()
+                ]
+                if seen_stories and seen_stories.headlines:
+                    prompt_batch = (
+                        prompt
+                        + " Skip events in already_covered, including other outlets and rewritten headlines. "
+                        + "A follow-up needs a specific new outcome. Use only the candidates as sources."
+                    )
+                    data = {"already_covered": seen_stories.headlines, "candidates": data}
+                else:
+                    prompt_batch = prompt
+                payload = {
+                    **request,
+                    "model": model,
+                    "messages": [
+                        {"role": "system", "content": prompt_batch},
+                        {"role": "user", "content": json.dumps(data, ensure_ascii=False)},
+                    ],
                 }
-                payload["tools"] = [{"type": "function", "function": function}]
-                payload["tool_choice"] = {"type": "function", "function": {"name": function["name"]}}
-            drafts, status = drafts_from_chat(
-                batch_slice,
-                endpoint,
-                key,
-                payload,
-                provider=provider,
-            )
-            print(f"{provider} | editorial | attempt | model={model} | status={status}", flush=True)
-            attempts.append(f"- {provider} · `{model}` · {status}")
-            for index, draft in drafts.items():
-                if not batch[index]["submitted"]:
-                    title = story_title_key(draft["headline"])
-                    if not title or title in titles:
-                        continue
-                    if seen_stories:
-                        row = leads[index]
-                        copy = " ".join(draft["paragraphs"])
-                        day_seen = seen_stories.match(row["url"], draft["headline"], copy)
-                        if day_seen:
-                            seen_stories.excluded[index] = day_seen
-                            repeated.add(index)
+                if endpoint == GEMINI_ENDPOINT:
+                    if model.startswith("gemini-"):
+                        payload["reasoning_effort"] = "medium" if "4-hydrogen" in model else "low"
+                elif endpoint == OPENROUTER_ENDPOINT:
+                    payload["provider"] = {"require_parameters": True}
+                    if effort is not None:
+                        payload["reasoning"] = {"effort": effort, "exclude": True}
+                if endpoint == OPENROUTER_ENDPOINT and model == NEMOTRON_ULTRA_MODEL:
+                    draft_format = payload.pop("response_format")["json_schema"]
+                    function = {
+                        "name": draft_format["name"],
+                        "description": "Return this edition's Chinese news drafts and their exact source excerpts.",
+                        "parameters": draft_format["schema"],
+                    }
+                    payload["tools"] = [{"type": "function", "function": function}]
+                    payload["tool_choice"] = {"type": "function", "function": {"name": function["name"]}}
+                drafts, status = drafts_from_chat(
+                    batch_slice,
+                    endpoint,
+                    key,
+                    payload,
+                    provider=provider,
+                )
+                print(f"{provider} | editorial | attempt | model={model} | status={status}", flush=True)
+                attempts.append(f"- {provider} · `{model}` · {status}")
+                for index, draft in drafts.items():
+                    if not batch[index]["submitted"]:
+                        title = story_title_key(draft["headline"])
+                        if not title or title in titles:
                             continue
-                        seen_stories.add(
-                            {
-                                "day": str(day),
-                                "url": row["url"],
-                                "headline": draft["headline"],
-                                "title": row["title"],
-                                "copy": copy,
-                                "excerpt": candidate_text(row)[:350],
-                            }
-                        )
-                    titles.add(title)
-                    needed -= 1
-                best[index] = {**draft, "provider": provider, "model": model}
+                        if seen_stories:
+                            row = leads[index]
+                            copy = " ".join(draft["paragraphs"])
+                            day_seen = seen_stories.match(row["url"], draft["headline"], copy)
+                            if day_seen:
+                                seen_stories.excluded[index] = day_seen
+                                repeated.add(index)
+                                continue
+                            seen_stories.add(
+                                {
+                                    "day": str(day),
+                                    "url": row["url"],
+                                    "headline": draft["headline"],
+                                    "title": row["title"],
+                                    "copy": copy,
+                                    "excerpt": candidate_text(row)[:350],
+                                }
+                            )
+                        titles.add(title)
+                        needed -= 1
+                    best[index] = {**draft, "provider": provider, "model": model}
+                if best and needed <= 0:
+                    break
             if best and needed <= 0:
                 break
-        if best and needed <= 0:
-            break
     if not best:
         attempts.insert(0, "No drafts passed review. The original reports are listed below.\n")
     return best, "\n".join(attempts)
@@ -341,11 +341,11 @@ def drafts_from_chat(
     request: dict,
     *,
     provider: str,
+    session: requests.Session | None = None,
 ) -> tuple[dict[int, dict], str]:
-    from time import sleep, monotonic
-
     limiter = _get_rate_limiter(endpoint)
     started = monotonic()
+    http_session = session or requests
     try:
         max_attempts = EDITORIAL_MAX_RETRIES + 1
         for attempt in range(max_attempts):
@@ -359,7 +359,7 @@ def drafts_from_chat(
                 sleep(limiter_wait)
             try:
                 response = post_with_activity(
-                    requests,
+                    http_session,
                     endpoint,
                     headers={"Authorization": f"Bearer {key}"},
                     json=request,

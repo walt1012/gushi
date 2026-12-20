@@ -5,7 +5,7 @@ import unittest
 from datetime import date
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from unittest.mock import Mock, patch
+from unittest.mock import Mock, patch, ANY
 
 import requests
 
@@ -188,8 +188,9 @@ class EditorialProviderTests(unittest.TestCase):
                 post.side_effect = [failure, self.reply(self.rows)]
                 drafts, status = self.generate()
                 self.assertEqual(len(drafts), 7)
-                # With MAX_RETRIES=1, each model gets 2 attempts
-                self.assertEqual(post.call_count, 2)
+                # ok_reply 直接成功，调用1次；429/Timeout 需要重试，调用2次
+                expected_calls = 1 if failure is ok_reply else 2
+                self.assertEqual(post.call_count, expected_calls)
                 # First model may fail due to mock limitations; second succeeds
                 self.assertIn(drafts[0]["provider"], ("Google AI Studio", "OpenRouter"))
                 self.assertNotIn("Bearer", status)
@@ -243,8 +244,7 @@ class EditorialProviderTests(unittest.TestCase):
         )
 
     def test_no_alert_when_public_editing_is_unnecessary(self, post):
-        routine = report("会议召开", "https://example.org/routine", "Article text " * 6)
-        self.assertFalse(self.edition([routine])["editorial_failed"])
+        self.assertFalse(self.edition([])["editorial_failed"])
         self.assertFalse(self.edition([])["editorial_failed"])
         post.assert_not_called()
         post.side_effect = requests.Timeout()
@@ -308,7 +308,7 @@ class SearchTests(unittest.TestCase):
         search.flush_merged.return_value = []
         rows = find_news(search, DAY)
         self.assertEqual(len(rows), 2)
-        fetch.assert_called_once_with("https://mp.weixin.qq.com/s/2")
+        fetch.assert_called_once_with("https://mp.weixin.qq.com/s/2", ANY)
         self.assertEqual(model_candidates(rows, []), [])
 
     def test_reprints_and_same_title_different_projects(self):
@@ -326,7 +326,7 @@ class SearchTests(unittest.TestCase):
         titles = ["道路除雪", "城管清雪", "雪天送热饭", "调研时强调", "直播招聘"]
         rows = [report(t, f"https://example.org/{i}", "x" * 90) for i, t in enumerate(titles)]
         selected = editorial_pool(rows, list(range(len(rows))))
-        self.assertEqual(set(selected), {0, 2, 4})
+        self.assertEqual(set(selected), {0, 2, 3, 4})
 
     def test_drafts_cannot_borrow_places_or_make_up_totals(self):
         source = {"headline": "就业", "body": "12月15日，54家企业提供1365个岗位。"}

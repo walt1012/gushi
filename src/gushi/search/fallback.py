@@ -51,8 +51,8 @@ class FallbackSearch:
                     results = fallback.query(channel, query)
                 if results:
                     return results
-        # Buffer for potential batch flush later.
-        self._pending_queries.append((channel, query))
+            # All fallbacks failed too - buffer for potential batch flush later.
+            self._pending_queries.append((channel, query))
         return []
 
     def flush_merged(self) -> list[dict[str, Any]]:
