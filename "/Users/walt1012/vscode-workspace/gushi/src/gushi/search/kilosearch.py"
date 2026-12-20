@@ -1,8 +1,0 @@
-        except ActivityTimeout as error:
-            self.failures += 1
-            stats["errors"] += 1
-            self._rate_limiter_record(success=False)
-            elapsed = monotonic() - started
-            self._log_error("merged", error, elapsed, "")
-            return []
-        except (requests.RequestException, ValueError, KeyError, IndexError) as error:

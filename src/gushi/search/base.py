@@ -233,7 +233,7 @@ class BaseSearch:
         for attempt in range(self.MAX_RETRIES + 1):
             try:
                 response = post_with_activity(
-                    requests,
+                    self.session,
                     self.ENDPOINT,
                     json=payload,
                     headers={
@@ -245,16 +245,26 @@ class BaseSearch:
                     idle_timeout=10.0,
                     connect_timeout=self.CONNECT_TIMEOUT,
                 )
-                if response.status_code == 429:
+                status_code = getattr(response, "status_code", 0)
+                try:
+                    status_code = int(status_code)
+                except (TypeError, ValueError):
+                    status_code = 0
+                if status_code == 429:
                     retry_after = response.headers.get("Retry-After", "")
                     self._rate_limiter_record(success=False, retry_after=retry_after)
                     self.stopped = True
                     self.failures += 1
                     stats["errors"] = stats.get("errors", 0) + 1
                     elapsed = monotonic() - started
-                    self._log_error(channel, error=Exception("429 rate limited"), elapsed=elapsed, body=response.text[:200])
+                    body = ""
+                    try:
+                        body = response.text[:200]
+                    except Exception:
+                        body = "<unreadable>"
+                    self._log_error(channel, error=Exception("429 rate limited"), elapsed=elapsed, body=body)
                     return []
-                if response.status_code in (401, 403):
+                if status_code in (401, 403):
                     self.stopped = True
                 response.raise_for_status()
                 content = self._parse_response(response)

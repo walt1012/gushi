@@ -71,7 +71,7 @@ class Search(BaseSearch):
         started = monotonic()
         try:
             response = post_with_activity(
-                requests,
+                self.session,
                 self.ENDPOINT,
                 json=payload,
                 headers={"Authorization": f"Bearer {self.key}"},

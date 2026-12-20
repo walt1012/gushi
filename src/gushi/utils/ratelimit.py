@@ -18,7 +18,7 @@ from __future__ import annotations
 
 from time import monotonic
 
-from gushi.config import MAX_RETRY_AFTER_SECONDS
+from gushi.config import MAX_RETRY_AFTER_SECONDS, RATE_LIMIT_BACKOFF
 
 
 class RateLimiter:
@@ -84,12 +84,24 @@ class RateLimiter:
 
         if not success:
             delay = 0.0
-            if retry_after and retry_after.isdecimal():
-                delay = min(int(retry_after), MAX_RETRY_AFTER_SECONDS)
+            recent = sum(1 for t in self._timestamps if now - t < 60.0)
+            if retry_after:
+                try:
+                    retry_after_str = str(retry_after)
+                    if retry_after_str.isdecimal():
+                        delay = min(int(retry_after_str), MAX_RETRY_AFTER_SECONDS)
+                    else:
+                        delay = RATE_LIMIT_BACKOFF[
+                            min(recent, len(RATE_LIMIT_BACKOFF) - 1)
+                        ]
+                except (TypeError, ValueError, AttributeError):
+                    delay = RATE_LIMIT_BACKOFF[
+                        min(recent, len(RATE_LIMIT_BACKOFF) - 1)
+                    ]
             else:
-                # Exponential backoff based on recent failure count.
-                recent = sum(1 for t in self._timestamps if now - t < 60.0)
-                delay = min(2.0 ** min(recent, 5), MAX_RETRY_AFTER_SECONDS)
+                delay = RATE_LIMIT_BACKOFF[
+                    min(recent, len(RATE_LIMIT_BACKOFF) - 1)
+                ]
             self._cooldown_until = now + delay
 
     def in_cooldown(self) -> bool:

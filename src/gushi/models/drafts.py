@@ -389,7 +389,8 @@ def drafts_from_chat(
             except (TypeError, ValueError):
                 status_code = 0
             if status_code == 429:
-                retry_after = response.headers.get("Retry-After", "")
+                retry_after_raw = response.headers.get("Retry-After", "")
+                retry_after = str(retry_after_raw) if retry_after_raw else ""
                 limiter.record(success=False, retry_after=retry_after)
                 if last_attempt:
                     body = ""
@@ -410,7 +411,8 @@ def drafts_from_chat(
             if last_attempt or status_code not in (429, 502, 503, 504):
                 limiter.record(success=True)
                 break
-            retry_after = response.headers.get("Retry-After", "")
+            retry_after_raw = response.headers.get("Retry-After", "")
+            retry_after = str(retry_after_raw) if retry_after_raw else ""
             if retry_after and (
                 not retry_after.isdecimal() or int(retry_after) > MAX_RETRY_AFTER_SECONDS
             ):
