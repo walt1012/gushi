@@ -50,8 +50,8 @@ EDITORIAL_IDLE_TIMEOUT_SECONDS = 30
 
 # Merged search limits (separate from editorial; chat completion is faster)
 MERGED_SEARCH_CONNECT_TIMEOUT = 5
-MERGED_SEARCH_TOTAL_SECONDS = 60
-MERGED_SEARCH_IDLE_TIMEOUT_SECONDS = 10
+MERGED_SEARCH_TOTAL_SECONDS = 120
+MERGED_SEARCH_IDLE_TIMEOUT_SECONDS = 20
 
 # User agent
 USER_AGENT = "GushiLifeDigest/1.0 (https://github.com/walt1012/gushi)"

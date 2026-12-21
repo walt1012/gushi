@@ -135,9 +135,9 @@ def _run_search_phase(options, now, seen_stories, problems):
             # History events come from LLMs; Qianfan is reserved for news web search.
             history_search = FallbackSearch(groq, kilo, fallback_on_empty=True) if groq else kilo
             # News search: Qianfan → Kilo → OpenRouter (Groq is not used for news search).
-            # Fall back to Kilo, then OpenRouter, when Qianfan returns empty.
+            # Fall back to Kilo, then OpenRouter, only when Qianfan is stopped (quota/auth failure).
             # All fallbacks use merged multi-intent queries to save free-tier API quota.
-            news_search = FallbackSearch(qianfan_news, kilo, openrouter, fallback_on_empty=True)
+            news_search = FallbackSearch(qianfan_news, kilo, openrouter, fallback_on_empty=False)
             try:
                 if not qianfan_news.key and not groq and not kilo:
                     problems.append("No search API key configured (Qianfan, Groq, or Kilo).")
