@@ -111,8 +111,8 @@ def editorial_models(gemini_key: str, openrouter_key: str, kilo_key: str):
         if not key:
             continue
         if name == "Google AI Studio":
-            setting = get_env("GEMINI_MODELS") or get_env("GEMINI_MODEL")
-            for model in configured_models(setting, model_specs):
+            # Force single model regardless of GEMINI_MODELS/GEMINI_MODEL env vars.
+            for model in DEFAULT_GEMINI_MODELS:
                 yield name, endpoint, key, model, None
         else:
             efforts = dict(model_specs)

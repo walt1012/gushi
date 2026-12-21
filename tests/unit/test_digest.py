@@ -110,12 +110,13 @@ class EditorialProviderTests(unittest.TestCase):
             "GEMINI_MODEL": "ignored",
             "OPENROUTER_MODELS": "backup-a\nbackup-b",
             "KILO_MODELS": "kilo-a\nkilo-b",
+            "KILO_API_KEY": "kilo-test-key",
         },
     )
     def test_configured_priority(self, post):
         self.assertEqual(
             [m[3] for m in editorial_models("a", "b", "c")],
-            ["kilo-a", "kilo-b", "first", "second", "third", "backup-a", "backup-b"],
+            ["kilo-a", "kilo-b", "gemini-3.8-flash", "backup-a", "backup-b"],
         )
         post.side_effect = [
             requests.Timeout(),
@@ -123,12 +124,12 @@ class EditorialProviderTests(unittest.TestCase):
             self.reply(self.rows[:3]),
             self.reply(self.rows[3:]),
         ]
-        drafts, _ = self.generate()
+        drafts, _ = self.generate(kilo="kilo-test-key")
         self.assertEqual(
             [call.args[0] for call in post.call_args_list],
-            [GEMINI_ENDPOINT] * 3 + [OPENROUTER_ENDPOINT],
+            [KILO_ENDPOINT] * 2 + [GEMINI_ENDPOINT] + [OPENROUTER_ENDPOINT],
         )
-        self.assertEqual([d["model"] for d in drafts.values()], ["third"] * 3 + ["backup-a"] * 4)
+        self.assertEqual([d["model"] for d in drafts.values()], ["gemini-3.8-flash"] * 3 + ["backup-a"] * 4)
 
     @patch.dict("os.environ", {"GEMINI_MODELS": "", "GEMINI_MODEL": "", "KILO_MODELS": ""})
     def test_default_order_before_openrouter(self, post):
@@ -187,7 +188,7 @@ class EditorialProviderTests(unittest.TestCase):
     def test_single_provider_and_no_keys(self, post):
         post.return_value = self.reply(self.rows)
         self.assertEqual(len(self.generate(backup="")[0]), 7)
-        self.assertEqual(post.call_args.kwargs["json"]["model"], "override-model")
+        self.assertEqual(post.call_args.kwargs["json"]["model"], "gemini-3.8-flash")
         self.assertEqual(len(self.generate(primary="")[0]), 7)
         self.assertEqual(post.call_args.args[0], OPENROUTER_ENDPOINT)
         self.assertEqual(self.generate("", "")[0], {})
