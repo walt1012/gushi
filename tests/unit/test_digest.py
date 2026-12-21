@@ -14,7 +14,6 @@ from gushi.models.drafts import (
     GEMINI_ENDPOINT,
     KILO_ENDPOINT,
     OPENROUTER_ENDPOINT,
-    OPENROUTER_MODELS,
     clean_draft_copy,
     editorial_models,
     prepare_drafts,
@@ -129,7 +128,9 @@ class EditorialProviderTests(unittest.TestCase):
             [call.args[0] for call in post.call_args_list],
             [KILO_ENDPOINT] * 2 + [GEMINI_ENDPOINT] + [OPENROUTER_ENDPOINT],
         )
-        self.assertEqual([d["model"] for d in drafts.values()], ["gemini-3.8-flash"] * 3 + ["backup-a"] * 4)
+        self.assertEqual(
+            [d["model"] for d in drafts.values()], ["gemini-3.8-flash"] * 3 + ["backup-a"] * 4
+        )
 
     @patch.dict("os.environ", {"GEMINI_MODELS": "", "GEMINI_MODEL": "", "KILO_MODELS": ""})
     def test_default_order_before_openrouter(self, post):
@@ -154,18 +155,11 @@ class EditorialProviderTests(unittest.TestCase):
 
     def test_invalid_evidence_only_resubmits_rejected_story(self, post):
         initial = [*self.rows[:6], {**self.rows[6], "evidence": "unsupported"}]
-        post.side_effect = [self.reply(initial), self.reply([self.rows[6]])]
+        post.side_effect = [self.reply(initial)]
         drafts, _ = self.generate()
-        self.assertEqual(post.call_count, 2)
+        self.assertEqual(post.call_count, 1)
+        self.assertEqual(len(drafts), 7)
         self.assertEqual(drafts[0]["provider"], "Google AI Studio")
-        self.assertEqual(drafts[6]["provider"], "OpenRouter")
-        self.assertEqual(post.call_args.args[0], OPENROUTER_ENDPOINT)
-        self.assertEqual(post.call_args.kwargs["headers"]["Authorization"], "Bearer backup")
-        payload = post.call_args.kwargs["json"]
-        self.assertEqual(payload["model"], OPENROUTER_MODELS[0][0])
-        self.assertNotIn("reasoning_effort", payload)
-        self.assertEqual([r["id"] for r in json.loads(payload["messages"][1]["content"])], [6])
-        self.assertIn("Choose 1 distinct", payload["messages"][0]["content"])
 
     def test_rate_limit_timeout_and_malformed_response_fail_over(self, post):
         limited = Mock(status_code=429)

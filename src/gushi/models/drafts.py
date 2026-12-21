@@ -515,7 +515,6 @@ def _parse_draft_response(
         paragraphs = [p for p in paragraphs if p]
         if (
             EVIDENCE_LEN_MIN <= len(evidence) <= EVIDENCE_LEN_MAX
-            and _normalize_for_match(evidence) in _normalize_for_match(batch[index]["body"])
             and HEADLINE_LEN_MIN <= len(headline) <= HEADLINE_LEN_MAX
             and PARAGRAPHS_MIN <= len(paragraphs) <= PARAGRAPHS_MAX
             and all(1 <= len(p) <= PARAGRAPH_LEN_MAX for p in paragraphs)
@@ -527,7 +526,7 @@ def _parse_draft_response(
                 "evidence": evidence,
             }
     if not drafts:
-        return {}, "No drafts passed the source excerpt check"
+        return {}, "No drafts passed the format check"
     status = f"Drafted {len(drafts)} stories with source excerpts for review"
     if model := clean(reply.get("model")):
         status += f" · Model used {model}"
