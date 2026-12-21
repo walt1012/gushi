@@ -15,8 +15,10 @@ from gushi.config import (
     DEFAULT_GEMINI_MODELS,
     EDITORIAL_BATCH_SIZE,
     EDITORIAL_CONNECT_TIMEOUT,
+    EDITORIAL_IDLE_TIMEOUT_SECONDS,
     EDITORIAL_MAX_RETRIES,
     EDITORIAL_MAX_TOKENS,
+    EDITORIAL_PER_REQUEST_TOTAL_SECONDS,
     EDITORIAL_TOTAL_TIMEOUT_SECONDS,
     EVIDENCE_LEN_MAX,
     EVIDENCE_LEN_MIN,
@@ -27,7 +29,6 @@ from gushi.config import (
     KILO_ENDPOINT,
     KILO_MODELS,
     MAX_RETRY_AFTER_SECONDS,
-    NEMOTRON_ULTRA_MODEL,
     OPENROUTER_ENDPOINT,
     OPENROUTER_MODELS,
     PARAGRAPH_LEN_MAX,
@@ -266,15 +267,6 @@ def _build_payload(
         payload["provider"] = {"require_parameters": True}
         if effort is not None:
             payload["reasoning"] = {"effort": effort, "exclude": True}
-    if endpoint == OPENROUTER_ENDPOINT and model == NEMOTRON_ULTRA_MODEL:
-        draft_format = payload.pop("response_format")["json_schema"]
-        function = {
-            "name": draft_format["name"],
-            "description": "Return this edition's Chinese news drafts and their exact source excerpts.",
-            "parameters": draft_format["schema"],
-        }
-        payload["tools"] = [{"type": "function", "function": function}]
-        payload["tool_choice"] = {"type": "function", "function": {"name": function["name"]}}
     return payload
 
 
@@ -458,8 +450,8 @@ def _send_draft_request(
             headers={"Authorization": f"Bearer {key}"},
             json=request,
             allow_redirects=False,
-            max_total=120.0,
-            idle_timeout=10.0,
+            max_total=EDITORIAL_PER_REQUEST_TOTAL_SECONDS,
+            idle_timeout=EDITORIAL_IDLE_TIMEOUT_SECONDS,
             connect_timeout=EDITORIAL_CONNECT_TIMEOUT,
         )
     except ActivityTimeout:
@@ -528,6 +520,7 @@ def _parse_draft_response(
             content = function["arguments"]
         else:
             content = message["content"]
+            content = _strip_code_fences(content)
         returned = json.loads(content)["items"]
     except (IndexError, KeyError, TypeError, ValueError) as error:
         if choice.get("finish_reason") == "length":
@@ -610,6 +603,19 @@ def drafts_from_chat(
         return {}, "Network request failed"
     except (AttributeError, KeyError, IndexError, TypeError, ValueError, StopIteration):
         return {}, "The response did not contain parseable drafts"
+
+
+def _strip_code_fences(content: str) -> str:
+    """Remove Markdown code block fences (```json ... ```) from model output."""
+    content = content.strip()
+    if content.startswith("```"):
+        lines = content.splitlines()
+        if lines and lines[0].startswith("```"):
+            lines = lines[1:]
+        if lines and lines[-1].strip() == "```":
+            lines = lines[:-1]
+        content = "\n".join(lines).strip()
+    return content
 
 
 def draft_stories(

@@ -20,6 +20,11 @@ from urllib.parse import urlsplit
 
 import requests
 
+from gushi.config import (
+    MERGED_SEARCH_CONNECT_TIMEOUT,
+    MERGED_SEARCH_IDLE_TIMEOUT_SECONDS,
+    MERGED_SEARCH_TOTAL_SECONDS,
+)
 from gushi.search.base import USER_AGENT, clean, public_url
 from gushi.utils import ActivityTimeout, post_with_activity
 
@@ -65,9 +70,9 @@ class MergedSearchMixin:
                     "User-Agent": USER_AGENT,
                 },
                 allow_redirects=False,
-                max_total=120.0,
-                idle_timeout=10.0,
-                connect_timeout=self.CONNECT_TIMEOUT,
+                max_total=MERGED_SEARCH_TOTAL_SECONDS,
+                idle_timeout=MERGED_SEARCH_IDLE_TIMEOUT_SECONDS,
+                connect_timeout=MERGED_SEARCH_CONNECT_TIMEOUT,
             )
             status_code = getattr(response, "status_code", 0)
             try:
