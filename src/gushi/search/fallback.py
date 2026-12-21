@@ -69,6 +69,15 @@ class FallbackSearch:
                 results = fallback.query_merged(pending)
                 if results:
                     return results
+                # Merged search failed (e.g. Kilo gateway times out on
+                # multi-query, or DEGRADED function). Fall back to
+                # individual queries with the same provider before
+                # trying the next fallback.
+                all_results: list[dict[str, Any]] = []
+                for channel, query in pending:
+                    all_results.extend(fallback.query(channel, query))
+                if all_results:
+                    return all_results
             else:
                 all_results: list[dict[str, Any]] = []
                 for channel, query in pending:

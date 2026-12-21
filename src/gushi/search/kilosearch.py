@@ -15,11 +15,7 @@ from gushi.search.merged_search_mixin import MergedSearchMixin
 # Kilo AI Gateway (official endpoint per https://kilo.ai/docs/gateway)
 ENDPOINT = "https://ai-gateway.kilo.ai/api/v1/chat/completions"
 
-KILO_SEARCH_MODELS = (
-    "nvidia/nemotron-3-ultra-550b-a55b:free",
-    "nvidia/nemotron-3.5-super-vl:free",
-    "kilo-auto/free",
-)
+KILO_SEARCH_MODELS = ("kilo-auto/free",)
 
 # System prompt for merged multi-intent search via Kilo chat API.
 KILO_MERGED_SEARCH_SYSTEM_PROMPT = (

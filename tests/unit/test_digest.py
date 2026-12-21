@@ -133,32 +133,26 @@ class EditorialProviderTests(unittest.TestCase):
     @patch.dict("os.environ", {"GEMINI_MODELS": "", "GEMINI_MODEL": "", "KILO_MODELS": ""})
     def test_default_order_before_openrouter(self, post):
         # With MAX_RETRIES=1, each model gets 2 attempts:
-        # gemini-4-hydrogen: timeout, timeout -> next model
-        # gemini-3.8-flash: timeout, reply(rows[:5]) -> success, 5 drafts
-        # gemma-4-31b-it: reply(rows[5:]) -> success, 2 drafts, needed=0, break
+        # gemini-3.8-flash: timeout, timeout -> next provider
+        # openrouter/free: reply(rows[:7]) -> success, 7 drafts, needed=0, break
         post.side_effect = [
             requests.Timeout(),
             requests.Timeout(),
-            requests.Timeout(),
-            self.reply(self.rows[:5]),
-            self.reply(self.rows[5:]),
+            self.reply(self.rows[:7]),
         ]
         drafts, _ = self.generate()
         calls = post.call_args_list
         self.assertEqual(
             [c.kwargs["json"]["model"] for c in calls],
             [
-                "gemini-4-hydrogen",
-                "gemini-4-hydrogen",
                 "gemini-3.8-flash",
                 "gemini-3.8-flash",
-                "gemma-4-31b-it",
+                "openrouter/free",
             ],
         )
-        self.assertEqual([c.args[0] for c in calls], [GEMINI_ENDPOINT] * 5)
-        # calls[2] is gemini-3.8-flash attempt 1, which has reasoning_effort="low"
-        # since "4-hydrogen" not in model name
-        self.assertEqual(calls[2].kwargs["json"].get("reasoning_effort"), "low")
+        self.assertEqual(
+            [c.args[0] for c in calls], [GEMINI_ENDPOINT, GEMINI_ENDPOINT, OPENROUTER_ENDPOINT]
+        )
         self.assertEqual(len(drafts), 7)
 
     def test_invalid_evidence_only_resubmits_rejected_story(self, post):
@@ -224,13 +218,19 @@ class EditorialProviderTests(unittest.TestCase):
 
     def test_alert_after_both_providers_fail(self, post):
         lead = {**self.leads[0], "text": self.leads[0]["text"] + " Additional facts."}
-        # 3 Kilo models × 2 attempts each = 6 calls, then Gemini 1 call, OpenRouter 1 call
-        post.side_effect = [requests.Timeout()] * 5 + [self.reply([])]
+        # Kilo: 1 model × 2 attempts = 2 calls
+        # Gemini: 1 model × 2 attempts = 2 calls
+        # OpenRouter: 1 model × 2 attempts = 2 calls
+        post.side_effect = [requests.Timeout()] * 6
         self.assertTrue(self.edition([lead])["editorial_failed"])
         self.assertEqual(
             [c.args[0] for c in post.call_args_list],
-            [KILO_ENDPOINT] * 6 + [GEMINI_ENDPOINT] + [OPENROUTER_ENDPOINT],
+            [KILO_ENDPOINT] * 2 + [GEMINI_ENDPOINT] * 2 + [OPENROUTER_ENDPOINT] * 2,
         )
+        post.side_effect = [requests.Timeout(), self.reply(self.rows[:1])]
+        edition = self.edition([lead])
+        self.assertEqual(edition["providers"], {"Kilo": 1})
+        self.assertFalse(edition["editorial_failed"])
         post.side_effect = [requests.Timeout(), self.reply(self.rows[:1])]
         edition = self.edition([lead])
         self.assertEqual(edition["providers"], {"Kilo": 1})

@@ -15,11 +15,7 @@ from gushi.search.base import BaseSearch
 from gushi.search.merged_search_mixin import MergedSearchMixin
 
 # OpenRouter models suitable for lightweight search-result generation.
-OPENROUTER_SEARCH_MODELS = (
-    "~z-ai/glm-latest:free",
-    "nvidia/nemotron-3-ultra-550b-a55b:free",
-    "openrouter/free",
-)
+OPENROUTER_SEARCH_MODELS = ("openrouter/free",)
 
 # System prompt for merged multi-intent search via OpenRouter chat API.
 OPENROUTER_MERGED_SEARCH_SYSTEM_PROMPT = (

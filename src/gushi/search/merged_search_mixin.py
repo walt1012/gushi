@@ -92,7 +92,6 @@ class MergedSearchMixin:
                 except Exception:
                     body_text = ""
                 if "DEGRADED" in body_text or "degraded" in body_text.lower():
-                    self.stopped = True
                     self.failures += 1
                     stats["errors"] += 1
                     elapsed = monotonic() - started

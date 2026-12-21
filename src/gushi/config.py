@@ -77,23 +77,11 @@ RATE_LIMITS: dict[str, dict[str, float]] = {
 # Model IDs
 NEMOTRON_ULTRA_MODEL = "nvidia/nemotron-3-ultra-550b-a55b:free"
 
-DEFAULT_GEMINI_MODELS = (
-    "gemini-4-hydrogen",
-    "gemini-3.8-flash",
-    "gemma-4-31b-it",
-)
+DEFAULT_GEMINI_MODELS = ("gemini-3.8-flash",)
 
-KILO_MODELS = (
-    (NEMOTRON_ULTRA_MODEL, None),
-    ("nvidia/nemotron-3.5-super-vl:free", None),
-    ("kilo-auto/free", None),
-)
+KILO_MODELS = (("nvidia/nemotron-3.5-super-vl:free", None),)
 
-KILO_SEARCH_MODELS = (
-    NEMOTRON_ULTRA_MODEL,
-    "nvidia/nemotron-3.5-super-vl:free",
-    "kilo-auto/free",
-)
+KILO_SEARCH_MODELS = ("nvidia/nemotron-3.5-super-vl:free",)
 
 GROQ_MODELS = (
     "qwen/qwen3.8-27b",
@@ -101,11 +89,7 @@ GROQ_MODELS = (
     "openai/gpt-oss-20b",
 )
 
-OPENROUTER_MODELS = (
-    ("~z-ai/glm-latest:free", "low"),
-    (NEMOTRON_ULTRA_MODEL, None),
-    ("openrouter/free", None),
-)
+OPENROUTER_MODELS = (("openrouter/free", None),)
 
 # Lead detail labels
 LEAD_DETAIL_LABELS = {
