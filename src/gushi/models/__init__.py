@@ -2,7 +2,6 @@
 
 from gushi.models.drafts import (
     Draft,
-    DraftBatch,
     clean_draft_copy,
     draft_stories,
     prepare_drafts,
@@ -34,7 +33,6 @@ __all__ = [
     "model_candidates",
     "editorial_pool",
     "Draft",
-    "DraftBatch",
     "prepare_drafts",
     "draft_stories",
     "clean_draft_copy",

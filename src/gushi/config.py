@@ -24,15 +24,12 @@ HEADLINE_LEN_MAX = 60
 PARAGRAPHS_MIN = 1
 PARAGRAPHS_MAX = 2
 PARAGRAPH_LEN_MAX = 360
-MIN_GRAM_OVERLAP = 8
 MIN_PASSAGE_WORDS = 20
-REREAD_MIN_LEAD_TEXT_LEN = 45
 
 # Search provider limits
 MAX_CALLS = 16
 MAX_SECONDS = 180
 CONNECT_TIMEOUT = 5
-READ_TIMEOUT = 20
 TIMEOUT_FAILURE_THRESHOLD = 3
 
 # Rate-limit backoff (seconds) for 429 / transient failures on free APIs
@@ -96,45 +93,21 @@ GROQ_MODELS = (
 
 OPENROUTER_MODELS = (("openrouter/free", None),)
 
-# Lead detail labels
-LEAD_DETAIL_LABELS = {
-    "search_snippet": "搜索线索，未核实正文，不入稿",
-    "listing_summary": "栏目摘要",
-    "article_unavailable": "正文读取失败，保留栏目原文",
-    "article_read": "正文已读取",
-    "submitted_notice": "原文待核对",
-}
-
 # History settings
 HISTORY_WINDOW_DAYS = 30
 
-# Cover settings
-MAX_COVER_BYTES = 2 * 1024 * 1024
-MIN_COVER_WIDTH = 1200
-MAX_TITLE_LEN = 42
-WEEKLY_COVER_COUNT = 7
-
-# WeChat settings
-WECHAT_API = "https://api.weixin.qq.com/cgi-bin"
-IP_ECHO = "https://api.ipify.org"
-RETRYABLE_WECHAT_ERRORS = {40164, 40014, 40125, 42001, 42002}
-
-# Wikimedia Commons
-COMMONS_API = "https://commons.wikimedia.org/w/api.php"
-LANDSCAPE_SUBJECTS_PATTERN = (
-    r"river|bridge|reservoir|ferry|park|country|street|sunset|view|"
-    r"史河|淮河|水库|渡口|公园|日落|油菜花|大桥|广场|街景"
-)
+# Editorial provider order (configurable via env)
+DEFAULT_EDITORIAL_PROVIDER_ORDER = ["Kilo", "Google AI Studio", "OpenRouter"]
 
 # Rendering constants
 MASTHEAD = "固始生活"
-MASTHEAD_FONT = "'Noto Serif SC','Songti SC','STSong',SimSun,serif"
-TEXT_FONT = "'Noto Sans SC','PingFang SC','Microsoft YaHei',sans-serif"
+COVER_FILENAME = "cover.jpg"
 INK = "#1e3037"
 MUTED = "#52646b"
 LINK = "#17656d"
 RULE = "#d1dcde"
-COVER_FILENAME = "cover.jpg"
+MASTHEAD_FONT = "'Noto Serif SC','Songti SC','STSong',SimSun,serif"
+TEXT_FONT = "'Noto Sans SC','PingFang SC','Microsoft YaHei',sans-serif"
 
 # Search system prompt
 SEARCH_SYSTEM_PROMPT = (
@@ -149,9 +122,6 @@ SEARCH_SYSTEM_PROMPT = (
     "输出只包含 JSON，不要包含 Markdown 代码块标记。"
 )
 
-# Editorial provider order (configurable via env)
-DEFAULT_EDITORIAL_PROVIDER_ORDER = ["Kilo", "Google AI Studio", "OpenRouter"]
-
 # Regex patterns
 ROUTINE_PATTERN = re.compile(
     r"会议召开|会召开|召开.*会|研讨会|培训会|调研时|督导检查|党建|理论学习|梦想|随笔|评论[：:]"
@@ -164,3 +134,12 @@ NOISE_PATTERN = re.compile(
     r"报废车回收|上门修车|汽车送油|代开发票|加微[信号]|代金券|县长办公会|主持召开|理论学习|县委常委会|动员部署会|政府采购意向|人民政府门户网站"
 )
 LOCAL_PATTERN = re.compile(r"固始")
+
+# Lead detail labels
+LEAD_DETAIL_LABELS = {
+    "search_snippet": "搜索线索，未核实正文，不入稿",
+    "listing_summary": "栏目摘要",
+    "article_unavailable": "正文读取失败，保留栏目原文",
+    "article_read": "正文已读取",
+    "submitted_notice": "原文待核对",
+}

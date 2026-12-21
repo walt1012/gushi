@@ -79,16 +79,6 @@ class Draft:
     model: str
 
 
-@dataclass
-class DraftBatch:
-    id: int
-    headline: str
-    published_on: str | None
-    source: str
-    body: str
-    submitted: bool
-
-
 def configured_models(value: str, defaults: tuple) -> tuple[str, ...]:
     return tuple(parse_models(value)) or defaults
 
@@ -163,16 +153,6 @@ def supported_details(headline: str, paragraphs: list[str], report: dict) -> boo
         if name not in source:
             return False
     return True
-
-
-def _normalize_for_match(text: str) -> str:
-    """Normalize text for evidence matching: remove whitespace, unify punctuation."""
-    text = re.sub(r"\s+", "", text)
-    text = text.replace("，", ",").replace("。", ".").replace("：", ":").replace("；", ";")
-    text = text.replace("“", '"').replace("”", '"').replace("‘", "'").replace("’", "'")
-    text = text.replace("（", "(").replace("）", ")").replace("【", "[").replace("】", "]")
-    text = text.replace("「", "'").replace("」", "'").replace("《", "'").replace("》", "'")
-    return text
 
 
 def _build_batch(
