@@ -148,9 +148,7 @@ class EditorialProviderTests(unittest.TestCase):
                 "openrouter/free",
             ],
         )
-        self.assertEqual(
-            [c.args[0] for c in calls], [GEMINI_ENDPOINT, OPENROUTER_ENDPOINT]
-        )
+        self.assertEqual([c.args[0] for c in calls], [GEMINI_ENDPOINT, OPENROUTER_ENDPOINT])
         self.assertEqual(len(drafts), 0)
 
     def test_invalid_evidence_only_resubmits_rejected_story(self, post):

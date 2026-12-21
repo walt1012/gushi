@@ -456,6 +456,13 @@ def _send_draft_request(
     if status_code == 429:
         limiter.record(success=False)
         return None, "HTTP 429"
+    if status_code >= 400:
+        limiter.record(success=False)
+        try:
+            body = response.text[:200]
+        except Exception:
+            body = "<unreadable>"
+        return None, f"HTTP {status_code}: {body}"
     limiter.record(success=True)
     return response, ""
 
@@ -487,7 +494,7 @@ def _parse_draft_response(
             content = message["content"]
             content = _strip_code_fences(content)
         returned = json.loads(content)["items"]
-    except (IndexError, KeyError, TypeError, ValueError) as error:
+    except (IndexError, KeyError, TypeError, ValueError, AttributeError, StopIteration) as error:
         if choice.get("finish_reason") == "length":
             return {}, "Output limit reached"
         logger.warning("Draft response parse failed: %s", type(error).__name__)
@@ -539,9 +546,7 @@ def drafts_from_chat(
     limiter = _get_rate_limiter(endpoint)
     http_session = session or requests
     try:
-        response, error = _send_draft_request(
-            http_session, endpoint, key, request, limiter
-        )
+        response, error = _send_draft_request(http_session, endpoint, key, request, limiter)
         if error:
             return {}, error
         if response is None:
@@ -565,8 +570,10 @@ def drafts_from_chat(
         return {}, "The response did not contain parseable drafts"
 
 
-def _strip_code_fences(content: str) -> str:
+def _strip_code_fences(content: str | None) -> str:
     """Remove Markdown code block fences (```json ... ```) from model output."""
+    if content is None:
+        return ""
     content = content.strip()
     if content.startswith("```"):
         lines = content.splitlines()
