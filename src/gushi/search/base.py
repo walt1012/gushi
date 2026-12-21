@@ -4,22 +4,24 @@ from __future__ import annotations
 
 import json
 import re
+from datetime import datetime
 from time import monotonic, sleep
 from typing import Any
 from urllib.parse import urlsplit
 
 import requests
 
-from gushi.config import CONNECT_TIMEOUT as _CFG_CONNECT_TIMEOUT
-from gushi.config import MAX_CALLS as _CFG_MAX_CALLS
-from gushi.config import MAX_SECONDS as _CFG_MAX_SECONDS
 from gushi.config import (
+    CHINA,
     RATE_LIMIT_BACKOFF,
     RATE_LIMITS,
     SEARCH_SYSTEM_PROMPT,
     SITES,
     USER_AGENT,
 )
+from gushi.config import CONNECT_TIMEOUT as _CFG_CONNECT_TIMEOUT
+from gushi.config import MAX_CALLS as _CFG_MAX_CALLS
+from gushi.config import MAX_SECONDS as _CFG_MAX_SECONDS
 from gushi.config import TIMEOUT_FAILURE_THRESHOLD as _CFG_TIMEOUT_FAILURE_THRESHOLD
 from gushi.utils import (
     ActivityTimeout,
@@ -232,13 +234,15 @@ class BaseSearch:
         stats["calls"] += 1
 
         site_hint = self._site_hint(channel)
+        today = datetime.now(CHINA).date().isoformat()
         system_prompt = (
             HISTORY_SEARCH_SYSTEM_PROMPT
             if channel == "history"
-            else SEARCH_SYSTEM_PROMPT.format(site_hint=site_hint)
+            else SEARCH_SYSTEM_PROMPT.format(site_hint=site_hint, current_date=today)
         )
         model = self._current_model()
         payload = self._make_payload(model, system_prompt, query)
+        payload["tool_choice"] = "none"
         started = monotonic()
 
         for attempt in range(self.MAX_RETRIES + 1):

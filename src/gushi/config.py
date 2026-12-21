@@ -150,6 +150,7 @@ COVER_FILENAME = "cover.jpg"
 # Search system prompt
 SEARCH_SYSTEM_PROMPT = (
     "你是一个专注于河南省固始县本地新闻的中文搜索引擎。"
+    "当前日期是 {current_date}。"
     "用户会给出一个查询词，请返回 JSON 格式的搜索结果数组。"
     "每个结果必须包含 url、title、snippet 三个字段。"
     "url 必须是真实可访问的 HTTPS 链接，不要编造不存在的网址。"

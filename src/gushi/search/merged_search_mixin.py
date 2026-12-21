@@ -47,6 +47,7 @@ class MergedSearchMixin:
                 {"role": "system", "content": self.MERGED_SEARCH_SYSTEM_PROMPT},
                 {"role": "user", "content": merged_query},
             ],
+            "tool_choice": "none",
         }
 
         started = monotonic()
