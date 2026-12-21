@@ -1,6 +1,8 @@
 """In-memory repeat detection for selected news stories."""
 
-from typing import Any, Iterable
+from collections.abc import Iterable
+from datetime import date, timedelta
+from typing import Any
 
 from gushi.config import HISTORY_WINDOW_DAYS, MIN_PASSAGE_WORDS
 from gushi.utils import canonical_url, grams, normalized, title_key
@@ -13,6 +15,8 @@ class StoryIndex:
         self.passages: list[tuple[set[str], bool, str]] = []
         self.headlines: list[str] = []
         self.excluded: dict[int, str] = {}
+        # Inverted index: gram -> list of passage indices for fast matching.
+        self._gram_index: dict[str, list[int]] = {}
         for row in records:
             self.add(row)
 
@@ -28,7 +32,10 @@ class StoryIndex:
         for passage in (row["excerpt"], row["copy"]):
             words = grams(normalized(passage), 5)
             if len(words) >= MIN_PASSAGE_WORDS:
+                idx = len(self.passages)
                 self.passages.append((words, status, day))
+                for gram in words:
+                    self._gram_index.setdefault(gram, []).append(idx)
 
     def match(self, url: str, title: str, text: str, cancelled: bool = False) -> str | None:
         hit = self.urls.get((canonical_url(url), cancelled)) or self.titles.get(
@@ -37,16 +44,19 @@ class StoryIndex:
         if hit:
             return hit
         words = grams(normalized(text[:600]), 5)
-        if len(words) >= MIN_PASSAGE_WORDS:
-            for other, status, day in self.passages:
-                if status == cancelled and len(words & other) >= 0.55 * min(len(words), len(other)):
-                    return day
+        if len(words) < MIN_PASSAGE_WORDS:
+            return None
+        candidate_indices: set[int] = set()
+        for gram in words:
+            candidate_indices.update(self._gram_index.get(gram, ()))
+        for idx in candidate_indices:
+            other, status, day = self.passages[idx]
+            if status == cancelled and len(words & other) >= 0.55 * min(len(words), len(other)):
+                return day
         return None
 
 
 def previous(records: list[dict[str, Any]], day: Any) -> list[dict[str, Any]]:
-    from datetime import date, timedelta
-
     result = []
     for r in records:
         try:

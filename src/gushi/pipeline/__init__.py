@@ -11,36 +11,36 @@ from shutil import copyfile
 
 from gushi.config import (
     CHINA,
+    COVER_FILENAME,
     DEMO_DAY,
     ISSUE_STORY_TARGET,
     LEAD_DETAIL_LABELS,
     MASTHEAD,
-    COVER_FILENAME,
 )
-from gushi.utils.env import get_env
-from gushi.utils.logging import get_logger
+from gushi.models.drafts import draft_stories, prepare_drafts
+from gushi.models.leads import candidate_text, editorial_pool, model_candidates
 from gushi.models.notices import Notice, confirmed_notices
-from gushi.models.leads import candidate_text, model_candidates, editorial_pool
-from gushi.story_history import StoryIndex, record, previous
-from gushi.models.drafts import prepare_drafts, draft_stories
-from gushi.search import GroqSearch, KiloSearch, OpenRouterSearch, Search, find_news, FallbackSearch
 from gushi.on_this_day import DEMO_HISTORY, history_event_for
-from gushi.story_history import FILENAME
 from gushi.render import (
     ASSETS,
-    cover_for,
     cover_credit,
+    cover_for,
     issue_date,
-    render_stories,
-    render_history,
     preview_html,
+    render_history,
+    render_stories,
     wechat_html,
 )
-from gushi.sources import load_list, collect, submitted_lead
+from gushi.search import FallbackSearch, GroqSearch, KiloSearch, OpenRouterSearch, Search, find_news
+from gushi.sources import collect, load_list, submitted_lead
+from gushi.story_history import FILENAME, StoryIndex, previous, record, write_history_file
+from gushi.utils.env import get_env
+from gushi.utils.logging import get_logger
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent.parent.parent
 
 logger = get_logger("pipeline")
+
 
 def review_text(checks, leads, problems, model_status, drafts, selected, candidates, excluded):
     lines = ["# 采集与核对", "", model_status, "", "## 栏目状态", ""]
@@ -127,15 +127,17 @@ def _run_search_phase(options, now, seen_stories, problems):
             qianfan_news = Search(get_env("QIANFAN_API_KEY"))
             groq = GroqSearch(get_env("GROQ_API_KEY")) if get_env("GROQ_API_KEY") else None
             kilo = KiloSearch(get_env("KILO_API_KEY")) if get_env("KILO_API_KEY") else None
-            openrouter = OpenRouterSearch(get_env("OPENROUTER_API_KEY")) if get_env("OPENROUTER_API_KEY") else None
+            openrouter = (
+                OpenRouterSearch(get_env("OPENROUTER_API_KEY"))
+                if get_env("OPENROUTER_API_KEY")
+                else None
+            )
             # History events come from LLMs; Qianfan is reserved for news web search.
             history_search = FallbackSearch(groq, kilo, fallback_on_empty=True) if groq else kilo
             # News search: Qianfan → Kilo → OpenRouter (Groq is not used for news search).
             # Fall back to Kilo, then OpenRouter, when Qianfan returns empty.
             # All fallbacks use merged multi-intent queries to save free-tier API quota.
-            news_search = FallbackSearch(
-                qianfan_news, kilo, openrouter, fallback_on_empty=True
-            )
+            news_search = FallbackSearch(qianfan_news, kilo, openrouter, fallback_on_empty=True)
             try:
                 if not qianfan_news.key and not groq and not kilo:
                     problems.append("No search API key configured (Qianfan, Groq, or Kilo).")
@@ -207,24 +209,14 @@ def _run_editorial_phase(leads, items, now, seen_stories, options):
     return drafts, model_status, pool, candidates
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument(
-        "--demo", action="store_true", help="Build the edition from the fixed-date sample stories"
-    )
-    parser.add_argument(
-        "--date", type=date.fromisoformat, help="Build for the specified date at local midnight"
-    )
-    parser.add_argument("--redraft", type=Path, help="Re-read a same-day candidate archive")
-    parser.add_argument("--story-history", type=Path, help="Selected stories from prior editions")
-    parser.add_argument("--out", type=Path, default=PROJECT_ROOT / "dist")
-    options = parser.parse_args()
-    if options.demo and options.date:
-        parser.error("--demo uses its own fixed date and cannot be combined with --date")
-    now = datetime.now(CHINA)
-    if options.demo or options.date:
-        day = date.fromisoformat(DEMO_DAY) if options.demo else options.date
-        now = datetime.combine(day, time.min, CHINA)
+def build_edition(options, now):
+    """Build a full edition and return all data needed for output.
+
+    Returns a dict with keys: items, model_items, selected, candidates, drafts,
+    search_stats, checks, leads, problems, history, cover, headline, article,
+    providers, editorial_failed, duplicate_count, records, prior, skipped_notices,
+    seen_stories, out_dir.
+    """
     items, problems, seen_stories, prior, skipped_notices, records = _load_confirmed(options, now)
     checks, leads, history, search_stats = _run_search_phase(options, now, seen_stories, problems)
     if not options.demo:
@@ -259,25 +251,6 @@ def main():
         '\n<p style="margin:24px 0 0;color:#52646b;font-size:12px;line-height:1.6">'
         f"{cover_credit(cover)}</p>"
     )
-    options.out.mkdir(parents=True, exist_ok=True)
-    (options.out / "wechat.html").write_text(wechat_html(now.date(), article), encoding="utf-8")
-    (options.out / "preview.html").write_text(
-        preview_html(now.date(), items, history, cover), encoding="utf-8"
-    )
-    copyfile(ASSETS / cover["file"], options.out / COVER_FILENAME)
-    (options.out / "review.md").write_text(
-        review_text(
-            checks,
-            leads,
-            problems,
-            model_status,
-            drafts,
-            selected,
-            candidates,
-            seen_stories.excluded,
-        ),
-        encoding="utf-8",
-    )
     audit = [
         {
             "title": leads[i]["title"],
@@ -292,38 +265,113 @@ def main():
         }
         for i in candidates
     ]
-    (options.out / "candidates.json").write_text(
-        json.dumps(audit, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+    return {
+        "items": items,
+        "model_items": model_items,
+        "selected": selected,
+        "candidates": candidates,
+        "drafts": drafts,
+        "search_stats": search_stats,
+        "checks": checks,
+        "leads": leads,
+        "problems": problems,
+        "history": history,
+        "cover": cover,
+        "headline": headline,
+        "article": article,
+        "providers": providers,
+        "editorial_failed": editorial_failed,
+        "duplicate_count": duplicate_count,
+        "records": records,
+        "prior": prior,
+        "skipped_notices": skipped_notices,
+        "seen_stories": seen_stories,
+        "model_status": model_status,
+        "audit": audit,
+        "out_dir": options.out,
+    }
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--demo", action="store_true", help="Build the edition from the fixed-date sample stories"
     )
-    if not options.demo and not options.redraft and items and not editorial_failed:
+    parser.add_argument(
+        "--date", type=date.fromisoformat, help="Build for the specified date at local midnight"
+    )
+    parser.add_argument("--redraft", type=Path, help="Re-read a same-day candidate archive")
+    parser.add_argument("--story-history", type=Path, help="Selected stories from prior editions")
+    parser.add_argument("--out", type=Path, default=PROJECT_ROOT / "dist")
+    options = parser.parse_args()
+    if options.demo and options.date:
+        parser.error("--demo uses its own fixed date and cannot be combined with --date")
+    now = datetime.now(CHINA)
+    if options.demo or options.date:
+        day = date.fromisoformat(DEMO_DAY) if options.demo else options.date
+        now = datetime.combine(day, time.min, CHINA)
+    edition = build_edition(options, now)
+    out_dir = edition["out_dir"]
+    out_dir.mkdir(parents=True, exist_ok=True)
+    (out_dir / "wechat.html").write_text(
+        wechat_html(now.date(), edition["article"]), encoding="utf-8"
+    )
+    (out_dir / "preview.html").write_text(
+        preview_html(now.date(), edition["items"], edition["history"], edition["cover"]),
+        encoding="utf-8",
+    )
+    copyfile(ASSETS / COVER_FILENAME, out_dir / COVER_FILENAME)
+    (out_dir / "review.md").write_text(
+        review_text(
+            edition["checks"],
+            edition["leads"],
+            edition["problems"],
+            edition["model_status"],
+            edition["drafts"],
+            edition["selected"],
+            edition["candidates"],
+            edition["seen_stories"].excluded,
+        ),
+        encoding="utf-8",
+    )
+    (out_dir / "candidates.json").write_text(
+        json.dumps(edition["audit"], ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+    )
+    if (
+        not options.demo
+        and not options.redraft
+        and edition["items"]
+        and not edition["editorial_failed"]
+    ):
         sources = {
-            leads[i]["url"]: {"title": leads[i]["title"], "excerpt": candidate_text(leads[i])}
-            for i in selected
+            edition["leads"][i]["url"]: {
+                "title": edition["leads"][i]["title"],
+                "excerpt": candidate_text(edition["leads"][i]),
+            }
+            for i in edition["selected"]
         }
-        today = {row["url"]: row for row in records if row["day"] == str(now.date())}
-        for item in items:
+        today = {row["url"]: row for row in edition["records"] if row["day"] == str(now.date())}
+        for item in edition["items"]:
             today[item.url] = record(now.date(), item, sources.get(item.url))
-        rows = prior + list(today.values())
-        (options.out / FILENAME).write_text(
-            json.dumps(rows, ensure_ascii=False) + "\n", encoding="utf-8"
-        )
-    (options.out / "edition.json").write_text(
+        rows = edition["prior"] + list(today.values())
+        write_history_file(out_dir / FILENAME, rows)
+    (out_dir / "edition.json").write_text(
         json.dumps(
             {
-                "title": headline,
-                "content": article,
+                "title": edition["headline"],
+                "content": edition["article"],
                 "date": str(now.date()),
                 "demo": options.demo,
-                "entries": len(items),
-                "modeled": len(model_items),
-                "history": bool(history),
-                "candidates": len(candidates),
-                "leads": len(leads),
-                "editorial_failed": editorial_failed,
-                "story_history": len(prior),
-                "duplicates": duplicate_count,
-                "search": search_stats,
-                "providers": providers,
+                "entries": len(edition["items"]),
+                "modeled": len(edition["model_items"]),
+                "history": bool(edition["history"]),
+                "candidates": len(edition["candidates"]),
+                "leads": len(edition["leads"]),
+                "editorial_failed": edition["editorial_failed"],
+                "story_history": len(edition["prior"]),
+                "duplicates": edition["duplicate_count"],
+                "search": edition["search_stats"],
+                "providers": edition["providers"],
             },
             ensure_ascii=False,
             indent=2,
@@ -334,18 +382,16 @@ def main():
     logger.info(
         "Edition %s · %d stories (%d model drafts) · %d candidates · %d leads",
         now.date(),
-        len(items),
-        len(model_items),
-        len(candidates),
-        len(leads),
+        len(edition["items"]),
+        len(edition["model_items"]),
+        len(edition["candidates"]),
+        len(edition["leads"]),
     )
-    for provider, count in providers.items():
+    for provider, count in edition["providers"].items():
         logger.info("Drafts by %s · %d", provider, count)
-    for name, status in checks:
+    for name, status in edition["checks"]:
         logger.info("%s · %s", name, status)
 
 
 if __name__ == "__main__":
     main()
-
-

@@ -9,11 +9,8 @@ Kilo is a general chat model and can handle multiple query intents in a
 single request via the merged-search mixin, saving free-tier API quota.
 """
 
-from typing import Any
-
-from gushi.search.base import BaseSearch, USER_AGENT, clean, public_url
+from gushi.search.base import BaseSearch
 from gushi.search.merged_search_mixin import MergedSearchMixin
-from gushi.utils import RateLimiter
 
 # Kilo AI Gateway (official endpoint per https://kilo.ai/docs/gateway)
 ENDPOINT = "https://ai-gateway.kilo.ai/api/v1/chat/completions"

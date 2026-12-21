@@ -2,16 +2,15 @@
 
 from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta
-from typing import Optional
 
 from gushi.config import CHINA, DATE_ISO_LEN
-from gushi.utils import clean, public_url, local_headline
+from gushi.utils import clean, local_headline, public_url
 from gushi.utils.exceptions import (
-    InvalidParagraphs,
-    MissingRequiredFields,
-    InvalidUrl,
     InvalidCancelled,
     InvalidLead,
+    InvalidParagraphs,
+    InvalidUrl,
+    MissingRequiredFields,
 )
 
 
@@ -27,8 +26,8 @@ class Notice:
     url: str
     text: str
     paragraphs: tuple[str, ...]
-    start: Optional[date | datetime]
-    end: Optional[date | datetime]
+    start: date | datetime | None
+    end: date | datetime | None
     cancelled: bool
     lead: bool
 
@@ -96,7 +95,7 @@ class Notice:
         return ("".join(context), self.text) if context else (self.text,)
 
 
-def parse_time(value: Optional[str]) -> Optional[date | datetime]:
+def parse_time(value: str | None) -> date | datetime | None:
     if not value:
         return None
     if len(value) == DATE_ISO_LEN:
@@ -145,7 +144,7 @@ def confirmed_notices(rows: list[dict], now: datetime) -> tuple[list[Notice], li
     return active, problems
 
 
-def submitted_lead(text: str, url: str) -> Optional[dict]:
+def submitted_lead(text: str, url: str) -> dict | None:
     if not (text := clean(text)):
         return None
     return {

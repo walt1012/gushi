@@ -7,12 +7,12 @@ from urllib.parse import parse_qsl, urlencode, urlsplit
 from gushi.config import SITES
 
 
-def clean(value):
+def clean(value: str | None) -> str:
     """Normalize whitespace in a string."""
     return " ".join(value.split()) if isinstance(value, str) else ""
 
 
-def public_url(raw):
+def public_url(raw: str | None) -> str:
     """Accept only HTTPS web links with ordinary DNS names and no credentials."""
     try:
         url = re.sub(r"^http://", "https://", clean(raw)).split("#", 1)[0]
@@ -49,7 +49,7 @@ def canonical_url(url: str) -> str:
     return host + parts.path.rstrip("/") + "?" + urlencode(sorted(params))
 
 
-def channel_for(host):
+def channel_for(host: str) -> str:
     """Determine channel from hostname."""
     for name, site in SITES.items():
         if host == site or host.endswith("." + site):

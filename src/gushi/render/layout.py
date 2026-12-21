@@ -6,15 +6,9 @@ from html import escape
 from pathlib import Path
 from string import Template
 
-MASTHEAD = "固始生活"
-MASTHEAD_FONT = "'Noto Serif SC','Songti SC','STSong',SimSun,serif"
-TEXT_FONT = "'Noto Sans SC','PingFang SC','Microsoft YaHei',sans-serif"
+from gushi.config import INK, LINK, MASTHEAD, MASTHEAD_FONT, MUTED, RULE, TEXT_FONT
+
 ASSETS = Path(__file__).resolve().parent.parent.parent.parent / "assets"
-COVER_FILENAME = "cover.jpg"
-INK = "#1e3037"
-MUTED = "#52646b"
-LINK = "#17656d"
-RULE = "#d1dcde"
 
 
 def issue_date(day):
@@ -71,9 +65,13 @@ def render_stories(stories):
             meta_parts.append(story.source)
         meta_line = " · ".join(meta_parts)
         meta_html = (
-            f'<p class="meta" style="margin:0 0 8px;color:{MUTED};font-size:13px;line-height:1.5">'
-            f"{escape(meta_line)}</p>"
-        ) if meta_line else ""
+            (
+                f'<p class="meta" style="margin:0 0 8px;color:{MUTED};font-size:13px;line-height:1.5">'
+                f"{escape(meta_line)}</p>"
+            )
+            if meta_line
+            else ""
+        )
 
         heading = (
             f'<h2 style="margin:0 0 4px;color:{INK};font-size:23px;line-height:1.45;'
@@ -124,7 +122,11 @@ def browser_section(story, anchor):
     if story.source:
         meta_parts.append(story.source)
     meta_line = " · ".join(meta_parts)
-    meta_html = f'    <p class="meta" style="color:{MUTED};font-size:13px;line-height:1.5">{escape(meta_line)}</p>' if meta_line else ""
+    meta_html = (
+        f'    <p class="meta" style="color:{MUTED};font-size:13px;line-height:1.5">{escape(meta_line)}</p>'
+        if meta_line
+        else ""
+    )
 
     paragraphs = "\n".join(f"    <p>{escape(p)}</p>" for p in story.public_paragraphs())
     return (

@@ -16,16 +16,15 @@ import requests
 from bs4 import BeautifulSoup
 
 from gushi.search.base import (
-    BaseSearch,
     MAX_CALLS,
     MAX_SECONDS,
-    USER_AGENT,
     SITES,
-    channel_for,
+    USER_AGENT,
+    BaseSearch,
     clean,
     public_url,
 )
-from gushi.utils import ActivityTimeout, grams, post_with_activity
+from gushi.utils import ActivityTimeout, channel_for, grams, post_with_activity
 
 ENDPOINT = "https://qianfan.baidubce.com/v2/ai_search/web_search"
 QUERIES = json.loads(Path(__file__).with_name("search_queries.json").read_text(encoding="utf-8"))
@@ -92,7 +91,9 @@ class Search(BaseSearch):
                 self.failures += 1
                 stats["errors"] += 1
                 elapsed = monotonic() - started
-                self._log_error(channel, Exception("429 rate limited"), elapsed, response.text[:200])
+                self._log_error(
+                    channel, Exception("429 rate limited"), elapsed, response.text[:200]
+                )
                 return []
             if status_code in (401, 403):
                 self.stopped = True
@@ -127,7 +128,7 @@ class Search(BaseSearch):
             elapsed = monotonic() - started
             self._log_info(channel, f"{len(results)} hits", elapsed)
             return results
-        except ActivityTimeout as error:
+        except ActivityTimeout:
             self.failures += 1
             stats["errors"] += 1
             self.stopped |= self.failures >= self.TIMEOUT_FAILURE_THRESHOLD
@@ -135,7 +136,7 @@ class Search(BaseSearch):
             self._log_timeout(channel, self.failures)
             self._rate_limiter_record(success=False)
             return []
-        except requests.Timeout as error:
+        except requests.Timeout:
             self.failures += 1
             stats["errors"] += 1
             self.stopped |= self.failures >= self.TIMEOUT_FAILURE_THRESHOLD
@@ -161,7 +162,10 @@ class Search(BaseSearch):
 
     def reports(self) -> list[tuple[str, str]]:
         return [
-            (f"{self.PROVIDER_NAME} {k}", f"{c['calls']} queries · {c['hits']} hits · {c['errors']} errors")
+            (
+                f"{self.PROVIDER_NAME} {k}",
+                f"{c['calls']} queries · {c['hits']} hits · {c['errors']} errors",
+            )
             for k, c in self.stats.items()
         ]
 
@@ -307,7 +311,12 @@ def find_news(search: Search, day: date) -> list[dict[str, Any]]:
     session = requests.Session()
     try:
         with ThreadPoolExecutor(max_workers=6) as pool:
-            list(pool.map(lambda r: read_report(r, session), [r for r in rows if r["channel"] != "douyin"][:54]))
+            list(
+                pool.map(
+                    lambda r: read_report(r, session),
+                    [r for r in rows if r["channel"] != "douyin"][:54],
+                )
+            )
     finally:
         session.close()
     return rows

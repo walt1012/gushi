@@ -3,7 +3,7 @@
 import json
 import re
 import time
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import date, timedelta
 from urllib.parse import urljoin, urlsplit
 
@@ -80,6 +80,44 @@ def fetch_listing(source):
     raise last_error
 
 
+def _fetch_entry(entry, source, origin, cutoff, today):
+    """Fetch and enrich a single entry's article page.
+
+    Returns (entry, None) on success, (None, "unverified") when the date
+    cannot be confirmed, or (None, "stale") when the article is outside the
+    date window.
+    """
+    published = entry.pop("date")
+    article = None
+    if source.get("article_selector") or source.get("date_selector"):
+        try:
+            article, _ = fetch_page(entry["url"], origin)
+        except (requests.RequestException, ValueError):
+            entry["detail"] = "article_unavailable"
+    if article is not None and source.get("date_selector"):
+        published = publication_date(article, source["date_selector"]) or published
+    if source.get("date_selector") or source.get("date_in_listing"):
+        if published is None:
+            return None, "unverified"
+        if not cutoff <= published <= today:
+            return None, "stale"
+        entry["published_on"] = str(published)
+    if article is not None and source.get("article_selector"):
+        try:
+            if text := article_text(article, entry["url"], source, origin):
+                entry["text"] = text[:2200]
+                entry["detail"] = "article_read"
+        except (requests.RequestException, ValueError):
+            entry["detail"] = "article_unavailable"
+    if article is not None and (selector := source.get("title_selector")):
+        if node := article.select_one(selector):
+            entry["title"] = clean(node.get_text(" ", strip=True)) or entry["title"]
+    if article is not None and (selector := source.get("publisher_selector")):
+        if node := article.select_one(selector):
+            entry["publisher"] = clean(node.get_text(" ", strip=True))
+    return entry, None
+
+
 def discover(source, today):
     base_url, final_url, origin, links = fetch_listing(source)
     listing_date = source.get("date_in_listing")
@@ -109,39 +147,32 @@ def discover(source, today):
             }
     entries = []
     unverified_dates = 0
-    date_selector = source.get("date_selector")
-    for entry in list(matches.values())[:12]:
-        published = entry.pop("date")
-        article = None
-        if source.get("article_selector") or date_selector:
+    candidates = list(matches.values())[:12]
+    with ThreadPoolExecutor(max_workers=6) as pool:
+        futures = {
+            pool.submit(
+                _fetch_entry,
+                dict(entry),
+                source,
+                origin,
+                cutoff,
+                today,
+            ): entry
+            for entry in candidates
+        }
+        for future in as_completed(futures):
+            futures[future]
             try:
-                article, _ = fetch_page(entry["url"], origin)
-            except (requests.RequestException, ValueError):
-                entry["detail"] = "article_unavailable"
-        if article is not None and date_selector:
-            published = publication_date(article, date_selector) or published
-        if date_selector or listing_date:
-            if published is None:
-                unverified_dates += 1
+                result, reason = future.result()
+            except Exception:
+                result, reason = None, "unverified"
+            if result is None:
+                if reason == "stale":
+                    stale_entries += 1
+                else:
+                    unverified_dates += 1
                 continue
-            if not cutoff <= published <= today:
-                stale_entries += 1
-                continue
-            entry["published_on"] = str(published)
-        if article is not None and source.get("article_selector"):
-            try:
-                if text := article_text(article, entry["url"], source, origin):
-                    entry["text"] = text[:2200]
-                    entry["detail"] = "article_read"
-            except (requests.RequestException, ValueError):
-                entry["detail"] = "article_unavailable"
-        if article is not None and (selector := source.get("title_selector")):
-            if node := article.select_one(selector):
-                entry["title"] = clean(node.get_text(" ", strip=True)) or entry["title"]
-        if article is not None and (selector := source.get("publisher_selector")):
-            if node := article.select_one(selector):
-                entry["publisher"] = clean(node.get_text(" ", strip=True))
-        entries.append(entry)
+            entries.append(result)
     return len(links), entries, unverified_dates, stale_entries
 
 

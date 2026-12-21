@@ -7,12 +7,9 @@ multi-intent queries via the merged-search mixin, batching several failed
 Qianfan queries into a single LLM call to save free-tier API quota.
 """
 
-from typing import Any
-
 from gushi.config import OPENROUTER_ENDPOINT
-from gushi.search.base import BaseSearch, USER_AGENT, clean, public_url
+from gushi.search.base import BaseSearch
 from gushi.search.merged_search_mixin import MergedSearchMixin
-from gushi.utils import RateLimiter
 
 # OpenRouter models suitable for lightweight search-result generation.
 OPENROUTER_SEARCH_MODELS = (

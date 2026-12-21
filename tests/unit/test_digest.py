@@ -5,7 +5,7 @@ import unittest
 from datetime import date
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from unittest.mock import Mock, patch, ANY
+from unittest.mock import ANY, Mock, patch
 
 import requests
 
@@ -22,7 +22,7 @@ from gushi.models.drafts import (
 )
 from gushi.models.leads import editorial_pool, model_candidates
 from gushi.pipeline import main
-from gushi.search.qianfan import MAX_CALLS, QUERIES, Search, find_news, news_queries, public_url
+from gushi.search.qianfan import MAX_CALLS, Search, find_news, news_queries, public_url
 
 DAY = date(2026, 12, 16)
 
@@ -44,6 +44,7 @@ def report(title, url, text, published="2026-12-15"):
 class EditorialProviderTests(unittest.TestCase):
     def setUp(self):
         from gushi.models.drafts import reset_rate_limiters
+
         reset_rate_limiters()
         config = patch.dict(
             "os.environ", {"GEMINI_MODELS": "gemini-3.8-flash", "OPENROUTER_MODELS": ""}
@@ -123,7 +124,6 @@ class EditorialProviderTests(unittest.TestCase):
             self.reply(self.rows[3:]),
         ]
         drafts, _ = self.generate()
-        calls = post.call_args_list
         self.assertEqual(
             [call.args[0] for call in post.call_args_list],
             [GEMINI_ENDPOINT] * 4,
@@ -155,9 +155,7 @@ class EditorialProviderTests(unittest.TestCase):
                 "gemma-4-31b-it",
             ],
         )
-        self.assertEqual(
-            [c.args[0] for c in calls], [GEMINI_ENDPOINT] * 5
-        )
+        self.assertEqual([c.args[0] for c in calls], [GEMINI_ENDPOINT] * 5)
         # calls[2] is gemini-3.8-flash attempt 1, which has reasoning_effort="low"
         # since "4-hydrogen" not in model name
         self.assertEqual(calls[2].kwargs["json"].get("reasoning_effort"), "low")
@@ -343,7 +341,6 @@ class SearchTests(unittest.TestCase):
     def test_cap(self):
         leads = [report(f"Title {i}", f"https://example.org/{i}", str(i) * 55) for i in range(35)]
         self.assertEqual(len(model_candidates(leads, [])), 20)
-
 
 
 if __name__ == "__main__":

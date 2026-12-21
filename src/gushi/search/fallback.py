@@ -40,9 +40,7 @@ class FallbackSearch:
         # Empty results: buffer for later batch flush via flush_merged().
         # This preserves the original behavior where fallback is only attempted
         # when flush_merged() is explicitly called.
-        if self.fallbacks and (
-            self.fallback_on_empty or getattr(self.primary, "stopped", False)
-        ):
+        if self.fallbacks and (self.fallback_on_empty or getattr(self.primary, "stopped", False)):
             self._pending_queries.append((channel, query))
         return []
 

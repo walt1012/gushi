@@ -10,22 +10,20 @@ from urllib.parse import urlsplit
 
 import requests
 
+from gushi.config import CONNECT_TIMEOUT as _CFG_CONNECT_TIMEOUT
+from gushi.config import MAX_CALLS as _CFG_MAX_CALLS
+from gushi.config import MAX_SECONDS as _CFG_MAX_SECONDS
 from gushi.config import (
-    MAX_CALLS as _CFG_MAX_CALLS,
-    MAX_SECONDS as _CFG_MAX_SECONDS,
-    CONNECT_TIMEOUT as _CFG_CONNECT_TIMEOUT,
-    TIMEOUT_FAILURE_THRESHOLD as _CFG_TIMEOUT_FAILURE_THRESHOLD,
+    RATE_LIMIT_BACKOFF,
+    RATE_LIMITS,
     SEARCH_SYSTEM_PROMPT,
     SITES,
     USER_AGENT,
-    RATE_LIMIT_BACKOFF,
-    MAX_RETRY_AFTER_SECONDS,
-    RATE_LIMITS,
 )
+from gushi.config import TIMEOUT_FAILURE_THRESHOLD as _CFG_TIMEOUT_FAILURE_THRESHOLD
 from gushi.utils import (
     ActivityTimeout,
     RateLimiter,
-    channel_for,
     clean,
     get_logger,
     post_with_activity,
@@ -243,7 +241,6 @@ class BaseSearch:
         payload = self._make_payload(model, system_prompt, query)
         started = monotonic()
 
-        last_error: Exception | None = None
         for attempt in range(self.MAX_RETRIES + 1):
             try:
                 response = post_with_activity(
@@ -276,7 +273,9 @@ class BaseSearch:
                         body = response.text[:200]
                     except Exception:
                         body = "<unreadable>"
-                    self._log_error(channel, error=Exception("429 rate limited"), elapsed=elapsed, body=body)
+                    self._log_error(
+                        channel, error=Exception("429 rate limited"), elapsed=elapsed, body=body
+                    )
                     return []
                 if status_code in (401, 403):
                     # 授权/权限错误直接停止该 provider，不再进入通用重试分支。
@@ -306,8 +305,7 @@ class BaseSearch:
                 elapsed = monotonic() - started
                 self._log_info(channel, f"{len(results)} hits", elapsed)
                 return results
-            except ActivityTimeout as error:
-                last_error = error
+            except ActivityTimeout:
                 self.failures += 1
                 stats["errors"] = stats.get("errors", 0) + 1
                 elapsed = monotonic() - started
@@ -319,8 +317,7 @@ class BaseSearch:
                 self.stopped |= self.failures >= self.TIMEOUT_FAILURE_THRESHOLD
                 self._next_model()
                 return []
-            except requests.Timeout as error:
-                last_error = error
+            except requests.Timeout:
                 self.failures += 1
                 stats["errors"] = stats.get("errors", 0) + 1
                 elapsed = monotonic() - started
@@ -333,7 +330,6 @@ class BaseSearch:
                 self._next_model()
                 return []
             except (requests.RequestException, ValueError, KeyError, IndexError) as error:
-                last_error = error
                 self.failures += 1
                 stats["errors"] = stats.get("errors", 0) + 1
                 elapsed = monotonic() - started
@@ -345,8 +341,17 @@ class BaseSearch:
                     except Exception:
                         body = "<unreadable>"
                 self._log_error(channel, error, elapsed, body)
-                self._rate_limiter_record(success=False, retry_after=getattr(response, "headers", {}).get("Retry-After", "") if response is not None else "")
-                if response is not None and response.status_code in (502, 503, 504) and attempt < self.MAX_RETRIES:
+                self._rate_limiter_record(
+                    success=False,
+                    retry_after=getattr(response, "headers", {}).get("Retry-After", "")
+                    if response is not None
+                    else "",
+                )
+                if (
+                    response is not None
+                    and response.status_code in (502, 503, 504)
+                    and attempt < self.MAX_RETRIES
+                ):
                     sleep(RATE_LIMIT_BACKOFF[min(self.failures - 1, len(RATE_LIMIT_BACKOFF) - 1)])
                     continue
                 self.stopped |= self.failures >= 3

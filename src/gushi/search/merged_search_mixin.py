@@ -15,8 +15,8 @@ from urllib.parse import urlsplit
 
 import requests
 
-from gushi.search.base import BaseSearch, USER_AGENT, clean, public_url
-from gushi.utils import RateLimiter, post_with_activity, ActivityTimeout
+from gushi.search.base import USER_AGENT, clean, public_url
+from gushi.utils import ActivityTimeout, post_with_activity
 
 
 class MergedSearchMixin:

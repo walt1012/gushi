@@ -5,15 +5,16 @@ from itertools import zip_longest
 from typing import Any
 
 from gushi.config import (
-    MODEL_CANDIDATE_LIMIT,
-    MIN_LEAD_TEXT_LEN,
     MAX_WORD_SET_SIZE,
+    MIN_LEAD_TEXT_LEN,
+    MODEL_CANDIDATE_LIMIT,
+    PUBLIC_SERVICE_PATTERN,
     ROUTINE_PATTERN,
     SNOW_PATTERN,
-    PUBLIC_SERVICE_PATTERN,
 )
-from gushi.utils import grams, canonical_url, title_key as story_title_key
 from gushi.story_history import StoryIndex
+from gushi.utils import canonical_url, grams
+from gushi.utils import title_key as story_title_key
 
 
 def candidate_text(lead: dict) -> str:
@@ -74,7 +75,11 @@ def editorial_pool(leads: list[dict], indices: list[int]) -> list[int]:
     def rank(i: int) -> tuple:
         row = leads[i]
         title = row["title"]
-        return (bool(PUBLIC_SERVICE_PATTERN.search(title)), row.get("published_on", ""), len(row["text"]))
+        return (
+            bool(PUBLIC_SERVICE_PATTERN.search(title)),
+            row.get("published_on", ""),
+            len(row["text"]),
+        )
 
     pool = []
     topics = Counter()

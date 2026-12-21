@@ -6,6 +6,7 @@ from gushi.story_history.archive import (
     WINDOW,
     legacy_records,
     restore,
+    write_history_file,
 )
 from gushi.story_history.index import (
     StoryIndex,
@@ -26,4 +27,5 @@ __all__ = [
     "record",
     "restore",
     "title_key",
+    "write_history_file",
 ]

@@ -9,20 +9,19 @@ from urllib.parse import unquote, urlsplit
 import requests
 from bs4 import BeautifulSoup
 
+from gushi.config import (
+    COMMONS_API,
+    LANDSCAPE_SUBJECTS_PATTERN,
+    MAX_COVER_BYTES,
+    MAX_TITLE_LEN,
+    MIN_COVER_WIDTH,
+    WEEKLY_COVER_COUNT,
+)
 from gushi.render import ASSETS, cover_for
 from gushi.utils.exceptions import DigestError
 from gushi.utils.logging import get_logger
 
-COMMONS_API = "https://commons.wikimedia.org/w/api.php"
-MAX_COVER_BYTES = 2 * 1024 * 1024
-MIN_COVER_WIDTH = 1200
-MAX_TITLE_LEN = 42
-WEEKLY_COVER_COUNT = 7
-LANDSCAPE_SUBJECTS = re.compile(
-    r"river|bridge|reservoir|ferry|park|country|street|sunset|view|"
-    r"史河|淮河|水库|渡口|公园|日落|油菜花|大桥|广场|街景",
-    re.IGNORECASE,
-)
+LANDSCAPE_SUBJECTS = re.compile(LANDSCAPE_SUBJECTS_PATTERN, re.IGNORECASE)
 
 logger = get_logger("covers")
 
@@ -180,9 +179,7 @@ def update_weekly_covers(session, today):
             weekly_photos.append(cover)
             batch.append(cover["file"])
     except (requests.RequestException, KeyError, ValueError) as error:
-        logger.warning(
-            "Wikimedia cover refresh was unavailable (%s).", type(error).__name__
-        )
+        logger.warning("Wikimedia cover refresh was unavailable (%s).", type(error).__name__)
     new_count = len(batch)
     available = [
         photo["file"] for photo in catalog["rotation"] + weekly_photos if photo["file"] not in batch

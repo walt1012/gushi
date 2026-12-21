@@ -91,17 +91,11 @@ class RateLimiter:
                     if retry_after_str.isdecimal():
                         delay = min(int(retry_after_str), MAX_RETRY_AFTER_SECONDS)
                     else:
-                        delay = RATE_LIMIT_BACKOFF[
-                            min(recent, len(RATE_LIMIT_BACKOFF) - 1)
-                        ]
+                        delay = RATE_LIMIT_BACKOFF[min(recent, len(RATE_LIMIT_BACKOFF) - 1)]
                 except (TypeError, ValueError, AttributeError):
-                    delay = RATE_LIMIT_BACKOFF[
-                        min(recent, len(RATE_LIMIT_BACKOFF) - 1)
-                    ]
+                    delay = RATE_LIMIT_BACKOFF[min(recent, len(RATE_LIMIT_BACKOFF) - 1)]
             else:
-                delay = RATE_LIMIT_BACKOFF[
-                    min(recent, len(RATE_LIMIT_BACKOFF) - 1)
-                ]
+                delay = RATE_LIMIT_BACKOFF[min(recent, len(RATE_LIMIT_BACKOFF) - 1)]
             self._cooldown_until = now + delay
 
     def in_cooldown(self) -> bool:

@@ -1,24 +1,24 @@
 """HTML rendering (preview, wechat)."""
 
+from gushi.config import COVER_FILENAME
 from gushi.render.layout import (
+    ASSETS,
+    INK,
+    LINK,
     MASTHEAD,
     MASTHEAD_FONT,
-    TEXT_FONT,
-    ASSETS,
-    COVER_FILENAME,
-    INK,
     MUTED,
-    LINK,
     RULE,
-    issue_date,
-    cover_for,
-    cover_credit,
-    render_stories,
-    history_date,
-    render_history,
-    browser_section,
+    TEXT_FONT,
     browser_history,
+    browser_section,
+    cover_credit,
+    cover_for,
+    history_date,
+    issue_date,
     preview_html,
+    render_history,
+    render_stories,
     wechat_html,
 )
 

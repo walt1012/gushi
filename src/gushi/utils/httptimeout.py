@@ -55,12 +55,7 @@ def post_with_activity(
     start = monotonic()
     last_activity = start
 
-    try:
-        response = session.post(url, **kwargs)
-    except requests.Timeout:
-        raise
-    except requests.RequestException:
-        raise
+    response = session.post(url, **kwargs)
 
     # Immediate error responses: don't wait for a body.
     status_code = getattr(response, "status_code", 0)

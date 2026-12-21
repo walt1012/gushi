@@ -3,38 +3,69 @@
 import json
 import os
 import subprocess
-from datetime import date, datetime, timedelta, timezone
+import tempfile
+from datetime import date, datetime, timedelta
 from io import BytesIO
 from pathlib import Path
-from zipfile import ZipFile
+from typing import Any
+from zipfile import BadZipFile, ZipFile
+
+from gushi.config import CHINA
+from gushi.utils.exceptions import DigestError
 
 WINDOW = 30
 FILENAME = "story-history.json"
 MIN_PASSAGE_WORDS = 20
+MAX_ARTIFACT_BYTES = 50 * 1024 * 1024
 
 
 def legacy_records(edition: dict, candidates: list[dict]) -> list[dict]:
     from bs4 import BeautifulSoup
 
-    selected = {row["url"]: row for row in candidates if row["selected"]}
+    selected = {row["url"]: row for row in candidates if row.get("selected")}
     result = []
-    for section in BeautifulSoup(edition["content"], "html.parser").select("section.story"):
-        url = section.select_one("a[href]")["href"]
-        title = section.h2.get_text(strip=True)
+    soup = BeautifulSoup(edition.get("content", ""), "html.parser")
+    for section in soup.select("section.story"):
+        anchor = section.select_one("a[href]")
+        if anchor is None:
+            continue
+        url = anchor.get("href", "")
+        h2 = section.find("h2")
+        title = h2.get_text(strip=True) if h2 else ""
         source = selected.get(url, {})
         result.append(
             {
-                "day": edition["date"],
+                "day": edition.get("date", ""),
                 "url": url,
                 "headline": title,
                 "title": source.get("title", title),
                 "excerpt": source.get("excerpt", ""),
-                "copy": " ".join(
-                    p.get_text() for p in section.select("p:not(.source)")
-                )[:350],
+                "copy": " ".join(p.get_text() for p in section.select("p:not(.source)"))[:350],
             }
         )
     return result
+
+
+def _read_zip_member(api: str, artifact_id: int, member: str) -> Any:
+    """Download a GitHub Actions artifact and read one JSON member from it.
+
+    Raises DigestError if the artifact is missing, too large, or not valid JSON.
+    """
+    data = subprocess.check_output(["gh", "api", f"{api}/artifacts/{artifact_id}/zip"], timeout=90)
+    if len(data) > MAX_ARTIFACT_BYTES:
+        raise DigestError(f"Artifact {artifact_id} exceeds {MAX_ARTIFACT_BYTES} bytes")
+    try:
+        with ZipFile(BytesIO(data)) as archive:
+            total = sum(info.file_size for info in archive.infolist())
+            if total > MAX_ARTIFACT_BYTES:
+                raise DigestError(
+                    f"Artifact {artifact_id} uncompressed size exceeds {MAX_ARTIFACT_BYTES} bytes"
+                )
+            if member not in archive.namelist():
+                raise DigestError(f"Artifact {artifact_id} missing member {member!r}")
+            return json.loads(archive.read(member))
+    except (BadZipFile, json.JSONDecodeError) as error:
+        raise DigestError(f"Artifact {artifact_id} is not a valid zip/json: {error}") from error
 
 
 def restore(day: date, branch: str) -> list[dict]:
@@ -43,75 +74,111 @@ def restore(day: date, branch: str) -> list[dict]:
     def gh(*args):
         return subprocess.check_output(["gh", *args], timeout=90)
 
-    runs = json.loads(
-        gh(
-            "run",
-            "list",
-            "--workflow",
-            "digest.yml",
-            "--branch",
-            branch,
-            "--status",
-            "success",
-            "--created",
-            f">={day - timedelta(days=WINDOW + 1)}",
-            "--limit",
-            "100",
-            "--json",
-            "databaseId,event,createdAt",
-        )
-    )
     repository = os.environ.get("GITHUB_REPOSITORY", "")
+    if not repository:
+        raise DigestError("GITHUB_REPOSITORY is not set")
     api = f"repos/{repository}/actions"
-    by_date = {}
-    for run in sorted(runs, key=lambda r: r["createdAt"], reverse=True):
-        if run["event"] not in {"schedule", "workflow_dispatch"}:
+    by_date: dict[str, list[dict]] = {}
+
+    runs_raw = gh(
+        "run",
+        "list",
+        "--workflow",
+        "digest.yml",
+        "--branch",
+        branch,
+        "--status",
+        "success",
+        "--created",
+        f">={day - timedelta(days=WINDOW + 1)}",
+        "--limit",
+        "100",
+        "--json",
+        "databaseId,event,createdAt",
+    )
+    try:
+        runs = json.loads(runs_raw)
+    except json.JSONDecodeError as error:
+        raise DigestError(f"Failed to parse run list: {error}") from error
+
+    for run in sorted(runs, key=lambda r: r.get("createdAt", ""), reverse=True):
+        if run.get("event") not in {"schedule", "workflow_dispatch"}:
             continue
-        created = datetime.fromisoformat(run["createdAt"]).astimezone(timezone(timedelta(hours=8)))
-        if str(created.date()) in by_date:
+        try:
+            created = datetime.fromisoformat(run["createdAt"]).astimezone(CHINA)
+        except (ValueError, KeyError, TypeError):
             continue
-        run_id = run["databaseId"]
-        artifacts = json.loads(gh("api", f"{api}/runs/{run_id}/artifacts?per_page=100"))[
-            "artifacts"
-        ]
-        available = [a for a in artifacts if not a["expired"]]
+        date_str = str(created.date())
+        if date_str in by_date:
+            continue
+        run_id = run.get("databaseId")
+        if run_id is None:
+            continue
+        try:
+            artifacts_raw = gh("api", f"{api}/runs/{run_id}/artifacts?per_page=100")
+            artifacts = json.loads(artifacts_raw).get("artifacts", [])
+        except (json.JSONDecodeError, KeyError, TypeError):
+            continue
+        available = [a for a in artifacts if not a.get("expired")]
         for prefix in ("gushi-stories-", "gushi-digest-"):
-            matches = [a for a in available if a["name"].startswith(f"{prefix}{run_id}-")]
+            matches = [a for a in available if a.get("name", "").startswith(f"{prefix}{run_id}-")]
             if not matches:
                 continue
-            artifact = max(matches, key=lambda a: a["id"])
-            with ZipFile(BytesIO(gh("api", f"{api}/artifacts/{artifact['id']}/zip"))) as archive:
+            artifact = max(matches, key=lambda a: a.get("id", 0))
+            artifact_id = artifact.get("id")
+            if artifact_id is None:
+                continue
+            try:
                 if prefix == "gushi-stories-":
-                    return json.loads(archive.read(FILENAME))
-                if "edition.json" not in archive.namelist():
+                    by_date[date_str] = _read_zip_member(api, artifact_id, FILENAME)
                     continue
-                edition = json.loads(archive.read("edition.json"))
+                edition = _read_zip_member(api, artifact_id, "edition.json")
                 if (
                     edition.get("demo", True)
                     or not edition.get("entries")
                     or "story_history" in edition
-                    or edition["date"] in by_date
+                    or edition.get("date") in by_date
                 ):
                     continue
+                candidates_name = "candidates.json"
+                try:
+                    namelist = ZipFile(
+                        BytesIO(gh("api", f"{api}/artifacts/{artifact_id}/zip"))
+                    ).namelist()
+                except BadZipFile:
+                    namelist = []
                 candidates = (
-                    json.loads(archive.read("candidates.json"))
-                    if "candidates.json" in archive.namelist()
+                    _read_zip_member(api, artifact_id, candidates_name)
+                    if candidates_name in namelist
                     else []
                 )
-                by_date[edition["date"]] = legacy_records(edition, candidates)
+                by_date[date_str] = legacy_records(edition, candidates)
+            except DigestError:
+                continue
+
     return [row for rows in by_date.values() for row in rows]
 
 
+def write_history_file(path: Path, rows: list[dict]) -> None:
+    """Atomically write story-history JSON to ``path``."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp_name = tempfile.mkstemp(dir=str(path.parent), prefix=".story-history-", suffix=".tmp")
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as tmp:
+            json.dump(rows, tmp, ensure_ascii=False)
+            tmp.write("\n")
+        Path(tmp_name).replace(path)
+    except BaseException:
+        try:
+            os.unlink(tmp_name)
+        except OSError:
+            pass
+        raise
+
+
 if __name__ == "__main__":
-    today = datetime.now(timezone(timedelta(hours=8))).date()
+    today = datetime.now(CHINA).date()
     default_branch = os.environ.get("DEFAULT_BRANCH", "main")
     rows = restore(today, default_branch)
-    import tempfile
-
-    with tempfile.NamedTemporaryFile(
-        mode="w", encoding="utf-8", dir=".", delete=False, suffix=".tmp"
-    ) as tmp:
-        json.dump(rows, tmp, ensure_ascii=False)
-        tmp_path = tmp.name
-    Path(tmp_path).rename(FILENAME)
+    write_history_file(Path(FILENAME), rows)
     print(f"Restored {len(rows)} selected stories.")
