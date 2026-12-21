@@ -100,7 +100,9 @@ def _load_confirmed(options, now):
     items = []
     skipped_notices = 0
     for item in confirmed:
-        if not options.demo and seen_stories.match(item.url, item.title, item.text, item.cancelled):
+        if not options.demo and seen_stories.match(
+            item.url, item.title, item.text, item.cancelled, today=now.date()
+        ):
             skipped_notices += 1
             continue
         items.append(item)
@@ -193,7 +195,7 @@ def _run_editorial_phase(leads, items, now, seen_stories, options):
     """
     if options.demo:
         return {}, "This edition uses the manually written sample stories.", [], []
-    indices = model_candidates(leads, items, seen_stories)
+    indices = model_candidates(leads, items, seen_stories, today=now.date())
     candidates = [i for i in indices if not leads[i].get("submitted")]
     pool = editorial_pool(leads, indices)
     drafts, model_status = prepare_drafts(

@@ -37,11 +37,18 @@ class StoryIndex:
                 for gram in words:
                     self._gram_index.setdefault(gram, []).append(idx)
 
-    def match(self, url: str, title: str, text: str, cancelled: bool = False) -> str | None:
+    def match(
+        self,
+        url: str,
+        title: str,
+        text: str,
+        cancelled: bool = False,
+        today: date | None = None,
+    ) -> str | None:
         hit = self.urls.get((canonical_url(url), cancelled)) or self.titles.get(
             (title_key(title), cancelled)
         )
-        if hit:
+        if hit and (today is None or hit != str(today)):
             return hit
         words = grams(normalized(text[:600]), 5)
         if len(words) < MIN_PASSAGE_WORDS:
@@ -51,6 +58,8 @@ class StoryIndex:
             candidate_indices.update(self._gram_index.get(gram, ()))
         for idx in candidate_indices:
             other, status, day = self.passages[idx]
+            if today is not None and day == str(today):
+                continue
             if status == cancelled and len(words & other) >= 0.55 * min(len(words), len(other)):
                 return day
         return None

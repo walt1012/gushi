@@ -97,7 +97,7 @@ class EditorialProviderTests(unittest.TestCase):
         options = post.call_args.kwargs
         self.assertEqual(options["headers"]["Authorization"], "Bearer primary")
         self.assertFalse(options["allow_redirects"])
-        self.assertEqual(options["timeout"], (15, 180))
+        self.assertEqual(options["timeout"], (15, 600))
         self.assertEqual(options["json"]["model"], DEFAULT_GEMINI_MODELS[0])
         self.assertNotIn("provider", options["json"])
         self.assertIn("Google AI Studio", status)
@@ -126,19 +126,18 @@ class EditorialProviderTests(unittest.TestCase):
         drafts, _ = self.generate()
         self.assertEqual(
             [call.args[0] for call in post.call_args_list],
-            [GEMINI_ENDPOINT] * 4,
+            [GEMINI_ENDPOINT] * 3 + [OPENROUTER_ENDPOINT],
         )
-        self.assertEqual([d["model"] for d in drafts.values()], ["second"] * 3 + ["third"] * 4)
+        self.assertEqual([d["model"] for d in drafts.values()], ["third"] * 3 + ["backup-a"] * 4)
 
     @patch.dict("os.environ", {"GEMINI_MODELS": "", "GEMINI_MODEL": "", "KILO_MODELS": ""})
     def test_default_order_before_openrouter(self, post):
-        # With MAX_RETRIES=1, each model gets 2 attempts:
-        # gemini-3.8-flash: timeout, timeout -> next provider
-        # openrouter/free: reply(rows[:7]) -> success, 7 drafts, needed=0, break
+        # Each provider is tried exactly once (no retries):
+        # gemini-3.8-flash: timeout -> next provider
+        # openrouter/free: timeout -> all providers exhausted
         post.side_effect = [
             requests.Timeout(),
             requests.Timeout(),
-            self.reply(self.rows[:7]),
         ]
         drafts, _ = self.generate()
         calls = post.call_args_list
@@ -146,14 +145,13 @@ class EditorialProviderTests(unittest.TestCase):
             [c.kwargs["json"]["model"] for c in calls],
             [
                 "gemini-3.8-flash",
-                "gemini-3.8-flash",
                 "openrouter/free",
             ],
         )
         self.assertEqual(
-            [c.args[0] for c in calls], [GEMINI_ENDPOINT, GEMINI_ENDPOINT, OPENROUTER_ENDPOINT]
+            [c.args[0] for c in calls], [GEMINI_ENDPOINT, OPENROUTER_ENDPOINT]
         )
-        self.assertEqual(len(drafts), 7)
+        self.assertEqual(len(drafts), 0)
 
     def test_invalid_evidence_only_resubmits_rejected_story(self, post):
         initial = [*self.rows[:6], {**self.rows[6], "evidence": "unsupported"}]
@@ -218,22 +216,20 @@ class EditorialProviderTests(unittest.TestCase):
 
     def test_alert_after_both_providers_fail(self, post):
         lead = {**self.leads[0], "text": self.leads[0]["text"] + " Additional facts."}
-        # Kilo: 1 model × 2 attempts = 2 calls
-        # Gemini: 1 model × 2 attempts = 2 calls
-        # OpenRouter: 1 model × 2 attempts = 2 calls
-        post.side_effect = [requests.Timeout()] * 6
+        # Each provider is tried exactly once (no retries)
+        post.side_effect = [requests.Timeout()] * 3
         self.assertTrue(self.edition([lead])["editorial_failed"])
         self.assertEqual(
             [c.args[0] for c in post.call_args_list],
-            [KILO_ENDPOINT] * 2 + [GEMINI_ENDPOINT] * 2 + [OPENROUTER_ENDPOINT] * 2,
+            [KILO_ENDPOINT] + [GEMINI_ENDPOINT] + [OPENROUTER_ENDPOINT],
         )
         post.side_effect = [requests.Timeout(), self.reply(self.rows[:1])]
         edition = self.edition([lead])
-        self.assertEqual(edition["providers"], {"Kilo": 1})
+        self.assertEqual(edition["providers"], {"Google AI Studio": 1})
         self.assertFalse(edition["editorial_failed"])
         post.side_effect = [requests.Timeout(), self.reply(self.rows[:1])]
         edition = self.edition([lead])
-        self.assertEqual(edition["providers"], {"Kilo": 1})
+        self.assertEqual(edition["providers"], {"Google AI Studio": 1})
         self.assertFalse(edition["editorial_failed"])
 
     def test_no_alert_when_public_editing_is_unnecessary(self, post):

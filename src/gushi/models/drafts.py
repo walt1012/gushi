@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 import re
 from dataclasses import dataclass
-from time import monotonic, sleep
+from time import sleep
 from typing import Any
 
 import requests
@@ -16,10 +16,8 @@ from gushi.config import (
     EDITORIAL_BATCH_SIZE,
     EDITORIAL_CONNECT_TIMEOUT,
     EDITORIAL_IDLE_TIMEOUT_SECONDS,
-    EDITORIAL_MAX_RETRIES,
     EDITORIAL_MAX_TOKENS,
     EDITORIAL_PER_REQUEST_TOTAL_SECONDS,
-    EDITORIAL_TOTAL_TIMEOUT_SECONDS,
     EVIDENCE_LEN_MAX,
     EVIDENCE_LEN_MIN,
     GEMINI_ENDPOINT,
@@ -28,13 +26,11 @@ from gushi.config import (
     ISSUE_STORY_TARGET,
     KILO_ENDPOINT,
     KILO_MODELS,
-    MAX_RETRY_AFTER_SECONDS,
     OPENROUTER_ENDPOINT,
     OPENROUTER_MODELS,
     PARAGRAPH_LEN_MAX,
     PARAGRAPHS_MAX,
     PARAGRAPHS_MIN,
-    RATE_LIMIT_BACKOFF,
     RATE_LIMITS,
 )
 from gushi.models.leads import candidate_text
@@ -296,7 +292,7 @@ def _apply_draft_result(
         if seen_stories:
             row = leads[index]
             copy = " ".join(draft["paragraphs"])
-            day_seen = seen_stories.match(row["url"], draft["headline"], copy)
+            day_seen = seen_stories.match(row["url"], draft["headline"], copy, today=day)
             if day_seen:
                 excluded[index] = day_seen
                 repeated.add(index)
@@ -358,15 +354,11 @@ def prepare_drafts(
     needed = max(0, min(remaining, sum(not item["submitted"] for item in batch.values())))
     repeated: set[int] = set()
     excluded: dict[int, str] = seen_stories.excluded if seen_stories else {}
-    editorial_started = monotonic()
     for provider, endpoint, key, model, effort in editorial_models(
         gemini_key,
         openrouter_key,
         kilo_key,
     ):
-        if monotonic() - editorial_started >= EDITORIAL_TOTAL_TIMEOUT_SECONDS:
-            attempts.append(f"- {provider} · skipped (editorial total timeout)")
-            break
         pending = {i: row for i, row in batch.items() if i not in best and i not in repeated}
         if not pending:
             break
@@ -430,16 +422,12 @@ def _send_draft_request(
     key: str,
     request: dict,
     limiter: RateLimiter,
-    started: float,
-    attempt: int,
-    max_attempts: int,
 ) -> tuple[requests.Response | None, str | None]:
-    """Send a single draft request with rate limiting and retry logic.
+    """Send a single draft request (no retry).
 
     Returns (response, error_message). If error_message is not None, the caller
     should return immediately.
     """
-    last_attempt = attempt + 1 == max_attempts
     limiter_wait = limiter.acquire()
     if limiter_wait > 0:
         sleep(limiter_wait)
@@ -456,43 +444,20 @@ def _send_draft_request(
         )
     except ActivityTimeout:
         limiter.record(success=False)
-        if last_attempt:
-            return None, "Request timed out"
-        sleep(RATE_LIMIT_BACKOFF[min(attempt, len(RATE_LIMIT_BACKOFF) - 1)])
-        return None, ""
+        return None, "Request timed out"
     except (requests.Timeout, requests.ConnectionError):
         limiter.record(success=False)
-        if last_attempt:
-            return None, "Request timed out"
-        sleep(RATE_LIMIT_BACKOFF[min(attempt, len(RATE_LIMIT_BACKOFF) - 1)])
-        return None, ""
+        return None, "Request timed out"
     status_code = getattr(response, "status_code", 0)
     try:
         status_code = int(status_code)
     except (TypeError, ValueError):
         status_code = 0
     if status_code == 429:
-        retry_after_raw = response.headers.get("Retry-After", "")
-        retry_after = str(retry_after_raw) if retry_after_raw else ""
-        limiter.record(success=False, retry_after=retry_after)
-        if last_attempt:
-            return None, "HTTP 429"
-        if retry_after and retry_after.isdecimal():
-            delay = min(int(retry_after), MAX_RETRY_AFTER_SECONDS)
-        else:
-            delay = RATE_LIMIT_BACKOFF[min(attempt, len(RATE_LIMIT_BACKOFF) - 1)]
-        if delay > 0:
-            sleep(delay)
-        return None, ""
-    if last_attempt or status_code not in (429, 502, 503, 504):
-        limiter.record(success=True)
-        return response, ""
-    retry_after_raw = response.headers.get("Retry-After", "")
-    retry_after = str(retry_after_raw) if retry_after_raw else ""
-    if retry_after and (not retry_after.isdecimal() or int(retry_after) > MAX_RETRY_AFTER_SECONDS):
-        return None, ""
-    sleep(int(retry_after or "4"))
-    return None, ""
+        limiter.record(success=False)
+        return None, "HTTP 429"
+    limiter.record(success=True)
+    return response, ""
 
 
 def _parse_draft_response(
@@ -572,21 +537,16 @@ def drafts_from_chat(
     session: requests.Session | None = None,
 ) -> tuple[dict[int, dict], str]:
     limiter = _get_rate_limiter(endpoint)
-    started = monotonic()
     http_session = session or requests
     try:
-        max_attempts = EDITORIAL_MAX_RETRIES + 1
-        for attempt in range(max_attempts):
-            if monotonic() - started >= EDITORIAL_TOTAL_TIMEOUT_SECONDS:
-                return {}, "Editorial total timeout reached"
-            response, error = _send_draft_request(
-                http_session, endpoint, key, request, limiter, started, attempt, max_attempts
-            )
-            if error:
-                return {}, error
-            if response is None:
-                continue
-            return _parse_draft_response(response, request, batch)
+        response, error = _send_draft_request(
+            http_session, endpoint, key, request, limiter
+        )
+        if error:
+            return {}, error
+        if response is None:
+            return {}, "Request timed out"
+        return _parse_draft_response(response, request, batch)
     except requests.HTTPError as error:
         body = ""
         try:

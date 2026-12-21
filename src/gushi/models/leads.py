@@ -1,6 +1,7 @@
 """Lead data model and candidate selection."""
 
 from collections import Counter, defaultdict
+from datetime import date
 from itertools import zip_longest
 from typing import Any
 
@@ -28,6 +29,7 @@ def model_candidates(
     leads: list[dict],
     confirmed: list[Any],
     seen_stories: StoryIndex | None = None,
+    today: date | None = None,
 ) -> list[int]:
     """Select candidate indices for editorial review."""
     published_urls = {canonical_url(item.url) for item in confirmed}
@@ -47,7 +49,9 @@ def model_candidates(
         ):
             continue
         text = candidate_text(lead)
-        if seen_stories and (day := seen_stories.match(lead["url"], lead["title"], text)):
+        if seen_stories and (
+            day := seen_stories.match(lead["url"], lead["title"], text, today=today)
+        ):
             seen_stories.excluded[index] = day
             continue
         title = story_title_key(lead["title"])
