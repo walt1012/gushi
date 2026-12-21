@@ -79,6 +79,26 @@ class MergedSearchMixin:
                 return []
             if status_code in (401, 403):
                 self.stopped = True
+            # Kilo 网关在代理层自动注入 function calling，无法通过 tool_choice 禁用。
+            # 若返回 400 且体中包含 DEGRADED，说明网关注入的函数已降级，标记 stopped
+            # 避免后续 merged 请求重复失败。
+            if status_code == 400:
+                try:
+                    body_text = response.text
+                except Exception:
+                    body_text = ""
+                if "DEGRADED" in body_text or "degraded" in body_text.lower():
+                    self.stopped = True
+                    self.failures += 1
+                    stats["errors"] += 1
+                    elapsed = monotonic() - started
+                    self._log_error(
+                        "merged",
+                        Exception(f"HTTP {status_code} DEGRADED function"),
+                        elapsed,
+                        body_text[:300],
+                    )
+                    return []
             response.raise_for_status()
             content = self._parse_response(response)
             results = self._parse_merged_results(content, queries)
@@ -87,6 +107,7 @@ class MergedSearchMixin:
             self._rate_limiter_record(success=True)
             elapsed = monotonic() - started
             self._log_info("merged", f"{len(results)} hits", elapsed)
+            self._log_debug_merged(content, queries, results)
             return results
         except ActivityTimeout as error:
             self.failures += 1
@@ -109,6 +130,36 @@ class MergedSearchMixin:
                     body = "<unreadable>"
             self._log_error("merged", error, elapsed, body)
             return []
+
+    def _log_debug_merged(
+        self,
+        content: str,
+        queries: list[tuple[str, str]],
+        results: list[dict[str, Any]],
+    ) -> None:
+        """Debug log for merged search parsing: show raw content and filtered count."""
+        import logging
+
+        logger = logging.getLogger(f"gushi.{self.PROVIDER_NAME or self.__class__.__name__}")
+        try:
+            parsed = __import__("json").loads(content)
+        except Exception:
+            parsed = None
+        total_items = len(parsed) if isinstance(parsed, list) else 0
+        valid_items = len(results)
+        logger.debug(
+            "%s | merged | debug | total_items=%d | valid_items=%d | queries=%d",
+            self.PROVIDER_NAME or self.__class__.__name__,
+            total_items,
+            valid_items,
+            len(queries),
+        )
+        if total_items != valid_items and logger.isEnabledFor(logging.DEBUG):
+            logger.debug(
+                "%s | merged | debug | raw_content=%r",
+                self.PROVIDER_NAME or self.__class__.__name__,
+                content[:500],
+            )
 
     def _parse_merged_results(
         self, content: str, queries: list[tuple[str, str]]
