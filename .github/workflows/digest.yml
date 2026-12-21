@@ -6,10 +6,6 @@ on:
     - cron: '17 23 * * *'
   workflow_dispatch:
     inputs:
-      demo:
-        description: Build the fixed-date sample edition
-        type: boolean
-        default: false
       sync_wechat_draft:
         description: Sync this edition to the WeChat draft box
         type: boolean
@@ -54,7 +50,6 @@ jobs:
       - name: Install dependencies
         run: python -m pip install -r requirements.txt
       - name: Test editing and repeat checks
-        if: inputs.demo
         env:
           PYTHONPATH: src
         run: python -m unittest
@@ -65,7 +60,7 @@ jobs:
           PYTHONPATH: src
         run: python src/gushi/story_history/archive.py
       - name: Retrieve a same-day candidate list
-        if: inputs.redraft_run_id != '' && !inputs.demo
+        if: inputs.redraft_run_id != ''
         env:
           GH_TOKEN: ${{ github.token }}
           PREVIOUS: ${{ inputs.redraft_run_id }}
@@ -81,7 +76,6 @@ jobs:
         id: issue
         env:
           PREVIOUS: ${{ inputs.redraft_run_id }}
-          DEMO: ${{ inputs.demo }}
           QIANFAN_API_KEY: ${{ secrets.QIANFAN_API_KEY }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           GEMINI_MODELS: ${{ vars.GEMINI_MODELS }}
@@ -95,9 +89,7 @@ jobs:
           DIGEST_NOTICE_URL: ${{ inputs.notice_url }}
         shell: bash
         run: |
-          if [[ "$DEMO" == 'true' ]]; then
-            python scripts/digest.py --demo
-          elif [[ -n "$PREVIOUS" ]]; then
+          if [[ -n "$PREVIOUS" ]]; then
             source_file=$(find prior -name candidates.json -type f | sort -V | tail -1)
             test -n "$source_file"
             python scripts/digest.py --story-history story-history.json --redraft "$(dirname "$source_file")"
@@ -142,7 +134,7 @@ jobs:
           retention-days: 7
       - name: Keep the rolling history of selected stories
         if: >-
-          ${{ !inputs.demo && !inputs.redraft_run_id && steps.issue.outputs.editorial_failed == 'false' &&
+          ${{ !inputs.redraft_run_id && steps.issue.outputs.editorial_failed == 'false' &&
               steps.issue.outputs.entries != '0' && github.ref_name == github.event.repository.default_branch }}
         uses: actions/upload-artifact@v7
         with:
@@ -174,7 +166,7 @@ jobs:
     name: Sync to WeChat draft box
     needs: build
     if: >-
-      ${{ needs.build.outputs.editorial_failed == 'false' && !inputs.demo &&
+      ${{ needs.build.outputs.editorial_failed == 'false' &&
           !inputs.redraft_run_id && needs.build.outputs.entries != '0' &&
           needs.build.outputs.history == 'true' &&
           (github.event_name == 'schedule' || inputs.sync_wechat_draft) }}
