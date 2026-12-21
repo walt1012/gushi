@@ -364,6 +364,7 @@ def prepare_drafts(
             break
         prompt = instruction.format(count=needed)
         pending_items = list(pending.items())
+        provider_added = False
         for batch_start in range(0, len(pending_items), EDITORIAL_BATCH_SIZE):
             batch_slice = dict(pending_items[batch_start : batch_start + EDITORIAL_BATCH_SIZE])
             data = [{**row, "body": row["body"][:800]} for row in batch_slice.values()]
@@ -407,9 +408,10 @@ def prepare_drafts(
                     excluded,
                     repeated,
                 )
+                provider_added = True
             if best and needed <= 0:
                 break
-        if best and needed <= 0:
+        if provider_added or (best and needed <= 0):
             break
     if not best:
         attempts.insert(0, "No drafts passed review. The original reports are listed below.\n")

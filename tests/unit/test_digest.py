@@ -126,11 +126,9 @@ class EditorialProviderTests(unittest.TestCase):
         drafts, _ = self.generate(kilo="kilo-test-key")
         self.assertEqual(
             [call.args[0] for call in post.call_args_list],
-            [KILO_ENDPOINT] * 2 + [GEMINI_ENDPOINT] + [OPENROUTER_ENDPOINT],
+            [KILO_ENDPOINT] * 2 + [GEMINI_ENDPOINT],
         )
-        self.assertEqual(
-            [d["model"] for d in drafts.values()], ["gemini-3.8-flash"] * 3 + ["backup-a"] * 4
-        )
+        self.assertEqual([d["model"] for d in drafts.values()], ["gemini-3.8-flash"] * 3)
 
     @patch.dict("os.environ", {"GEMINI_MODELS": "", "GEMINI_MODEL": "", "KILO_MODELS": ""})
     def test_default_order_before_openrouter(self, post):
