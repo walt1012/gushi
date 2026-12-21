@@ -4,9 +4,9 @@ Kilo is primarily an LLM chat API. This module uses its /chat/completions
 endpoint to generate search-result-like JSON when Qianfan is unavailable or
 misconfigured. URLs are validated before being returned.
 
-Unlike Qianfan (a dedicated search API that takes one query per request),
-Kilo is a general chat model and can handle multiple query intents in a
-single request via the merged-search mixin, saving free-tier API quota.
+Unlike Qianfan (a dedicated search API that calls a real search engine),
+Kilo generates results from the model's own knowledge via chat completion,
+so returned URLs may be invalid or unreachable.
 """
 
 from gushi.search.base import BaseSearch

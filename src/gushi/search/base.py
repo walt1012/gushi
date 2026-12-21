@@ -242,7 +242,6 @@ class BaseSearch:
         )
         model = self._current_model()
         payload = self._make_payload(model, system_prompt, query)
-        payload["tool_choice"] = "none"
         started = monotonic()
 
         for attempt in range(self.MAX_RETRIES + 1):

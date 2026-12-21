@@ -3,6 +3,11 @@
 Provides ``query_merged()`` and ``_parse_merged_results()`` so that multiple
 failed search intents can be sent to a single chat-completion request,
 saving free-tier API quota.
+
+Note: This uses an LLM chat completion endpoint (not a dedicated search API).
+The model generates search-result-like JSON based on its own knowledge;
+returned URLs are validated before being used, but may still be invalid
+or unreachable.
 """
 
 from __future__ import annotations
@@ -47,7 +52,6 @@ class MergedSearchMixin:
                 {"role": "system", "content": self.MERGED_SEARCH_SYSTEM_PROMPT},
                 {"role": "user", "content": merged_query},
             ],
-            "tool_choice": "none",
         }
 
         started = monotonic()

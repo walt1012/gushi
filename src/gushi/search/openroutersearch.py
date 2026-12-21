@@ -5,6 +5,9 @@ endpoint to generate search-result-like JSON when both Qianfan and Kilo are
 unavailable or return no results.  Like Kilo, OpenRouter supports merged
 multi-intent queries via the merged-search mixin, batching several failed
 Qianfan queries into a single LLM call to save free-tier API quota.
+
+Results are generated from the model's own knowledge; returned URLs are
+validated but may still be invalid or unreachable.
 """
 
 from gushi.config import OPENROUTER_ENDPOINT
