@@ -215,7 +215,7 @@ def proxy_request(
                 full_url,
                 json=payload,
                 headers=headers,
-                timeout=(5, 60),
+                timeout=(5, 120),
             )
             response.raise_for_status()
             result = response.json()
@@ -247,7 +247,7 @@ def proxy_request(
     raise RuntimeError(f"proxy {url} failed after {max_retries} attempts")
 
 
-def _wake_up_proxy(health_url, timeout=10):
+def _wake_up_proxy(health_url, timeout=120):
     """Send GET /health to wake up a Render free-tier service.
 
     Render spins down idle web services; a light GET request brings them back
