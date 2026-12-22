@@ -1,30 +1,38 @@
+"""Create a WeChat public-account draft from one finished edition.
+
+Supports two modes:
+
+* ``direct`` (default) -- call the WeChat API directly from GitHub Actions.
+  Works when the runner egress IP is whitelisted by WeChat.
+* ``proxy`` -- POST title/content to a Serv00 webhook, which calls the WeChat
+  API from a fixed IP that can be whitelisted.
+"""
+
 import sys
 from pathlib import Path
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 
-"""Create a WeChat public-account draft from one finished edition."""
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))  # noqa: E402
 
 import argparse
 import functools
 import hashlib
 import json
 import time
-from pathlib import Path
 
-import requests
+import requests  # noqa: E402
 
-from gushi.utils.env import get_env
-from gushi.utils.logging import get_logger
+from gushi.utils.env import get_env  # noqa: E402
+from gushi.utils.logging import get_logger  # noqa: E402
 
 API = "https://api.weixin.qq.com/cgi-bin"
 IP_ECHO = "https://api.ipify.org"
 # WeChat error codes that warrant a retry after IP refresh
 RETRYABLE_ERRORS = {
-    40164,   # invalid ip
-    40014,   # invalid token
-    40125,   # invalid appsecret
-    42001,   # token expired
-    42002,   # token expired
+    40164,  # invalid ip
+    40014,  # invalid token
+    40125,  # invalid appsecret
+    42001,  # token expired
+    42002,  # token expired
 }  # 40164=invalid ip, 40014=invalid token, 40125=invalid appsecret, 42001/42002=token expired
 
 logger = get_logger("wechat_draft")
@@ -169,7 +177,67 @@ def draft_with_title(title, token, refresh_token=None):
             return None
 
 
-def create_draft(path):
+def proxy_request(
+    url,
+    token,
+    title,
+    content,
+    cover_media_id="",
+    max_retries=6,
+    base_delay=10,
+):
+    """POST to the Serv00 proxy webhook with retry on transient errors.
+
+    The proxy owns the WeChat app credentials and calls the WeChat API from a
+    fixed egress IP that can be whitelisted.
+    """
+    payload = {
+        "title": title,
+        "content": content,
+        "cover_media_id": cover_media_id or "",
+    }
+    headers = {"Content-Type": "application/json; charset=utf-8"}
+    full_url = f"{url}?token={token}"
+
+    for attempt in range(1, max_retries + 1):
+        try:
+            response = requests.post(
+                full_url,
+                json=payload,
+                headers=headers,
+                timeout=(5, 60),
+            )
+            response.raise_for_status()
+            result = response.json()
+            if not isinstance(result, dict):
+                raise ValueError("Unexpected response format")
+        except (requests.RequestException, ValueError) as exc:
+            if attempt == max_retries:
+                raise RuntimeError(
+                    f"proxy {url} returned an invalid response after {max_retries} attempts. "
+                    "Check the Serv00 dashboard before retrying."
+                ) from None
+            print(
+                f"[proxy] attempt {attempt}/{max_retries} failed: {exc}; retrying in {base_delay}s..."
+            )
+            time.sleep(base_delay)
+            continue
+
+        errcode = result.get("errcode", 0)
+        if errcode == 0:
+            return result
+
+        if attempt < max_retries:
+            logger.warning("[proxy] Serv00 error %d (attempt %d/%d)", errcode, attempt, max_retries)
+            time.sleep(base_delay)
+            continue
+
+        raise RuntimeError(f"proxy returned error {errcode}")
+
+    raise RuntimeError(f"proxy {url} failed after {max_retries} attempts")
+
+
+def create_draft(path, mode="direct", proxy_url=None, proxy_token=None):
     raw = path.read_bytes()
     edition = json.loads(raw)
     if edition["demo"]:
@@ -179,10 +247,46 @@ def create_draft(path):
         return
     if edition.get("history") is False:
         raise ValueError("Add the On This Day item before syncing this edition")
+
+    if mode == "proxy":
+        if not (proxy_url and proxy_token):
+            raise ValueError("WECHAT_PROXY_URL and WECHAT_PROXY_TOKEN are required for proxy mode")
+        cover_media_id = edition.get("cover_media_id", "") or ""
+        result = proxy_request(
+            proxy_url,
+            proxy_token,
+            edition["title"],
+            edition["content"],
+            cover_media_id=cover_media_id,
+        )
+        media_id = result.get("media_id")
+        if not media_id:
+            raise RuntimeError(
+                "The draft submission returned no media ID. Check the WeChat draft box before retrying."
+            )
+        receipt = path.with_name("wechat-draft-receipt.json")
+        receipt.write_text(
+            json.dumps(
+                {
+                    "app_id": "proxy",
+                    "fingerprint": hashlib.sha256(raw).hexdigest(),
+                    "cover_media_id": cover_media_id,
+                    "media_id": media_id,
+                    "mode": "proxy",
+                },
+                indent=2,
+            )
+            + "\n",
+            encoding="utf-8",
+        )
+        logger.info("Edition synced to the WeChat draft box via proxy.")
+        return
+
+    # Direct mode: call WeChat API from this runner.
     app_id = get_env("WECHAT_APP_ID")
     app_secret = get_env("WECHAT_APP_SECRET")
     if not (app_id and app_secret):
-        raise ValueError("Set WECHAT_APP_ID and WECHAT_APP_SECRET")
+        raise ValueError("Set WECHAT_APP_ID and WECHAT_APP_SECRET for direct mode")
     credentials = {
         "grant_type": "client_credential",
         "appid": app_id,
@@ -220,6 +324,7 @@ def create_draft(path):
                 "fingerprint": hashlib.sha256(raw).hexdigest(),
                 "cover_media_id": thumb,
                 "media_id": media_id,
+                "mode": "direct",
             },
             indent=2,
         )
@@ -232,9 +337,25 @@ def create_draft(path):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("edition", type=Path)
+    parser.add_argument(
+        "--mode",
+        choices=["direct", "proxy"],
+        default="direct",
+        help="Sync mode: direct calls WeChat API from this runner; proxy posts to Serv00.",
+    )
+    parser.add_argument(
+        "--proxy-url",
+        default=None,
+        help="Serv00 webhook URL (required when mode=proxy).",
+    )
+    parser.add_argument(
+        "--proxy-token",
+        default=None,
+        help="Serv00 webhook auth token (required when mode=proxy).",
+    )
     options = parser.parse_args()
     try:
-        create_draft(options.edition)
+        create_draft(options.edition, options.mode, options.proxy_url, options.proxy_token)
     except (OSError, RuntimeError, KeyError, ValueError) as error:
         parser.exit(1, f"{error}\n")
 
