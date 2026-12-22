@@ -185,16 +185,16 @@ def proxy_request(
     title,
     content,
     cover_media_id="",
-    max_retries=6,
-    base_delay=10,
+    max_retries=3,
+    base_delay=30,
 ):
     """POST to the proxy webhook with retry on transient errors.
 
     The proxy owns the WeChat app credentials and calls the WeChat API from a
     fixed egress IP that can be whitelisted.
 
-    Before sending the draft, wake up the proxy service with a GET /health
-    request in case it has spun down (Render free tier).
+    Caller is responsible for waking up the proxy service before calling this
+    function (see _wake_up_proxy).
     """
     payload = {
         "title": title,
@@ -203,11 +203,6 @@ def proxy_request(
     }
     headers = {"Content-Type": "application/json; charset=utf-8"}
     full_url = f"{url.rstrip('/')}/draft?token={token}"
-    parsed = urlsplit(url)
-    health_url = f"{parsed.scheme}://{parsed.netloc}/health"
-
-    # Wake up the proxy service if it has spun down (Render free tier).
-    _wake_up_proxy(health_url)
 
     for attempt in range(1, max_retries + 1):
         try:
@@ -275,6 +270,12 @@ def create_draft(path, mode="direct", proxy_url=None, proxy_token=None):
         if not (proxy_url and proxy_token):
             raise ValueError("WECHAT_PROXY_URL and WECHAT_PROXY_TOKEN are required for proxy mode")
         cover_media_id = edition.get("cover_media_id", "") or ""
+
+        # Wake up the proxy service before sending the draft
+        parsed = urlsplit(proxy_url)
+        health_url = f"{parsed.scheme}://{parsed.netloc}/health"
+        _wake_up_proxy(health_url)
+
         result = proxy_request(
             proxy_url,
             proxy_token,
