@@ -101,7 +101,7 @@ def editorial_pool(leads: list[dict], indices: list[int]) -> list[int]:
             group = "procurement"
         if group:
             topics[group] += 1
-            if topics[group] > (2 if group == "procurement" else 1):
+            if topics[group] > (3 if group == "procurement" else 2):
                 continue
         pool.append(i)
     return pool

@@ -216,11 +216,11 @@ class SearchTests(unittest.TestCase):
         titles = ["道路除雪", "城管清雪", "雪天送热饭", "调研时强调", "直播招聘"]
         rows = [report(t, f"https://example.org/{i}", "x" * 90) for i, t in enumerate(titles)]
         selected = editorial_pool(rows, list(range(len(rows))))
-        self.assertEqual(set(selected), {0, 2, 3, 4})
+        self.assertEqual(set(selected), {0, 1, 2, 3, 4})
 
     def test_candidate_cap(self):
         leads = [report(f"Title {i}", f"https://example.org/{i}", str(i) * 55) for i in range(35)]
-        self.assertEqual(len(model_candidates(leads, [])), 20)
+        self.assertEqual(len(model_candidates(leads, [])), 30)
 
     def test_supported_details(self):
         source = {"headline": "就业", "body": "12月15日，54家企业提供1365个岗位。"}
