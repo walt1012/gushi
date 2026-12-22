@@ -20,11 +20,11 @@ API = "https://api.weixin.qq.com/cgi-bin"
 IP_ECHO = "https://api.ipify.org"
 # WeChat error codes that warrant a retry after IP refresh
 RETRYABLE_ERRORS = {
-    40164,
-    40014,
-    40125,
-    42001,
-    42002,
+    40164,   # invalid ip
+    40014,   # invalid token
+    40125,   # invalid appsecret
+    42001,   # token expired
+    42002,   # token expired
 }  # 40164=invalid ip, 40014=invalid token, 40125=invalid appsecret, 42001/42002=token expired
 
 logger = get_logger("wechat_draft")
@@ -48,19 +48,32 @@ def get_egress_ip():
     return "unknown"
 
 
-def wechat_request(endpoint, *, max_retries=3, base_delay=5, **options):
+def wechat_request(
+    endpoint,
+    *,
+    max_retries=6,
+    base_delay=10,
+    token=None,
+    refresh_token=None,
+    **options,
+):
     """
     POST to WeChat API with retry on transient errors.
+
     Logs egress IP on first attempt and on each retry for 40164.
+    On IP-related errors (40164), attempts to refresh the access token since
+    WeChat may bind tokens to egress IP addresses.
     """
     egress_ip = get_egress_ip()
     logger.info("[wechat] egress IP: %s → %s", egress_ip, endpoint)
 
     for attempt in range(1, max_retries + 1):
         try:
+            current_token = refresh_token() if refresh_token else token
             response = requests.post(
                 f"{API}/{endpoint}",
                 timeout=(5, 30),
+                params={"access_token": current_token} if current_token else None,
                 **options,
             )
             response.raise_for_status()
@@ -93,6 +106,12 @@ def wechat_request(endpoint, *, max_retries=3, base_delay=5, **options):
                 max_retries,
                 current_ip,
             )
+            # If it's an IP error, force token refresh on next attempt
+            if errcode == 40164 and refresh_token:
+                logger.warning(
+                    "[wechat] IP-related error %d; will refresh access token on next attempt",
+                    errcode,
+                )
             logger.warning("[wechat] Waiting %ds before retry...", base_delay)
             time.sleep(base_delay)
             continue
@@ -103,16 +122,17 @@ def wechat_request(endpoint, *, max_retries=3, base_delay=5, **options):
     raise RuntimeError(f"{endpoint} failed after {max_retries} attempts")
 
 
-def wechat_post(endpoint, data, token=None):
+def wechat_post(endpoint, data, token=None, refresh_token=None):
     return wechat_request(
         endpoint,
         params={"access_token": token} if token else None,
         data=json.dumps(data, ensure_ascii=False).encode("utf-8"),
         headers={"Content-Type": "application/json; charset=utf-8"},
+        refresh_token=refresh_token,
     )
 
 
-def upload_cover(path, token):
+def upload_cover(path, token, refresh_token=None):
     image = path.read_bytes()
     if not image.startswith(b"\xff\xd8\xff"):
         raise ValueError(f"{path.name} must be a JPEG image")
@@ -120,6 +140,7 @@ def upload_cover(path, token):
         "material/add_material",
         params={"access_token": token, "type": "image"},
         files={"media": (path.name, image, "image/jpeg")},
+        refresh_token=refresh_token,
     )
     media_id = result.get("media_id")
     if not media_id:
@@ -130,11 +151,14 @@ def upload_cover(path, token):
     return media_id
 
 
-def draft_with_title(title, token):
+def draft_with_title(title, token, refresh_token=None):
     offset = 0
     while True:
         page = wechat_post(
-            "draft/batchget", {"offset": offset, "count": 20, "no_content": 0}, token
+            "draft/batchget",
+            {"offset": offset, "count": 20, "no_content": 0},
+            token,
+            refresh_token=refresh_token,
         )
         drafts = page.get("item") or []
         for draft in drafts:
@@ -165,19 +189,25 @@ def create_draft(path):
         "secret": app_secret,
         "force_refresh": False,
     }
-    token = wechat_post("stable_token", credentials)["access_token"]
-    media_id = draft_with_title(edition["title"], token)
+
+    def refresh_token():
+        return wechat_post("stable_token", credentials)["access_token"]
+
+    token = refresh_token()
+    media_id = draft_with_title(edition["title"], token, refresh_token=refresh_token)
     if media_id:
         logger.info("This edition is already in the WeChat draft box.")
         return
-    thumb = upload_cover(path.with_name("cover.jpg"), token)
+    thumb = upload_cover(path.with_name("cover.jpg"), token, refresh_token=refresh_token)
     article = {
         "article_type": "news",
         "title": edition["title"],
         "content": edition["content"],
         "thumb_media_id": thumb,
     }
-    media_id = wechat_post("draft/add", {"articles": [article]}, token).get("media_id")
+    media_id = wechat_post(
+        "draft/add", {"articles": [article]}, token, refresh_token=refresh_token
+    ).get("media_id")
     if not media_id:
         raise RuntimeError(
             "The draft submission returned no media ID. Check the WeChat draft box before retrying."

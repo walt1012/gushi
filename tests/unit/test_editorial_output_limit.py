@@ -45,9 +45,9 @@ class EditorialOutputLimitTests(unittest.TestCase):
         self.assertEqual(
             requests,
             [
-                ("Kilo", KILO_ENDPOINT, 20000),
-                ("Google AI Studio", GEMINI_ENDPOINT, 20000),
-                ("OpenRouter", OPENROUTER_ENDPOINT, 20000),
+                ("Kilo", KILO_ENDPOINT, 40000),
+                ("Google AI Studio", GEMINI_ENDPOINT, 40000),
+                ("OpenRouter", OPENROUTER_ENDPOINT, 40000),
             ],
         )
 
