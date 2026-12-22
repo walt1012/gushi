@@ -18,6 +18,7 @@ import functools
 import hashlib
 import json
 import time
+from urllib.parse import urlsplit
 
 import requests  # noqa: E402
 
@@ -202,7 +203,8 @@ def proxy_request(
     }
     headers = {"Content-Type": "application/json; charset=utf-8"}
     full_url = f"{url}?token={token}"
-    health_url = url.rsplit("/", 1)[0] + "/health"
+    parsed = urlsplit(url)
+    health_url = f"{parsed.scheme}://{parsed.netloc}/health"
 
     # Wake up the proxy service if it has spun down (Render free tier).
     _wake_up_proxy(health_url)
