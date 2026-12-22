@@ -202,7 +202,7 @@ def proxy_request(
         "cover_media_id": cover_media_id or "",
     }
     headers = {"Content-Type": "application/json; charset=utf-8"}
-    full_url = f"{url}?token={token}"
+    full_url = f"{url.rstrip('/')}/draft?token={token}"
     parsed = urlsplit(url)
     health_url = f"{parsed.scheme}://{parsed.netloc}/health"
 
