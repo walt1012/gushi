@@ -9,7 +9,6 @@ from gushi.utils.exceptions import (
     InvalidParagraphs,
     InvalidUrl,
     MissingRequiredFields,
-    NoIPv4Ranges,
 )
 from gushi.utils.http import (
     canonical_url,
@@ -30,7 +29,6 @@ __all__ = [
     "get_env",
     "parse_models",
     "DigestError",
-    "NoIPv4Ranges",
     "InvalidListFormat",
     "InvalidParagraphs",
     "MissingRequiredFields",

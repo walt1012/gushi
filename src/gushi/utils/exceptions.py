@@ -5,13 +5,6 @@ class DigestError(Exception):
     """消息构建基础异常。"""
 
 
-class NoIPv4Ranges(DigestError):
-    """GitHub Meta 返回无可用 IPv4 范围。"""
-
-    def __init__(self) -> None:
-        super().__init__("GitHub Meta returned no IPv4 ranges.")
-
-
 class InvalidListFormat(DigestError):
     """JSON 列表格式不正确。"""
 
