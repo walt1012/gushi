@@ -54,5 +54,25 @@
     "date_selector": ".time",
     "recent_days": 7,
     "region": ["固始"]
+  },
+  {
+    "name": "中原经济网固始新闻",
+    "url": "https://www.zyjjw.cn/gs/",
+    "link_selector": "a[href*='/xqarticle/']",
+    "article_selector": ".content, .article, #content, .TRS_Editor",
+    "date_selector": ".date, .publish-time, .time, .pubtime",
+    "title_selector": "h1",
+    "recent_days": 7,
+    "region": ["固始"]
+  },
+  {
+    "name": "固始县人民政府",
+    "url": "https://www.gushi.gov.cn/zwgk/gsyw/",
+    "link_selector": "a[href*='/202'][href$='.html']",
+    "article_selector": ".conTxt, .article, #content",
+    "date_selector": ".pubtime, .time, .date",
+    "title_selector": "h1",
+    "recent_days": 7,
+    "region": ["固始"]
   }
 ]
