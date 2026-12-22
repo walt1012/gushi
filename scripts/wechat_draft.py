@@ -187,10 +187,13 @@ def proxy_request(
     max_retries=6,
     base_delay=10,
 ):
-    """POST to the Serv00 proxy webhook with retry on transient errors.
+    """POST to the proxy webhook with retry on transient errors.
 
     The proxy owns the WeChat app credentials and calls the WeChat API from a
     fixed egress IP that can be whitelisted.
+
+    Before sending the draft, wake up the proxy service with a GET /health
+    request in case it has spun down (Render free tier).
     """
     payload = {
         "title": title,
@@ -199,6 +202,10 @@ def proxy_request(
     }
     headers = {"Content-Type": "application/json; charset=utf-8"}
     full_url = f"{url}?token={token}"
+    health_url = url.rsplit("/", 1)[0] + "/health"
+
+    # Wake up the proxy service if it has spun down (Render free tier).
+    _wake_up_proxy(health_url)
 
     for attempt in range(1, max_retries + 1):
         try:
@@ -216,7 +223,7 @@ def proxy_request(
             if attempt == max_retries:
                 raise RuntimeError(
                     f"proxy {url} returned an invalid response after {max_retries} attempts. "
-                    "Check the Serv00 dashboard before retrying."
+                    "Check the proxy dashboard before retrying."
                 ) from None
             print(
                 f"[proxy] attempt {attempt}/{max_retries} failed: {exc}; retrying in {base_delay}s..."
@@ -229,13 +236,26 @@ def proxy_request(
             return result
 
         if attempt < max_retries:
-            logger.warning("[proxy] Serv00 error %d (attempt %d/%d)", errcode, attempt, max_retries)
+            logger.warning("[proxy] error %d (attempt %d/%d)", errcode, attempt, max_retries)
             time.sleep(base_delay)
             continue
 
         raise RuntimeError(f"proxy returned error {errcode}")
 
     raise RuntimeError(f"proxy {url} failed after {max_retries} attempts")
+
+
+def _wake_up_proxy(health_url, timeout=10):
+    """Send GET /health to wake up a Render free-tier service.
+
+    Render spins down idle web services; a light GET request brings them back
+    up. Errors here are non-fatal -- the subsequent POST will also wake it.
+    """
+    try:
+        resp = requests.get(health_url, timeout=timeout)
+        logger.info("[proxy] wake-up GET /health -> %s", resp.status_code)
+    except requests.RequestException as exc:
+        logger.warning("[proxy] wake-up GET /health failed: %s", exc)
 
 
 def create_draft(path, mode="direct", proxy_url=None, proxy_token=None):
