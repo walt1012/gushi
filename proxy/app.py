@@ -53,7 +53,7 @@ def create_draft():
     data = request.get_json(silent=True) or {}
     title = data.get("title", "")
     content = data.get("content", "")
-    cover_media_id = data.get("cover_media_id", "")
+    cover_media_id = data.get("cover_media_id", "") or ""
 
     if not title or not content:
         return jsonify({"errcode": 40002, "errmsg": "title and content are required"}), 400
@@ -87,17 +87,17 @@ def create_draft():
         return jsonify({"errcode": 50003, "errmsg": "access token missing", "detail": token_data}), 502
 
     # 2. Create draft
-    articles = [
-        {
-            "article_type": "news",
-            "title": title,
-            "content": content,
-            "thumb_media_id": cover_media_id,
-        }
-    ]
+    article = {
+        "article_type": "news",
+        "title": title,
+        "content": content,
+    }
+    if cover_media_id:
+        article["thumb_media_id"] = cover_media_id
+
     draft_resp = requests.post(
         f"{WECHAT_API}/draft/add?access_token={access_token}",
-        json={"articles": articles},
+        json={"articles": [article]},
         timeout=60,
     )
     try:

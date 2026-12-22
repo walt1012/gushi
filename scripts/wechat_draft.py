@@ -281,7 +281,7 @@ def create_draft(path, mode="direct", proxy_url=None, proxy_token=None):
             proxy_token,
             edition["title"],
             edition["content"],
-            cover_media_id=cover_media_id,
+            cover_media_id=cover_media_id or None,
         )
         media_id = result.get("media_id")
         if not media_id:
