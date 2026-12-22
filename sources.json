@@ -74,5 +74,25 @@
     "title_selector": "h1",
     "recent_days": 7,
     "region": ["固始"]
+  },
+  {
+    "name": "人民网河南频道",
+    "url": "http://henan.people.com.cn/GB/378397/",
+    "link_selector": "a[href*='/n2/202'][href*='c378397']",
+    "article_selector": ".art_con, .text_con, #content",
+    "date_selector": ".text_t, .date, .pubtime",
+    "title_selector": "h1",
+    "recent_days": 7,
+    "region": ["固始"]
+  },
+  {
+    "name": "顶端新闻",
+    "url": "https://www.topnews.cn/",
+    "link_selector": "a[href*='/hnrbnews/']",
+    "article_selector": ".article, .content, #content",
+    "date_selector": ".date, .pubtime, .time",
+    "title_selector": "h1",
+    "recent_days": 7,
+    "region": ["固始"]
   }
 ]
