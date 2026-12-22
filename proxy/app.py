@@ -43,6 +43,73 @@ def health():
     return jsonify({"status": "ok"})
 
 
+@app.post("/media/upload")
+def upload_media():
+    """Upload an image to WeChat and return media_id."""
+    ok, err = _verify_token()
+    if not ok:
+        return err
+
+    if "media" not in request.files:
+        return jsonify({"errcode": 40002, "errmsg": "media file is required"}), 400
+
+    file = request.files["media"]
+    if not file.filename:
+        return jsonify({"errcode": 40002, "errmsg": "media file is required"}), 400
+
+    app_id = os.environ.get("WECHAT_APP_ID", "")
+    app_secret = os.environ.get("WECHAT_APP_SECRET", "")
+    if not app_id or not app_secret:
+        logger.error("WECHAT_APP_ID or WECHAT_APP_SECRET not set")
+        return jsonify({"errcode": 50001, "errmsg": "server misconfigured"}), 500
+
+    # Get access token
+    token_resp = requests.post(
+        f"{WECHAT_API}/stable_token",
+        json={
+            "grant_type": "client_credential",
+            "appid": app_id,
+            "secret": app_secret,
+            "force_refresh": False,
+        },
+        timeout=30,
+    )
+    try:
+        token_data = token_resp.json()
+    except json.JSONDecodeError:
+        logger.exception("Failed to parse token response: %s", token_resp.text[:200])
+        return jsonify({"errcode": 50002, "errmsg": "token request failed"}), 502
+
+    access_token = token_data.get("access_token")
+    if not access_token:
+        logger.error("Failed to get access token: %s", token_data)
+        return jsonify(
+            {"errcode": 50003, "errmsg": "access token missing", "detail": token_data}
+        ), 502
+
+    # Upload media
+    upload_resp = requests.post(
+        f"{WECHAT_API}/media/upload?access_token={access_token}&type=image",
+        files={"media": (file.filename, file.stream, file.content_type or "image/jpeg")},
+        timeout=60,
+    )
+    try:
+        upload_data = upload_resp.json()
+    except json.JSONDecodeError:
+        logger.exception("Failed to parse media upload response: %s", upload_resp.text[:200])
+        return jsonify({"errcode": 50004, "errmsg": "media upload response failed"}), 502
+
+    media_id = upload_data.get("media_id")
+    if not media_id:
+        logger.error("Media upload failed: %s", upload_data)
+        return jsonify(
+            {"errcode": 50005, "errmsg": "media upload failed", "detail": upload_data}
+        ), 502
+
+    logger.info("Media uploaded: media_id=%s", media_id)
+    return jsonify({"media_id": media_id}), upload_resp.status_code
+
+
 @app.post("/draft")
 def create_draft():
     """Create a WeChat draft from the provided title/content/cover_media_id."""
@@ -78,13 +145,15 @@ def create_draft():
     try:
         token_data = token_resp.json()
     except json.JSONDecodeError:
-        logger.error("Failed to parse token response: %s", token_resp.text[:200])
+        logger.exception("Failed to parse token response: %s", token_resp.text[:200])
         return jsonify({"errcode": 50002, "errmsg": "token request failed"}), 502
 
     access_token = token_data.get("access_token")
     if not access_token:
         logger.error("Failed to get access token: %s", token_data)
-        return jsonify({"errcode": 50003, "errmsg": "access token missing", "detail": token_data}), 502
+        return jsonify(
+            {"errcode": 50003, "errmsg": "access token missing", "detail": token_data}
+        ), 502
 
     # 2. Create draft
     article = {
@@ -103,7 +172,7 @@ def create_draft():
     try:
         draft_data = draft_resp.json()
     except json.JSONDecodeError:
-        logger.error("Failed to parse draft response: %s", draft_resp.text[:200])
+        logger.exception("Failed to parse draft response: %s", draft_resp.text[:200])
         return jsonify({"errcode": 50004, "errmsg": "draft request failed"}), 502
 
     logger.info("Draft create result: %s", draft_data)

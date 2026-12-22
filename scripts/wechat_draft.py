@@ -276,6 +276,13 @@ def create_draft(path, mode="direct", proxy_url=None, proxy_token=None):
         health_url = f"{parsed.scheme}://{parsed.netloc}/health"
         _wake_up_proxy(health_url)
 
+        # Upload cover image first if available
+        cover_path = path.with_name("cover.jpg")
+        if cover_media_id and cover_path.exists():
+            cover_media_id = (
+                upload_cover_to_proxy(proxy_url, proxy_token, cover_path) or cover_media_id
+            )
+
         result = proxy_request(
             proxy_url,
             proxy_token,
@@ -386,3 +393,22 @@ def main():
 
 if __name__ == "__main__":
     main()
+
+
+def upload_cover_to_proxy(proxy_url, proxy_token, cover_path):
+    """Upload cover image to proxy service and return media_id."""
+    parsed = urlsplit(proxy_url)
+    upload_url = f"{parsed.scheme}://{parsed.netloc}/media/upload?token={proxy_token}"
+
+    with open(cover_path, "rb") as f:
+        files = {"media": (cover_path.name, f, "image/jpeg")}
+        response = requests.post(upload_url, files=files, timeout=60)
+
+    response.raise_for_status()
+    result = response.json()
+    media_id = result.get("media_id")
+    if not media_id:
+        logger.warning("Cover upload returned no media_id: %s", result)
+        return None
+    logger.info("Cover uploaded: media_id=%s", media_id)
+    return media_id
