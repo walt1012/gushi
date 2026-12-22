@@ -7,9 +7,28 @@ GitHub Actions runner IP rotation problem.
 ## Architecture
 
 ```
-GitHub Actions  ──POST──>  Render (gushi-wechat-proxy)  ──POST──>  WeChat API
-                              (fixed IP, whitelisted)
+GitHub Actions
+   └─ GET  /health          (wake up Render free service on demand)
+   └─ POST /draft  ──JSON──> Render (fixed IP)  ──POST──> WeChat draft/add API
+                              (WECHAT_APP_ID / WECHAT_APP_SECRET)
 ```
+
+The proxy owns the WeChat app credentials and calls the WeChat API from a fixed
+egress IP. GitHub Actions only needs to POST title/content/cover_media_id to
+`/draft`.
+
+## Endpoints
+
+- `GET /health` — health check (returns `{"status":"ok"}`). Called by the client
+  before each draft submission to wake up the Render free service on demand.
+- `POST /draft` — create a WeChat draft. Body:
+  ```json
+  {
+    "title": "固始生活 · 2026-12-22",
+    "content": "<html>......</html>",
+    "cover_media_id": "MEDIA_ID"
+  }
+  ```
 
 ## Deploy on Render
 
@@ -17,32 +36,10 @@ GitHub Actions  ──POST──>  Render (gushi-wechat-proxy)  ──POST──
 2. Runtime: **Python 3**
 3. Build command: `pip install -r requirements.txt`
 4. Start command: `gunicorn app:app`
-5. Add environment variables:
+5. Environment variables:
    - `WECHAT_APP_ID` — your WeChat official account AppID
    - `WECHAT_APP_SECRET` — your WeChat official account AppSecret
 6. Note the service URL (e.g. `https://gushi-wechat-proxy.onrender.com`).
-
-## Endpoints
-
-- `GET /health` — health check (returns `{"status":"ok"}`), use for ping-pong wake-up.
-- `POST /draft` — create a WeChat draft. Body:
-  ```json
-  {
-    "title": "......",
-    "content": "......",
-    "cover_media_id": "......"
-  }
-  ```
-
-## Keep Alive
-
-Render free tier spins down idle web services. The proxy client
-(`scripts/wechat_draft.py --mode proxy`) sends a light `GET /health` request
-before each `POST /draft` to wake the service up on demand — no scheduled
-cron job is needed.
-
-If you prefer to keep the service warm proactively, add a cron (e.g. GitHub
-Actions or cron-job.org) to `GET /health` every 10–15 minutes.
 
 ## Use from GitHub Actions
 
