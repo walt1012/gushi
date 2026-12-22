@@ -78,10 +78,11 @@ def wechat_request(
     for attempt in range(1, max_retries + 1):
         try:
             current_token = refresh_token() if refresh_token else token
+            if current_token:
+                options["params"] = {"access_token": current_token}
             response = requests.post(
                 f"{API}/{endpoint}",
                 timeout=(5, 30),
-                params={"access_token": current_token} if current_token else None,
                 **options,
             )
             response.raise_for_status()
