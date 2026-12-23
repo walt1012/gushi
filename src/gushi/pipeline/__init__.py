@@ -165,8 +165,10 @@ def _run_search_phase(options, now, seen_stories, problems):
         history_search = FallbackSearch(groq, kilo, fallback_on_empty=True) if groq else kilo
         news_search = FallbackSearch(qianfan_news, kilo, openrouter, fallback_on_empty=False)
 
+        # Fixed sources are unreliable from abroad (GitHub runners outside China).
+        # Run them with a timeout and don't block search if they fail.
         with ThreadPoolExecutor(max_workers=1) as pool:
-            fixed = pool.submit(collect, load_list(PROJECT_ROOT / "sources.json"), now.date())
+            fixed_future = pool.submit(collect, load_list(PROJECT_ROOT / "sources.json"), now.date())
             try:
                 if not qianfan_news.key and not groq and not kilo:
                     problems.append("No search API key configured (Qianfan, Groq, or Kilo).")
@@ -179,10 +181,11 @@ def _run_search_phase(options, now, seen_stories, problems):
             finally:
                 _close_sessions([qianfan_news, groq, kilo, openrouter])
 
+            # Wait for fixed sources with timeout; ignore failures
             try:
-                checks, fixed_leads = fixed.result()
+                checks, fixed_leads = fixed_future.result(timeout=60)
             except Exception as error:
-                checks.append(("Fixed sources", f"Fetch failed · {type(error).__name__}"))
+                checks.append(("Fixed sources", f"Timeout/failure · {type(error).__name__}"))
                 fixed_leads = []
 
         leads = fixed_leads + leads
