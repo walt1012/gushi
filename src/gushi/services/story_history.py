@@ -11,9 +11,9 @@ from pathlib import Path
 from typing import Any
 from zipfile import BadZipFile, ZipFile
 
-from gushi.config import CHINA, HISTORY_WINDOW_DAYS, MIN_PASSAGE_WORDS
-from gushi.utils import canonical_url, grams, normalized, title_key
-from gushi.utils.exceptions import DigestError
+from gushi.infra.config import CHINA, HISTORY_WINDOW_DAYS, MIN_PASSAGE_WORDS
+from gushi.infra.utils import canonical_url, grams, normalized, title_key
+from gushi.infra.utils.exceptions import DigestError
 
 WINDOW = 30
 FILENAME = "story-history.json"

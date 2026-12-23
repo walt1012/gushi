@@ -13,17 +13,14 @@ from shutil import copyfile
 
 from bs4 import BeautifulSoup
 
-from gushi.config import (
+from gushi.infra.config import (
     CHINA,
     COVER_FILENAME,
     ISSUE_STORY_TARGET,
     LEAD_DETAIL_LABELS,
     MASTHEAD,
 )
-from gushi.models.drafts import draft_stories, prepare_drafts
-from gushi.models.leads import candidate_text, editorial_pool, model_candidates
-from gushi.models.notices import Notice, confirmed_notices
-from gushi.providers import (
+from gushi.infra.providers import (
     FallbackSearch,
     GroqSearch,
     KiloSearch,
@@ -34,7 +31,7 @@ from gushi.providers import (
     grams,
     public_url,
 )
-from gushi.render import (
+from gushi.infra.render import (
     ASSETS,
     cover_credit,
     cover_for,
@@ -44,11 +41,14 @@ from gushi.render import (
     render_stories,
     wechat_html,
 )
+from gushi.infra.sources import load_list, submitted_lead
+from gushi.infra.utils.env import get_env
+from gushi.infra.utils.logging import get_logger
+from gushi.models.drafts import draft_stories, prepare_drafts
+from gushi.models.leads import candidate_text, editorial_pool, model_candidates
+from gushi.models.notices import Notice, confirmed_notices
 from gushi.services.on_this_day import DEMO_HISTORY, HistoryEvent, history_event_for
-from gushi.sources import load_list, submitted_lead
-from gushi.story_history import FILENAME, StoryIndex, previous, record, write_history_file
-from gushi.utils.env import get_env
-from gushi.utils.logging import get_logger
+from gushi.services.story_history import FILENAME, StoryIndex, previous, record, write_history_file
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent.parent.parent
 

@@ -4,7 +4,7 @@ import re
 import unicodedata
 from urllib.parse import parse_qsl, urlencode, urlsplit
 
-from gushi.config import SITES
+from gushi.infra.config import SITES
 
 
 def clean(value: str | None) -> str:

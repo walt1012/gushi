@@ -6,26 +6,26 @@ from time import monotonic
 from typing import Any
 from urllib.parse import urlsplit
 
-from gushi.config import LOCAL_PATTERN as LOCAL
-from gushi.config import NOISE_PATTERN as NOISE
-from gushi.config import SITES
+from gushi.infra.config import LOCAL_PATTERN as LOCAL
+from gushi.infra.config import NOISE_PATTERN as NOISE
+from gushi.infra.config import SITES
 
 # Re-exported for backward compatibility (tests import these from qianfan).
-from gushi.providers.base import (  # noqa: F401
+from gushi.infra.providers.base import (  # noqa: F401
     MAX_CALLS,
     MAX_SECONDS,
     BaseSearch,
     clean,
     public_url,
 )
-from gushi.services.fetch import article_body
-from gushi.services.news_discovery import find_news, news_queries, read_report
 
 # Re-exported for backward compatibility via gushi.providers.__init__.
-from gushi.utils import (
+from gushi.infra.utils import (
     channel_for,
     grams,  # noqa: F401
 )
+from gushi.services.fetch import article_body
+from gushi.services.news_discovery import find_news, news_queries, read_report
 
 ENDPOINT = "https://qianfan.baidubce.com/v2/ai_search/web_search"
 QUERIES = json.loads(

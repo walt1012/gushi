@@ -9,8 +9,8 @@ Kilo generates results from the model's own knowledge via chat completion,
 so returned URLs may be invalid or unreachable.
 """
 
-from gushi.providers.base import BaseSearch
-from gushi.providers.merged_search_mixin import MergedSearchMixin
+from gushi.infra.providers.base import BaseSearch
+from gushi.infra.providers.merged_search_mixin import MergedSearchMixin
 
 # Kilo AI Gateway (official endpoint per https://kilo.ai/docs/gateway)
 ENDPOINT = "https://ai-gateway.kilo.ai/api/v1/chat/completions"

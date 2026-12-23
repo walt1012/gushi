@@ -20,13 +20,13 @@ from urllib.parse import urlsplit
 
 import requests
 
-from gushi.config import (
+from gushi.infra.config import (
     MERGED_SEARCH_CONNECT_TIMEOUT,
     MERGED_SEARCH_IDLE_TIMEOUT_SECONDS,
     MERGED_SEARCH_TOTAL_SECONDS,
 )
-from gushi.providers.base import USER_AGENT, clean, public_url
-from gushi.utils import ActivityTimeout, post_with_activity
+from gushi.infra.providers.base import USER_AGENT, clean, public_url
+from gushi.infra.utils import ActivityTimeout, post_with_activity
 
 
 class MergedSearchMixin:

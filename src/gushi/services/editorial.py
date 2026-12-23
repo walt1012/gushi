@@ -6,7 +6,7 @@ import json
 import re
 from typing import Any
 
-from gushi.config import (
+from gushi.infra.config import (
     DEFAULT_EDITORIAL_PROVIDER_ORDER,
     DEFAULT_GEMINI_MODELS,
     EDITORIAL_BATCH_SIZE,
@@ -18,10 +18,10 @@ from gushi.config import (
     OPENROUTER_ENDPOINT,
     OPENROUTER_MODELS,
 )
+from gushi.infra.utils import get_env, get_logger, parse_models, story_title_key
 from gushi.models.leads import candidate_text
 from gushi.models.notices import Notice
-from gushi.story_history import StoryIndex
-from gushi.utils import get_env, get_logger, parse_models, story_title_key
+from gushi.services.story_history import StoryIndex
 
 logger = get_logger("editorial")
 

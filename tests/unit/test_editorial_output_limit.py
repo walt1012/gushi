@@ -2,7 +2,7 @@ import unittest
 from datetime import date
 from unittest.mock import patch
 
-from gushi.config import GEMINI_ENDPOINT, KILO_ENDPOINT, OPENROUTER_ENDPOINT
+from gushi.infra.config import GEMINI_ENDPOINT, KILO_ENDPOINT, OPENROUTER_ENDPOINT
 from gushi.models.drafts import prepare_drafts
 
 

@@ -7,7 +7,7 @@ from time import sleep
 
 import requests
 
-from gushi.config import (
+from gushi.infra.config import (
     EDITORIAL_CONNECT_TIMEOUT,
     EDITORIAL_IDLE_TIMEOUT_SECONDS,
     EDITORIAL_PER_REQUEST_TOTAL_SECONDS,
@@ -20,7 +20,7 @@ from gushi.config import (
     PARAGRAPHS_MIN,
     RATE_LIMITS,
 )
-from gushi.utils import (
+from gushi.infra.utils import (
     ActivityTimeout,
     RateLimiter,
     clean,

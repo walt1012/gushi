@@ -1,7 +1,7 @@
 """Shared utilities."""
 
-from gushi.utils.env import get_env, parse_models
-from gushi.utils.exceptions import (
+from gushi.infra.utils.env import get_env, parse_models
+from gushi.infra.utils.exceptions import (
     DigestError,
     InvalidCancelled,
     InvalidLead,
@@ -10,7 +10,7 @@ from gushi.utils.exceptions import (
     InvalidUrl,
     MissingRequiredFields,
 )
-from gushi.utils.http import (
+from gushi.infra.utils.http import (
     canonical_url,
     channel_for,
     clean,
@@ -21,9 +21,9 @@ from gushi.utils.http import (
     story_title_key,
     title_key,
 )
-from gushi.utils.httptimeout import ActivityTimeout, post_with_activity
-from gushi.utils.logging import get_logger
-from gushi.utils.ratelimit import RateLimiter
+from gushi.infra.utils.httptimeout import ActivityTimeout, post_with_activity
+from gushi.infra.utils.logging import get_logger
+from gushi.infra.utils.ratelimit import RateLimiter
 
 __all__ = [
     "get_env",

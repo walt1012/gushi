@@ -7,8 +7,8 @@ from urllib.parse import urlsplit
 import requests
 from bs4 import BeautifulSoup
 
-from gushi.config import USER_AGENT
-from gushi.utils import clean, public_url
+from gushi.infra.config import USER_AGENT
+from gushi.infra.utils import clean, public_url
 
 MIN_PARAGRAPH_LEN = 14
 

@@ -12,7 +12,8 @@ from dataclasses import dataclass
 
 import requests
 
-from gushi.config import DEFAULT_GEMINI_MODELS
+from gushi.infra.config import DEFAULT_GEMINI_MODELS
+from gushi.infra.utils import post_with_activity
 from gushi.services.editorial import (
     clean_draft_copy,
     configured_models,
@@ -25,7 +26,6 @@ from gushi.services.editorial_client import (
     drafts_from_chat,
     reset_rate_limiters,
 )
-from gushi.utils import post_with_activity
 
 
 @dataclass

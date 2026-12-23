@@ -3,7 +3,7 @@
 from dataclasses import dataclass
 from random import Random
 
-from gushi.providers.qianfan import QUERIES
+from gushi.infra.providers.qianfan import QUERIES
 
 
 @dataclass(frozen=True)

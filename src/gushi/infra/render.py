@@ -6,9 +6,9 @@ from html import escape
 from pathlib import Path
 from string import Template
 
-from gushi.config import INK, LINK, MASTHEAD, MASTHEAD_FONT, MUTED, RULE, TEXT_FONT
+from gushi.infra.config import INK, LINK, MASTHEAD, MASTHEAD_FONT, MUTED, RULE, TEXT_FONT
 
-ASSETS = Path(__file__).resolve().parent.parent.parent / "assets"
+ASSETS = Path(__file__).resolve().parent.parent.parent.parent / "assets"
 
 
 def issue_date(day):

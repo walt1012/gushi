@@ -5,7 +5,7 @@ from datetime import date
 from itertools import zip_longest
 from typing import Any
 
-from gushi.config import (
+from gushi.infra.config import (
     MAX_WORD_SET_SIZE,
     MIN_LEAD_TEXT_LEN,
     MODEL_CANDIDATE_LIMIT,
@@ -13,9 +13,9 @@ from gushi.config import (
     ROUTINE_PATTERN,
     SNOW_PATTERN,
 )
-from gushi.story_history import StoryIndex
-from gushi.utils import canonical_url, grams
-from gushi.utils import title_key as story_title_key
+from gushi.infra.utils import canonical_url, grams
+from gushi.infra.utils import title_key as story_title_key
+from gushi.services.story_history import StoryIndex
 
 
 def candidate_text(lead: dict) -> str:

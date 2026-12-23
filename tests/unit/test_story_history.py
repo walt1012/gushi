@@ -12,7 +12,7 @@ from zipfile import ZipFile
 from gushi.models.drafts import prepare_drafts
 from gushi.models.leads import model_candidates
 from gushi.pipeline import main
-from gushi.story_history import FILENAME, StoryIndex, canonical_url, previous, restore
+from gushi.services.story_history import FILENAME, StoryIndex, canonical_url, previous, restore
 
 DAY = date(2026, 12, 16)
 BODY = "县总工会举行线上招聘会，54家企业提供1365个岗位，求职者可以在直播间咨询工资、工作地点和招聘要求。"
@@ -123,12 +123,12 @@ class StoryTests(unittest.TestCase):
 
     @staticmethod
     def load_files(notice):
-        from gushi.sources import load_list
+        from gushi.infra.sources import load_list
 
         return lambda path: [notice] if path.name == "inbox.json" else load_list(path)
 
     @patch.dict("os.environ", {"GITHUB_REPOSITORY": "example/news"})
-    @patch("gushi.story_history.subprocess.check_output")
+    @patch("gushi.services.story_history.subprocess.check_output")
     def test_restore_skips_demo_and_reads_latest_successful_archive(self, gh):
         def zipped(name, data):
             stream = BytesIO()

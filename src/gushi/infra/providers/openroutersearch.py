@@ -10,9 +10,9 @@ Results are generated from the model's own knowledge; returned URLs are
 validated but may still be invalid or unreachable.
 """
 
-from gushi.config import OPENROUTER_ENDPOINT
-from gushi.providers.base import BaseSearch
-from gushi.providers.merged_search_mixin import MergedSearchMixin
+from gushi.infra.config import OPENROUTER_ENDPOINT
+from gushi.infra.providers.base import BaseSearch
+from gushi.infra.providers.merged_search_mixin import MergedSearchMixin
 
 # OpenRouter models suitable for lightweight search-result generation.
 OPENROUTER_SEARCH_MODELS = ("openrouter/free",)

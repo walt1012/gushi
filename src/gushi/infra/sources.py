@@ -10,9 +10,9 @@ from urllib.parse import urljoin, urlsplit
 import requests
 from bs4 import BeautifulSoup
 
+from gushi.infra.utils import clean, public_url
+from gushi.infra.utils.exceptions import InvalidListFormat
 from gushi.models.notices import submitted_lead as _submitted_lead
-from gushi.utils import clean, public_url
-from gushi.utils.exceptions import InvalidListFormat
 
 
 def load_list(path):

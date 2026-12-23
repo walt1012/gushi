@@ -11,7 +11,7 @@ from urllib.parse import urlsplit
 
 import requests
 
-from gushi.config import (
+from gushi.infra.config import (
     CHINA,
     HISTORY_SEARCH_SYSTEM_PROMPT,
     RATE_LIMIT_BACKOFF,
@@ -20,11 +20,11 @@ from gushi.config import (
     SITES,
     USER_AGENT,
 )
-from gushi.config import CONNECT_TIMEOUT as _CFG_CONNECT_TIMEOUT
-from gushi.config import MAX_CALLS as _CFG_MAX_CALLS
-from gushi.config import MAX_SECONDS as _CFG_MAX_SECONDS
-from gushi.config import TIMEOUT_FAILURE_THRESHOLD as _CFG_TIMEOUT_FAILURE_THRESHOLD
-from gushi.utils import (
+from gushi.infra.config import CONNECT_TIMEOUT as _CFG_CONNECT_TIMEOUT
+from gushi.infra.config import MAX_CALLS as _CFG_MAX_CALLS
+from gushi.infra.config import MAX_SECONDS as _CFG_MAX_SECONDS
+from gushi.infra.config import TIMEOUT_FAILURE_THRESHOLD as _CFG_TIMEOUT_FAILURE_THRESHOLD
+from gushi.infra.utils import (
     ActivityTimeout,
     RateLimiter,
     clean,

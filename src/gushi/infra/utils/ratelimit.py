@@ -18,7 +18,7 @@ from __future__ import annotations
 
 from time import monotonic
 
-from gushi.config import MAX_RETRY_AFTER_SECONDS, RATE_LIMIT_BACKOFF
+from gushi.infra.config import MAX_RETRY_AFTER_SECONDS, RATE_LIMIT_BACKOFF
 
 
 class RateLimiter:
