@@ -42,7 +42,7 @@ def model_candidates(
             submissions.append(index)
             continue
         if (
-            lead["detail"] != "article_read"
+            lead["detail"] not in ("article_read", "search_snippet")
             or not lead.get("published_on")
             or len(lead["text"]) < MIN_LEAD_TEXT_LEN
             or canonical_url(lead["url"]) in published_urls
