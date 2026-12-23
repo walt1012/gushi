@@ -122,6 +122,15 @@ SEARCH_SYSTEM_PROMPT = (
     "输出只包含 JSON，不要包含 Markdown 代码块标记。"
 )
 
+# History-event system prompt (for On This Day)
+HISTORY_SEARCH_SYSTEM_PROMPT = (
+    "你是一位历史知识助手。根据用户给出的月日，列出这一天发生过的若干重大历史事件。"
+    "返回 JSON 数组，每项只包含 year（事件发生年份，整数）和 event（简洁的事件内容）。"
+    "尽量提供 5 到 10 条不同事件，并确保事件发生在给定月日。"
+    "不确定的事件不要编造，宁可少输出也不要输出错误信息。"
+    "只输出 JSON，不要使用 Markdown。"
+)
+
 # Regex patterns
 ROUTINE_PATTERN = re.compile(
     r"会议召开|会召开|召开.*会|研讨会|培训会|调研时|督导检查|党建|理论学习|梦想|随笔|评论[：:]"

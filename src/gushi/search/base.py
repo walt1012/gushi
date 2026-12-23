@@ -6,13 +6,14 @@ import json
 import re
 from datetime import datetime
 from time import monotonic, sleep
-from typing import Any
+from typing import Any, Protocol
 from urllib.parse import urlsplit
 
 import requests
 
 from gushi.config import (
     CHINA,
+    HISTORY_SEARCH_SYSTEM_PROMPT,
     RATE_LIMIT_BACKOFF,
     RATE_LIMITS,
     SEARCH_SYSTEM_PROMPT,
@@ -39,13 +40,23 @@ MAX_SECONDS = _CFG_MAX_SECONDS
 # Stricter timeouts for GitHub Actions environment
 CONNECT_TIMEOUT = _CFG_CONNECT_TIMEOUT
 
-HISTORY_SEARCH_SYSTEM_PROMPT = (
-    "你是一位历史知识助手。根据用户给出的月日，列出这一天发生过的若干重大历史事件。"
-    "返回 JSON 数组，每项只包含 year（事件发生年份，整数）和 event（简洁的事件内容）。"
-    "尽量提供 5 到 10 条不同事件，并确保事件发生在给定月日。"
-    "不确定的事件不要编造，宁可少输出也不要输出错误信息。"
-    "只输出 JSON，不要使用 Markdown。"
-)
+
+class SearchProvider(Protocol):
+    """Abstract interface for a search provider.
+
+    All search backends (Qianfan, Groq, Kilo, OpenRouter, ...) must satisfy
+    this contract so the pipeline can swap or add providers without change.
+    """
+
+    key: str
+    stopped: bool
+    calls: int
+    failures: int
+    stats: dict[str, dict[str, int]]
+    session: requests.Session
+
+    def query(self, channel: str, query: str) -> list[dict[str, Any]]: ...
+    def reports(self) -> list[tuple[str, str]]: ...
 
 
 class BaseSearch:
@@ -226,13 +237,9 @@ class BaseSearch:
         return results
 
     def query(self, channel: str, query: str) -> list[dict[str, Any]]:
-        # Enforce per-endpoint RPM quota before issuing any request.
-        self._rate_limiter_acquire()
         stats = self.stats.setdefault(channel, {"calls": 0, "hits": 0, "errors": 0})
-        if self.stopped or self.calls >= MAX_CALLS or monotonic() - self.started >= MAX_SECONDS:
+        if not self._rate_limit_check(channel, stats):
             return []
-        self.calls += 1
-        stats["calls"] += 1
 
         site_hint = self._site_hint(channel)
         today = datetime.now(CHINA).date().isoformat()
@@ -243,125 +250,150 @@ class BaseSearch:
         )
         model = self._current_model()
         payload = self._make_payload(model, system_prompt, query)
-        started = monotonic()
+
+        def parse_success(response, channel: str, started: float, stats: dict) -> list[dict[str, Any]]:
+            content = self._parse_response(response)
+            results = self._parse_results(content, channel)
+            stats["hits"] += len(results)
+            self.failures = 0
+            self._rate_limiter_record(success=True)
+            elapsed = monotonic() - started
+            self._log_info(channel, f"{len(results)} hits", elapsed)
+            return results
+
+        headers = {
+            "Authorization": f"Bearer {self.key}",
+            "User-Agent": USER_AGENT,
+        }
 
         for attempt in range(self.MAX_RETRIES + 1):
-            try:
-                response = post_with_activity(
-                    self.session,
-                    self.ENDPOINT,
-                    json=payload,
-                    headers={
-                        "Authorization": f"Bearer {self.key}",
-                        "User-Agent": USER_AGENT,
-                    },
-                    allow_redirects=False,
-                    max_total=120.0,
-                    idle_timeout=10.0,
-                    connect_timeout=self.CONNECT_TIMEOUT,
-                )
-                status_code = getattr(response, "status_code", 0)
-                try:
-                    status_code = int(status_code)
-                except (TypeError, ValueError):
-                    status_code = 0
-                if status_code == 429:
-                    retry_after = response.headers.get("Retry-After", "")
-                    self._rate_limiter_record(success=False, retry_after=retry_after)
-                    self.stopped = True
-                    self.failures += 1
-                    stats["errors"] = stats.get("errors", 0) + 1
-                    elapsed = monotonic() - started
-                    body = ""
-                    try:
-                        body = response.text[:200]
-                    except Exception:
-                        body = "<unreadable>"
-                    self._log_error(
-                        channel, error=Exception("429 rate limited"), elapsed=elapsed, body=body
-                    )
-                    return []
-                if status_code in (401, 403):
-                    # 授权/权限错误直接停止该 provider，不再进入通用重试分支。
-                    self.stopped = True
-                    self.failures += 1
-                    stats["errors"] = stats.get("errors", 0) + 1
-                    elapsed = monotonic() - started
-                    body = ""
-                    try:
-                        body = response.text[:200]
-                    except Exception:
-                        body = "<unreadable>"
-                    self._log_error(
-                        channel,
-                        error=Exception(f"HTTP {status_code}"),
-                        elapsed=elapsed,
-                        body=body,
-                    )
-                    self._rate_limiter_record(success=False)
-                    return []
-                response.raise_for_status()
-                content = self._parse_response(response)
-                results = self._parse_results(content, channel)
-                stats["hits"] += len(results)
-                self.failures = 0
-                self._rate_limiter_record(success=True)
-                elapsed = monotonic() - started
-                self._log_info(channel, f"{len(results)} hits", elapsed)
+            started = monotonic()
+            results = self._execute_post(channel, payload, headers, started, stats, parse_success)
+            if results:
                 return results
-            except ActivityTimeout:
-                self.failures += 1
-                stats["errors"] = stats.get("errors", 0) + 1
-                elapsed = monotonic() - started
-                self._log_timeout(channel, self.failures)
-                self._rate_limiter_record(success=False)
-                if attempt < self.MAX_RETRIES:
-                    sleep(RATE_LIMIT_BACKOFF[min(self.failures - 1, len(RATE_LIMIT_BACKOFF) - 1)])
-                    continue
-                self.stopped |= self.failures >= self.TIMEOUT_FAILURE_THRESHOLD
-                self._next_model()
+            if self.stopped:
                 return []
-            except requests.Timeout:
-                self.failures += 1
-                stats["errors"] = stats.get("errors", 0) + 1
-                elapsed = monotonic() - started
-                self._log_timeout(channel, self.failures)
-                self._rate_limiter_record(success=False)
-                if attempt < self.MAX_RETRIES:
-                    sleep(RATE_LIMIT_BACKOFF[min(self.failures - 1, len(RATE_LIMIT_BACKOFF) - 1)])
-                    continue
-                self.stopped |= self.failures >= self.TIMEOUT_FAILURE_THRESHOLD
-                self._next_model()
-                return []
-            except (requests.RequestException, ValueError, KeyError, IndexError) as error:
-                self.failures += 1
-                stats["errors"] = stats.get("errors", 0) + 1
-                elapsed = monotonic() - started
-                response = getattr(error, "response", None)
-                body = ""
-                if response is not None:
-                    try:
-                        body = response.text[:300]
-                    except Exception:
-                        body = "<unreadable>"
-                self._log_error(channel, error, elapsed, body)
-                self._rate_limiter_record(
-                    success=False,
-                    retry_after=getattr(response, "headers", {}).get("Retry-After", "")
-                    if response is not None
-                    else "",
-                )
-                if (
-                    response is not None
-                    and response.status_code in (502, 503, 504)
-                    and attempt < self.MAX_RETRIES
-                ):
-                    sleep(RATE_LIMIT_BACKOFF[min(self.failures - 1, len(RATE_LIMIT_BACKOFF) - 1)])
-                    continue
-                self.stopped |= self.failures >= 3
-                self._next_model()
-                return []
+            if attempt < self.MAX_RETRIES:
+                sleep(RATE_LIMIT_BACKOFF[min(self.failures - 1, len(RATE_LIMIT_BACKOFF) - 1)])
+                continue
+            self._next_model()
+            return []
         return []
+
+    def _rate_limit_check(self, channel: str, stats: dict) -> bool:
+        """Enforce per-endpoint RPM quota and call budget. Returns True if request may proceed."""
+        self._rate_limiter_acquire()
+        if self.stopped or self.calls >= MAX_CALLS or monotonic() - self.started >= MAX_SECONDS:
+            return False
+        self.calls += 1
+        stats["calls"] += 1
+        return True
+
+    def _execute_post(
+        self,
+        channel: str,
+        payload: dict,
+        headers: dict,
+        started: float,
+        stats: dict,
+        parse_success,
+    ) -> list[dict[str, Any]]:
+        """POST with unified error handling. ``parse_success(response)`` extracts results."""
+        try:
+            response = post_with_activity(
+                self.session,
+                self.ENDPOINT,
+                json=payload,
+                headers=headers,
+                allow_redirects=False,
+                max_total=120.0,
+                idle_timeout=10.0,
+                connect_timeout=self.CONNECT_TIMEOUT,
+            )
+            status_code = getattr(response, "status_code", 0)
+            try:
+                status_code = int(status_code)
+            except (TypeError, ValueError):
+                status_code = 0
+            if status_code == 429:
+                self._handle_429(response, channel, started, stats)
+                return []
+            if status_code in (401, 403):
+                self._handle_auth_error(status_code, channel, started, stats)
+                return []
+            response.raise_for_status()
+            return parse_success(response, channel, started, stats)
+        except ActivityTimeout:
+            self._handle_timeout(channel, started, stats)
+            return []
+        except requests.Timeout:
+            self._handle_timeout(channel, started, stats)
+            return []
+        except (requests.RequestException, ValueError, KeyError, IndexError) as error:
+            self._handle_request_error(error, channel, started, stats)
+            return []
+
+    def _handle_429(self, response, channel: str, started: float, stats: dict) -> None:
+        retry_after = response.headers.get("Retry-After", "")
+        self._rate_limiter_record(success=False, retry_after=retry_after)
+        self.stopped = True
+        self.failures += 1
+        stats["errors"] = stats.get("errors", 0) + 1
+        elapsed = monotonic() - started
+        body = ""
+        try:
+            body = response.text[:200]
+        except Exception:
+            body = "<unreadable>"
+        self._log_error(
+            channel, error=Exception("429 rate limited"), elapsed=elapsed, body=body
+        )
+
+    def _handle_auth_error(self, status_code: int, channel: str, started: float, stats: dict) -> None:
+        self.stopped = True
+        self.failures += 1
+        stats["errors"] = stats.get("errors", 0) + 1
+        elapsed = monotonic() - started
+        self._log_error(
+            channel,
+            error=Exception(f"HTTP {status_code}"),
+            elapsed=elapsed,
+            body="",
+        )
+        self._rate_limiter_record(success=False)
+
+    def _handle_timeout(self, channel: str, started: float, stats: dict) -> None:
+        self.failures += 1
+        stats["errors"] = stats.get("errors", 0) + 1
+        self._log_timeout(channel, self.failures)
+        self._rate_limiter_record(success=False)
+        self.stopped |= self.failures >= self.TIMEOUT_FAILURE_THRESHOLD
+
+    def _handle_request_error(self, error, channel: str, started: float, stats: dict) -> None:
+        self.failures += 1
+        stats["errors"] = stats.get("errors", 0) + 1
+        elapsed = monotonic() - started
+        response = getattr(error, "response", None)
+        body = ""
+        if response is not None:
+            try:
+                body = response.text[:300]
+            except Exception:
+                body = "<unreadable>"
+        self._log_error(channel, error, elapsed, body)
+        self._rate_limiter_record(
+            success=False,
+            retry_after=getattr(response, "headers", {}).get("Retry-After", "")
+            if response is not None
+            else "",
+        )
+        if (
+            response is not None
+            and response.status_code in (502, 503, 504)
+        ):
+            # Retry logic for transient 5xx is handled by the caller's retry loop.
+            pass
+        self.stopped |= self.failures >= 3
 
     def reports(self) -> list[tuple[str, str]]:
         provider = self.PROVIDER_NAME or self.__class__.__name__
