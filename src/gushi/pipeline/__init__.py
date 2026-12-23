@@ -3,7 +3,6 @@
 import argparse
 import json
 from collections import Counter
-from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from datetime import date, datetime, time
 from html import escape
@@ -33,7 +32,7 @@ from gushi.render import (
     wechat_html,
 )
 from gushi.search import FallbackSearch, GroqSearch, KiloSearch, OpenRouterSearch, Search, find_news
-from gushi.sources import collect, load_list, submitted_lead
+from gushi.sources import load_list, submitted_lead
 from gushi.story_history import FILENAME, StoryIndex, previous, record, write_history_file
 from gushi.utils.env import get_env
 from gushi.utils.logging import get_logger
@@ -165,30 +164,22 @@ def _run_search_phase(options, now, seen_stories, problems):
         history_search = FallbackSearch(groq, kilo, fallback_on_empty=True) if groq else kilo
         news_search = FallbackSearch(qianfan_news, kilo, openrouter, fallback_on_empty=False)
 
-        # Fixed sources are unreliable from abroad (GitHub runners outside China).
-        # Run them with a timeout and don't block search if they fail.
-        with ThreadPoolExecutor(max_workers=1) as pool:
-            fixed_future = pool.submit(collect, load_list(PROJECT_ROOT / "sources.json"), now.date())
-            try:
-                if not qianfan_news.key and not groq and not kilo:
-                    problems.append("No search API key configured (Qianfan, Groq, or Kilo).")
-                else:
-                    if history_search:
-                        history = history_event_for(now.date(), history_search)
-                        if hasattr(history_search, "flush_merged"):
-                            history_search.flush_merged()
-                    leads = find_news(news_search, now.date())
-            finally:
-                _close_sessions([qianfan_news, groq, kilo, openrouter])
+        # Fixed sources are unreliable from GitHub runners outside China.
+        # Use search APIs (Qianfan/Kilo/Groq/OpenRouter) which have web access
+        # and can find Chinese government content from anywhere.
+        checks.append(("Fixed sources", "Skipped (use search APIs instead)"))
+        try:
+            if not qianfan_news.key and not groq and not kilo:
+                problems.append("No search API key configured (Qianfan, Groq, or Kilo).")
+            else:
+                if history_search:
+                    history = history_event_for(now.date(), history_search)
+                    if hasattr(history_search, "flush_merged"):
+                        history_search.flush_merged()
+                leads = find_news(news_search, now.date())
+        finally:
+            _close_sessions([qianfan_news, groq, kilo, openrouter])
 
-            # Wait for fixed sources with timeout; ignore failures
-            try:
-                checks, fixed_leads = fixed_future.result(timeout=60)
-            except Exception as error:
-                checks.append(("Fixed sources", f"Timeout/failure · {type(error).__name__}"))
-                fixed_leads = []
-
-        leads = fixed_leads + leads
         if history_search:
             checks.extend(history_search.reports())
         checks.extend(news_search.reports())
@@ -231,6 +222,12 @@ def _run_editorial_phase(leads, items, now, seen_stories, options):
         kilo_key=get_env("KILO_API_KEY"),
     )
     return drafts, model_status, pool, candidates
+
+
+# Stub for backward compatibility with tests that mock gushi.pipeline.collect
+def collect(sources, today):
+    """Stub - fixed sources now use search APIs instead."""
+    return [], []
 
 
 def build_edition(options, now) -> EditionResult:
