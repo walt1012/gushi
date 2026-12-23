@@ -13,7 +13,7 @@ from gushi.config import GEMINI_ENDPOINT, KILO_ENDPOINT, OPENROUTER_ENDPOINT
 from gushi.models.drafts import DEFAULT_GEMINI_MODELS, prepare_drafts, supported_details
 from gushi.models.leads import editorial_pool, model_candidates
 from gushi.pipeline import main
-from gushi.search.qianfan import MAX_CALLS, Search, news_queries
+from gushi.providers.qianfan import MAX_CALLS, Search, news_queries
 
 DAY = date(2026, 12, 16)
 

@@ -166,11 +166,11 @@ class WeChatProxyClient:
         response = requests.post(url, json=payload, headers=headers, timeout=120)
         response.raise_for_status()
         result = response.json()
-        
+
         # Check for WeChat API error in response
         if result.get("errcode", 0) != 0:
             raise RuntimeError(f"WeChat API error {result.get('errcode')}: {result.get('errmsg')}")
-        
+
         logger.info("Proxy draft result: %s", result)
         return result
 

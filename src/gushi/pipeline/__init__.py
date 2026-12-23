@@ -20,6 +20,14 @@ from gushi.models.drafts import draft_stories, prepare_drafts
 from gushi.models.leads import candidate_text, editorial_pool, model_candidates
 from gushi.models.notices import Notice, confirmed_notices
 from gushi.on_this_day import DEMO_HISTORY, history_event_for
+from gushi.providers import (
+    FallbackSearch,
+    GroqSearch,
+    KiloSearch,
+    OpenRouterSearch,
+    Search,
+    find_news,
+)
 from gushi.render import (
     ASSETS,
     cover_credit,
@@ -30,7 +38,6 @@ from gushi.render import (
     render_stories,
     wechat_html,
 )
-from gushi.search import FallbackSearch, GroqSearch, KiloSearch, OpenRouterSearch, Search, find_news
 from gushi.sources import load_list, submitted_lead
 from gushi.story_history import FILENAME, StoryIndex, previous, record, write_history_file
 from gushi.utils.env import get_env

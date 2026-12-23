@@ -25,7 +25,7 @@ from gushi.config import (
     MERGED_SEARCH_IDLE_TIMEOUT_SECONDS,
     MERGED_SEARCH_TOTAL_SECONDS,
 )
-from gushi.search.base import USER_AGENT, clean, public_url
+from gushi.providers.base import USER_AGENT, clean, public_url
 from gushi.utils import ActivityTimeout, post_with_activity
 
 

@@ -3,11 +3,11 @@
 import unittest
 from unittest.mock import Mock, patch
 
-from gushi.search import FallbackSearch, GroqSearch
+from gushi.providers import FallbackSearch, GroqSearch
 
 
 class SearchFlowTests(unittest.TestCase):
-    @patch("gushi.search.base.post_with_activity")
+    @patch("gushi.providers.base.post_with_activity")
     def test_groq_history_prompt_requests_events_not_news_search_results(self, post):
         response = Mock(status_code=200)
         response.json.return_value = {"choices": [{"message": {"content": "[]"}}]}
@@ -30,7 +30,7 @@ class SearchFlowTests(unittest.TestCase):
         self.assertNotIn("网址", history_prompt)
         self.assertIn("固始县相关", news_prompt)
 
-    @patch("gushi.search.base.post_with_activity")
+    @patch("gushi.providers.base.post_with_activity")
     def test_groq_parses_batch_of_events_without_urls(self, post):
         provider = GroqSearch("test-key")
         self.addCleanup(provider.session.close)

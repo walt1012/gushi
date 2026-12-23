@@ -10,7 +10,7 @@ from unittest.mock import Mock
 from gushi.on_this_day.history_today import HistoryEvent, history_event_for
 from gushi.pipeline.redraft import replay
 from gushi.render.layout import browser_history, render_history
-from gushi.search import QUERIES
+from gushi.providers import QUERIES
 
 DAY = date(2026, 12, 16)
 

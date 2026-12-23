@@ -8,7 +8,7 @@ from pathlib import Path
 from bs4 import BeautifulSoup
 
 from gushi.on_this_day import HistoryEvent
-from gushi.search import article_body, grams, public_url
+from gushi.providers import article_body, grams, public_url
 
 MIN_LEAD_TEXT_LEN = 45
 MIN_GRAM_OVERLAP = 8

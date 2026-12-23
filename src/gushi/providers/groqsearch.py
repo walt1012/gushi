@@ -6,7 +6,7 @@ to generate candidate events when Qianfan is unavailable or returns no events.
 
 from typing import Any
 
-from gushi.search.base import BaseSearch
+from gushi.providers.base import BaseSearch
 
 ENDPOINT = "https://api.groq.com/openai/v1/chat/completions"
 

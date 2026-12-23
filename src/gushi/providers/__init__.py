@@ -1,6 +1,6 @@
 """Search providers (Qianfan, Groq, Kilo, Fallback)."""
 
-from gushi.search.base import (
+from gushi.providers.base import (
     CONNECT_TIMEOUT,
     MAX_CALLS,
     MAX_SECONDS,
@@ -11,11 +11,11 @@ from gushi.search.base import (
     clean,
     public_url,
 )
-from gushi.search.fallback import FallbackSearch
-from gushi.search.groqsearch import GROQ_MODELS, GroqSearch
-from gushi.search.kilosearch import KILO_SEARCH_MODELS, KiloSearch
-from gushi.search.openroutersearch import OPENROUTER_SEARCH_MODELS, OpenRouterSearch
-from gushi.search.qianfan import (
+from gushi.providers.fallback import FallbackSearch
+from gushi.providers.groqsearch import GROQ_MODELS, GroqSearch
+from gushi.providers.kilosearch import KILO_SEARCH_MODELS, KiloSearch
+from gushi.providers.openroutersearch import OPENROUTER_SEARCH_MODELS, OpenRouterSearch
+from gushi.providers.qianfan import (
     QUERIES,
     Search,
     article_body,

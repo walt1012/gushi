@@ -11,7 +11,7 @@ from gushi.config import NOISE_PATTERN as NOISE
 from gushi.config import SITES
 
 # Re-exported for backward compatibility (tests import these from qianfan).
-from gushi.search.base import (  # noqa: F401
+from gushi.providers.base import (  # noqa: F401
     MAX_CALLS,
     MAX_SECONDS,
     BaseSearch,
@@ -21,7 +21,7 @@ from gushi.search.base import (  # noqa: F401
 from gushi.services.fetch import article_body
 from gushi.services.news_discovery import find_news, news_queries, read_report
 
-# Re-exported for backward compatibility via gushi.search.__init__.
+# Re-exported for backward compatibility via gushi.providers.__init__.
 from gushi.utils import (
     channel_for,
     grams,  # noqa: F401
@@ -98,9 +98,6 @@ class Search(BaseSearch):
 
         headers = {"Authorization": f"Bearer {self.key}"}
         return self._execute_post(channel, payload, headers, started, stats, parse_success)
-
-    def reports(self) -> list[tuple[str, str]]:
-        return super().reports()
 
 
 __all__ = [

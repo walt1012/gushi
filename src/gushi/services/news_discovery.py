@@ -19,7 +19,7 @@ from gushi.services.fetch import article_body
 from gushi.utils import channel_for, grams
 
 QUERIES = json.loads(
-    (Path(__file__).resolve().parent.parent / "search" / "search_queries.json").read_text(
+    (Path(__file__).resolve().parent.parent / "providers" / "search_queries.json").read_text(
         encoding="utf-8"
     )
 )

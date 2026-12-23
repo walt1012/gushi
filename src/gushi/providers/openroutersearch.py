@@ -11,8 +11,8 @@ validated but may still be invalid or unreachable.
 """
 
 from gushi.config import OPENROUTER_ENDPOINT
-from gushi.search.base import BaseSearch
-from gushi.search.merged_search_mixin import MergedSearchMixin
+from gushi.providers.base import BaseSearch
+from gushi.providers.merged_search_mixin import MergedSearchMixin
 
 # OpenRouter models suitable for lightweight search-result generation.
 OPENROUTER_SEARCH_MODELS = ("openrouter/free",)
