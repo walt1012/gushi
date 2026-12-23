@@ -152,9 +152,5 @@ LEAD_DETAIL_LABELS = {
     "submitted_notice": "原文待核对",
 }
 
-# On This Day history search queries
-HISTORY_QUERIES = (
-    "12月16日 历史上的今天 重大事件",
-    "历史上的今天 12月16日",
-    "今日历史 12月16日",
-)
+# On This Day history search query (single LLM request per edition)
+HISTORY_QUERY = "{date} 历史上的今天 重大事件"

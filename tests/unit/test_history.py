@@ -7,7 +7,6 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import Mock
 
-from gushi.infra.config import HISTORY_QUERIES
 from gushi.infra.render import browser_history, render_history
 from gushi.pipeline import replay
 from gushi.services.on_this_day import HistoryEvent, history_event_for
@@ -30,7 +29,7 @@ class HistoryEventTests(unittest.TestCase):
             (history.year, history.description),
             {(event["year"], event["event"]) for event in events},
         )
-        self.assertEqual(search.query.call_count, len(HISTORY_QUERIES))
+        self.assertEqual(search.query.call_count, 1)
 
     def test_history_rendering_omits_sources_and_links(self):
         event = HistoryEvent(1978, "中美两国政府发表建交公报")

@@ -3,7 +3,7 @@
 from dataclasses import dataclass
 from random import Random
 
-from gushi.infra.config import HISTORY_QUERIES
+from gushi.infra.config import HISTORY_QUERY
 
 
 @dataclass(frozen=True)
@@ -20,23 +20,24 @@ DEMO_HISTORY = HistoryEvent(
 
 def history_event_for(day, search):
     label = f"{day.month}月{day.day}日"
+    # Single LLM request for On This Day
+    query = HISTORY_QUERY.format(date=label)
     candidates = []
     seen_events = set()
-    for query in HISTORY_QUERIES:
-        for row in search.query("history", query.format(date=label)):
-            year = row.get("year")
-            text = " ".join(row["event"].split()) if isinstance(row.get("event"), str) else ""
-            key = (year, text)
-            if (
-                isinstance(year, int)
-                and not isinstance(year, bool)
-                and year != 0
-                and year < day.year
-                and text
-                and key not in seen_events
-            ):
-                seen_events.add(key)
-                candidates.append((year, text))
+    for row in search.query("history", query):
+        year = row.get("year")
+        text = " ".join(row["event"].split()) if isinstance(row.get("event"), str) else ""
+        key = (year, text)
+        if (
+            isinstance(year, int)
+            and not isinstance(year, bool)
+            and year != 0
+            and year < day.year
+            and text
+            and key not in seen_events
+        ):
+            seen_events.add(key)
+            candidates.append((year, text))
     if not candidates:
         return None
 
