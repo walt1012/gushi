@@ -2,3 +2,5 @@ dist/
 __pycache__/
 .venv/
 .env
+*.egg-info/
+*.egg-link
