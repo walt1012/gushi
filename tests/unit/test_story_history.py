@@ -128,7 +128,7 @@ class StoryTests(unittest.TestCase):
         return lambda path: [notice] if path.name == "inbox.json" else load_list(path)
 
     @patch.dict("os.environ", {"GITHUB_REPOSITORY": "example/news"})
-    @patch("gushi.story_history.archive.subprocess.check_output")
+    @patch("gushi.story_history.subprocess.check_output")
     def test_restore_skips_demo_and_reads_latest_successful_archive(self, gh):
         def zipped(name, data):
             stream = BytesIO()
