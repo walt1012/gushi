@@ -116,9 +116,16 @@ def sanitize_filename(title: str) -> str:
 def main():
     COVERS_DIR.mkdir(parents=True, exist_ok=True)
 
-    # Load existing covers.json
+    # Clear previous weekly covers: remove all image files under covers/
+    for existing in COVERS_DIR.iterdir():
+        if existing.is_file():
+            existing.unlink()
+
+    # Rebuild covers.json: keep rotation, clear weeks and weekly_photos
     with open(COVERS_JSON, encoding="utf-8") as f:
         data = json.load(f)
+    data["weeks"] = {}
+    data["weekly_photos"] = []
 
     existing_files = set()
     for section in ["rotation", "weekly_photos"]:

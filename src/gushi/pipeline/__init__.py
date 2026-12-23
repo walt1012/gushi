@@ -9,13 +9,11 @@ from dataclasses import dataclass
 from datetime import date, datetime, time
 from html import escape
 from pathlib import Path
-from shutil import copyfile
 
 from bs4 import BeautifulSoup
 
 from gushi.infra.config import (
     CHINA,
-    COVER_FILENAME,
     ISSUE_STORY_TARGET,
     LEAD_DETAIL_LABELS,
     MASTHEAD,
@@ -32,7 +30,6 @@ from gushi.infra.providers import (
     public_url,
 )
 from gushi.infra.render import (
-    ASSETS,
     cover_credit,
     cover_for,
     issue_date,
@@ -321,7 +318,6 @@ def _write_outputs(edition: EditionResult, now: datetime):
     (out_dir / "preview.html").write_text(
         preview_html(now.date(), edition.items, edition.history, edition.cover), encoding="utf-8"
     )
-    copyfile(ASSETS / COVER_FILENAME, out_dir / COVER_FILENAME)
     (out_dir / "review.md").write_text(
         review_text(
             edition.checks,

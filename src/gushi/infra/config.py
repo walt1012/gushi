@@ -101,7 +101,6 @@ DEFAULT_EDITORIAL_PROVIDER_ORDER = ["Kilo", "Google AI Studio", "OpenRouter"]
 
 # Rendering constants
 MASTHEAD = "固始生活"
-COVER_FILENAME = "cover.jpg"
 INK = "#1e3037"
 MUTED = "#52646b"
 LINK = "#17656d"
