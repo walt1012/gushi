@@ -6,11 +6,7 @@ from time import monotonic
 from typing import Any
 from urllib.parse import urlsplit
 
-from gushi.infra.config import LOCAL_PATTERN as LOCAL
-from gushi.infra.config import NOISE_PATTERN as NOISE
 from gushi.infra.config import SITES
-
-# Re-exported for backward compatibility (tests import these from qianfan).
 from gushi.infra.providers.base import (  # noqa: F401
     MAX_CALLS,
     MAX_SECONDS,
@@ -18,20 +14,12 @@ from gushi.infra.providers.base import (  # noqa: F401
     clean,
     public_url,
 )
-
-# Re-exported for backward compatibility via gushi.providers.__init__.
-from gushi.infra.utils import (
-    channel_for,
-    grams,  # noqa: F401
-)
-from gushi.services.fetch import article_body
-from gushi.services.news_discovery import find_news, news_queries, read_report
+from gushi.infra.utils import channel_for
 
 ENDPOINT = "https://qianfan.baidubce.com/v2/ai_search/web_search"
 QUERIES = json.loads(
     (Path(__file__).resolve().parent / "search_queries.json").read_text(encoding="utf-8")
 )
-MIN_PARAGRAPH_LEN = 14
 
 
 class Search(BaseSearch):
@@ -102,13 +90,6 @@ class Search(BaseSearch):
 
 __all__ = [
     "Search",
-    "article_body",
-    "find_news",
-    "news_queries",
-    "read_report",
     "ENDPOINT",
     "QUERIES",
-    "LOCAL",
-    "NOISE",
-    "MIN_PARAGRAPH_LEN",
 ]

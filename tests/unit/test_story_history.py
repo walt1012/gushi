@@ -96,9 +96,8 @@ class StoryTests(unittest.TestCase):
         )
 
     @patch("gushi.models.drafts.post_with_activity")
-    @patch("gushi.pipeline.collect", return_value=([], []))
     @patch.dict("os.environ", {"QIANFAN_API_KEY": "", "DIGEST_NOTICE_TEXT": ""})
-    def test_same_day_rebuild_and_next_day_repeats_only(self, collect, post):
+    def test_same_day_rebuild_and_next_day_repeats_only(self, post):
         notice = {
             "title": ROW["title"],
             "url": ROW["url"],

@@ -15,15 +15,7 @@ from gushi.infra.providers.fallback import FallbackSearch
 from gushi.infra.providers.groqsearch import GROQ_MODELS, GroqSearch
 from gushi.infra.providers.kilosearch import KILO_SEARCH_MODELS, KiloSearch
 from gushi.infra.providers.openroutersearch import OPENROUTER_SEARCH_MODELS, OpenRouterSearch
-from gushi.infra.providers.qianfan import (
-    QUERIES,
-    Search,
-    article_body,
-    find_news,
-    grams,
-    news_queries,
-    read_report,
-)
+from gushi.infra.providers.qianfan import QUERIES, Search
 from gushi.infra.utils import channel_for
 
 __all__ = [
@@ -38,11 +30,6 @@ __all__ = [
     "channel_for",
     "SEARCH_SYSTEM_PROMPT",
     "Search",
-    "news_queries",
-    "article_body",
-    "read_report",
-    "find_news",
-    "grams",
     "QUERIES",
     "KiloSearch",
     "KILO_SEARCH_MODELS",

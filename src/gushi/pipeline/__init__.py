@@ -24,9 +24,6 @@ from gushi.infra.providers import (
     KiloSearch,
     OpenRouterSearch,
     Search,
-    article_body,
-    find_news,
-    grams,
     public_url,
 )
 from gushi.infra.render import (
@@ -39,11 +36,14 @@ from gushi.infra.render import (
     wechat_html,
 )
 from gushi.infra.sources import load_list, load_sources, submitted_lead
+from gushi.infra.utils import grams
 from gushi.infra.utils.env import get_env
 from gushi.infra.utils.logging import get_logger
 from gushi.models.drafts import draft_stories, prepare_drafts
 from gushi.models.leads import candidate_text, editorial_pool, model_candidates
 from gushi.models.notices import confirmed_notices
+from gushi.services.fetch import article_body
+from gushi.services.news_discovery import find_news
 from gushi.services.on_this_day import DEMO_HISTORY, HistoryEvent, history_event_for
 from gushi.services.story_history import FILENAME, StoryIndex, previous, record, write_history_file
 
@@ -223,12 +223,6 @@ def _run_editorial_phase(leads, items, now, seen_stories, options):
         kilo_key=get_env("KILO_API_KEY"),
     )
     return drafts, model_status, pool, candidates
-
-
-# Stub for backward compatibility with tests that mock gushi.pipeline.collect
-def collect(sources, today):
-    """Stub - fixed sources now use search APIs instead."""
-    return [], []
 
 
 def build_edition(options, now) -> EditionResult:

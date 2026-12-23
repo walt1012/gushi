@@ -10,10 +10,11 @@ from unittest.mock import Mock, patch
 import requests
 
 from gushi.infra.config import GEMINI_ENDPOINT, KILO_ENDPOINT, OPENROUTER_ENDPOINT
-from gushi.infra.providers.qianfan import MAX_CALLS, Search, news_queries
+from gushi.infra.providers import MAX_CALLS, Search
 from gushi.models.drafts import DEFAULT_GEMINI_MODELS, prepare_drafts, supported_details
 from gushi.models.leads import editorial_pool, model_candidates
 from gushi.pipeline import main
+from gushi.services.news_discovery import news_queries
 
 DAY = date(2026, 12, 16)
 

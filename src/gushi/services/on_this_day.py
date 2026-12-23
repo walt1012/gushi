@@ -3,7 +3,7 @@
 from dataclasses import dataclass
 from random import Random
 
-from gushi.infra.providers.qianfan import QUERIES
+from gushi.infra.config import HISTORY_QUERIES
 
 
 @dataclass(frozen=True)
@@ -22,7 +22,7 @@ def history_event_for(day, search):
     label = f"{day.month}月{day.day}日"
     candidates = []
     seen_events = set()
-    for query in QUERIES["history"]:
+    for query in HISTORY_QUERIES:
         for row in search.query("history", query.format(date=label)):
             year = row.get("year")
             text = " ".join(row["event"].split()) if isinstance(row.get("event"), str) else ""
