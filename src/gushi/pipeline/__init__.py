@@ -41,12 +41,12 @@ from gushi.infra.render import (
     render_stories,
     wechat_html,
 )
-from gushi.infra.sources import load_list, submitted_lead
+from gushi.infra.sources import load_list, load_sources, submitted_lead
 from gushi.infra.utils.env import get_env
 from gushi.infra.utils.logging import get_logger
 from gushi.models.drafts import draft_stories, prepare_drafts
 from gushi.models.leads import candidate_text, editorial_pool, model_candidates
-from gushi.models.notices import Notice, confirmed_notices
+from gushi.models.notices import confirmed_notices
 from gushi.services.on_this_day import DEMO_HISTORY, HistoryEvent, history_event_for
 from gushi.services.story_history import FILENAME, StoryIndex, previous, record, write_history_file
 
@@ -80,6 +80,7 @@ class EditionResult:
     model_status: str
     audit: list
     out_dir: Path
+    fixed_sources: list[dict]
 
 
 def review_text(checks, leads, problems, model_status, drafts, selected, candidates, excluded):
@@ -120,13 +121,7 @@ def review_text(checks, leads, problems, model_status, drafts, selected, candida
 
 
 def _load_confirmed(options, now):
-    confirmed, problems = confirmed_notices(load_list(PROJECT_ROOT / "inbox.json"), now)
-
-    # Fallback to demo.json only when inbox is empty and NOT using redraft
-    # (redraft replays previous runs, doesn't need fresh confirmed notices)
-    if not confirmed and not options.redraft:
-        problems.append("inbox.json is empty; using demo.json for testing")
-        confirmed = [Notice.from_input(row) for row in load_list(PROJECT_ROOT / "demo.json")]
+    confirmed, problems = confirmed_notices(load_list(PROJECT_ROOT / "assets" / "inbox.json"), now)
 
     archive = options.story_history or options.out / FILENAME
     records = [] if not options.story_history and not archive.exists() else load_list(archive)
@@ -240,6 +235,7 @@ def collect(sources, today):
 
 
 def build_edition(options, now) -> EditionResult:
+    fixed_sources = load_sources()
     items, problems, seen_stories, prior, skipped_notices, records = _load_confirmed(options, now)
     checks, leads, history, search_stats = _run_search_phase(options, now, seen_stories, problems)
 
@@ -313,6 +309,7 @@ def build_edition(options, now) -> EditionResult:
         model_status=model_status,
         audit=audit,
         out_dir=options.out,
+        fixed_sources=fixed_sources,
     )
 
 

@@ -5,6 +5,7 @@ import re
 import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import date, timedelta
+from pathlib import Path
 from urllib.parse import urljoin, urlsplit
 
 import requests
@@ -13,6 +14,15 @@ from bs4 import BeautifulSoup
 from gushi.infra.utils import clean, public_url
 from gushi.infra.utils.exceptions import InvalidListFormat
 from gushi.models.notices import submitted_lead as _submitted_lead
+
+ASSETS = Path(__file__).resolve().parent.parent.parent.parent / "assets"
+
+
+def load_sources(path: Path | None = None) -> list[dict]:
+    """Load source list from assets/sources.json."""
+    if path is None:
+        path = ASSETS / "sources.json"
+    return load_list(path)
 
 
 def load_list(path):
@@ -208,6 +218,7 @@ submitted_lead = _submitted_lead
 
 __all__ = [
     "load_list",
+    "load_sources",
     "fetch_page",
     "publication_date",
     "article_text",
