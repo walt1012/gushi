@@ -145,7 +145,7 @@ class EditorialProviderTests(unittest.TestCase):
             TemporaryDirectory() as out,
             patch.dict("os.environ", config),
             patch("sys.argv", ["digest", "--date", str(DAY), "--redraft", "prior", "--out", out]),
-            patch("gushi.pipeline.redraft.replay", return_value=([], leads, None)),
+            patch("gushi.pipeline.replay", return_value=([], leads, None)),
             patch("gushi.models.notices.confirmed_notices", return_value=([], [])),
         ):
             main()

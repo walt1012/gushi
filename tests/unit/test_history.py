@@ -7,10 +7,10 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import Mock
 
-from gushi.on_this_day.history_today import HistoryEvent, history_event_for
-from gushi.pipeline.redraft import replay
-from gushi.render.layout import browser_history, render_history
+from gushi.pipeline import replay
 from gushi.providers import QUERIES
+from gushi.render import browser_history, render_history
+from gushi.services.on_this_day import HistoryEvent, history_event_for
 
 DAY = date(2026, 12, 16)
 

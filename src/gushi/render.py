@@ -8,7 +8,7 @@ from string import Template
 
 from gushi.config import INK, LINK, MASTHEAD, MASTHEAD_FONT, MUTED, RULE, TEXT_FONT
 
-ASSETS = Path(__file__).resolve().parent.parent.parent.parent / "assets"
+ASSETS = Path(__file__).resolve().parent.parent.parent / "assets"
 
 
 def issue_date(day):
@@ -55,7 +55,6 @@ def render_stories(stories):
 
     sections = []
     for index, story in enumerate(stories):
-        # Format: 2026-12-17 · 微信公众号
         meta_parts = []
         if story.posted_on:
             meta_parts.append(story.posted_on.isoformat())
@@ -223,3 +222,24 @@ def wechat_html(day, content):
 </body>
 </html>
 """
+
+__all__ = [
+    "MASTHEAD",
+    "MASTHEAD_FONT",
+    "TEXT_FONT",
+    "ASSETS",
+    "INK",
+    "MUTED",
+    "LINK",
+    "RULE",
+    "issue_date",
+    "cover_for",
+    "cover_credit",
+    "render_stories",
+    "history_date",
+    "render_history",
+    "browser_section",
+    "browser_history",
+    "preview_html",
+    "wechat_html",
+]
