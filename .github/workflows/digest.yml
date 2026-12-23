@@ -52,13 +52,13 @@ jobs:
       - name: Test editing and repeat checks
         env:
           PYTHONPATH: src
-        run: python -m unittest
+        run: python -m unittest discover -s tests -v
       - name: Restore previously selected stories
         env:
           GH_TOKEN: ${{ github.token }}
           DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
           PYTHONPATH: src
-        run: python src/gushi/story_history.py
+        run: python src/gushi/services/story_history.py
       - name: Retrieve a same-day candidate list
         if: inputs.redraft_run_id != ''
         env:

@@ -272,12 +272,9 @@ __all__ = [
     "MIN_PASSAGE_WORDS",
     "StoryIndex",
     "WINDOW",
-    "canonical_url",
     "legacy_records",
-    "normalized",
     "previous",
     "record",
     "restore",
-    "title_key",
     "write_history_file",
 ]

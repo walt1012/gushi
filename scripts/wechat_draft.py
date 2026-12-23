@@ -51,11 +51,7 @@ def create_draft(
             logger.warning("Proxy health check failed, proceeding anyway")
 
         # Upload cover image if available (required for WeChat draft)
-        cover_path = path.with_name("cover.jpg")
         cover_media_id = ""
-        if cover_path.exists():
-            cover_media_id = client.upload_media(cover_path) or ""
-
         result = client.create_draft(
             edition["title"],
             edition["content"],
@@ -79,18 +75,15 @@ def create_draft(
         logger.info("This edition is already in the WeChat draft box.")
         return
 
-    # Upload cover image
-    thumb = client.upload_media(str(path.with_name("cover.jpg")))
-
-    # Create draft
-    result = client.create_draft(edition["title"], edition["content"], thumb)
+    # Create draft without cover (cover.jpg removed)
+    result = client.create_draft(edition["title"], edition["content"], cover_media_id="")
     media_id = result.get("media_id")
     if not media_id:
         raise RuntimeError(
             "The draft submission returned no media ID. Check the WeChat draft box before retrying."
         )
 
-    _save_receipt(path, raw, result, thumb, "direct")
+    _save_receipt(path, raw, result, "", "direct")
     logger.info("Edition synced to the WeChat draft box.")
 
 

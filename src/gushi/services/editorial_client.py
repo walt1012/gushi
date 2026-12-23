@@ -198,26 +198,9 @@ def drafts_from_chat(
     """Send an editorial request to a single provider and parse the result."""
     limiter = _get_rate_limiter(endpoint)
     http_session = session or requests
-    try:
-        response, error = _send_draft_request(http_session, endpoint, key, request, limiter)
-        if error:
-            return {}, error
-        if response is None:
-            return {}, "Request timed out"
-        return _parse_draft_response(response, request, batch)
-    except requests.HTTPError as error:
-        body = ""
-        try:
-            body = error.response.text[:300]
-        except Exception:
-            body = "<unreadable>"
-        print(
-            f"{provider} | editorial | failed | code={error.response.status_code} | body={body!r}"
-        )
-        return {}, f"HTTP {error.response.status_code}"
-    except requests.Timeout:
+    response, error = _send_draft_request(http_session, endpoint, key, request, limiter)
+    if error:
+        return {}, error
+    if response is None:
         return {}, "Request timed out"
-    except requests.RequestException:
-        return {}, "Network request failed"
-    except (AttributeError, KeyError, IndexError, TypeError, ValueError, StopIteration):
-        return {}, "The response did not contain parseable drafts"
+    return _parse_draft_response(response, request, batch)
