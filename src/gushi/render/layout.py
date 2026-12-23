@@ -15,10 +15,8 @@ def issue_date(day):
     return f"{day.year}年{day.month}月{day.day}日"
 
 
-def cover_for(day, demo=False):
+def cover_for(day):
     catalog = json.loads((ASSETS / "covers.json").read_text(encoding="utf-8"))
-    if demo:
-        return catalog["demo"]
     photos = catalog["rotation"]
     weeks = catalog.get("weeks", {})
     latest = max((week for week in weeks if week <= day.isoformat()), default=None)

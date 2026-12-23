@@ -178,7 +178,7 @@ class EditorialProviderTests(unittest.TestCase):
         )
 
     def test_demo_masthead(self, post):
-        with TemporaryDirectory() as out, patch("sys.argv", ["digest", "--demo", "--out", out]):
+        with TemporaryDirectory() as out, patch("sys.argv", ["digest", "--date", "2026-12-15", "--out", out]):
             main()
             edition = json.loads((Path(out) / "edition.json").read_text(encoding="utf-8"))
             self.assertFalse(edition["editorial_failed"])

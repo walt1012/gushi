@@ -12,7 +12,6 @@ from shutil import copyfile
 from gushi.config import (
     CHINA,
     COVER_FILENAME,
-    DEMO_DAY,
     ISSUE_STORY_TARGET,
     LEAD_DETAIL_LABELS,
     MASTHEAD,
@@ -107,21 +106,23 @@ def review_text(checks, leads, problems, model_status, drafts, selected, candida
 
 
 def _load_confirmed(options, now):
-    if options.demo:
+    confirmed, problems = confirmed_notices(load_list(PROJECT_ROOT / "inbox.json"), now)
+
+    # Fallback to demo.json only when inbox is empty and NOT using redraft
+    # (redraft replays previous runs, doesn't need fresh confirmed notices)
+    if not confirmed and not options.redraft:
+        problems.append("inbox.json is empty; using demo.json for testing")
         confirmed = [Notice.from_input(row) for row in load_list(PROJECT_ROOT / "demo.json")]
-        problems = []
-    else:
-        confirmed, problems = confirmed_notices(load_list(PROJECT_ROOT / "inbox.json"), now)
 
     archive = options.story_history or options.out / FILENAME
-    records = [] if options.demo or (not options.story_history and not archive.exists()) else load_list(archive)
+    records = [] if not options.story_history and not archive.exists() else load_list(archive)
     prior = previous(records, now.date())
     seen_stories = StoryIndex(prior)
 
     items = []
     skipped_notices = 0
     for item in confirmed:
-        if not options.demo and seen_stories.match(
+        if seen_stories.match(
             item.url, item.title, item.text, item.cancelled, today=now.date()
         ):
             skipped_notices += 1
@@ -153,21 +154,20 @@ def _close_sessions(providers):
 
 def _run_search_phase(options, now, seen_stories, problems):
     checks, leads = [], []
-    history = DEMO_HISTORY if options.demo else None
+    history = DEMO_HISTORY
     search_stats = {}
 
-    if options.redraft and not options.demo:
+    if options.redraft:
         from gushi.pipeline.redraft import replay
         checks, leads, history = replay(options.redraft, now.date())
-    elif not options.demo:
+    else:
         qianfan_news, groq, kilo, openrouter = _create_search_providers()
         history_search = FallbackSearch(groq, kilo, fallback_on_empty=True) if groq else kilo
         news_search = FallbackSearch(qianfan_news, kilo, openrouter, fallback_on_empty=False)
 
-        # Fixed sources are unreliable from GitHub runners outside China.
-        # Use search APIs (Qianfan/Kilo/Groq/OpenRouter) which have web access
-        # and can find Chinese government content from anywhere.
-        checks.append(("Fixed sources", "Skipped (use search APIs instead)"))
+        # Fixed sources via search APIs (Qianfan/Kilo/Groq/OpenRouter) which have
+        # web access and can reach Chinese government sites from anywhere.
+        # This replaces the old direct HTTP fetching that failed from abroad.
         try:
             if not qianfan_news.key and not groq and not kilo:
                 problems.append("No search API key configured (Qianfan, Groq, or Kilo).")
@@ -185,8 +185,6 @@ def _run_search_phase(options, now, seen_stories, problems):
         checks.extend(news_search.reports())
         search_stats = _collect_search_stats(qianfan_news, groq, kilo, openrouter)
 
-    if not options.demo:
-        leads.sort(key=lambda entry: entry.get("published_on", ""), reverse=True)
     return checks, leads, history, search_stats
 
 
@@ -206,8 +204,6 @@ def _collect_search_stats(qianfan_news, groq, kilo, openrouter):
 
 
 def _run_editorial_phase(leads, items, now, seen_stories, options):
-    if options.demo:
-        return {}, "This edition uses the manually written sample stories.", [], []
     indices = model_candidates(leads, items, seen_stories, today=now.date())
     candidates = [i for i in indices if not leads[i].get("submitted")]
     pool = editorial_pool(leads, indices)
@@ -234,15 +230,14 @@ def build_edition(options, now) -> EditionResult:
     items, problems, seen_stories, prior, skipped_notices, records = _load_confirmed(options, now)
     checks, leads, history, search_stats = _run_search_phase(options, now, seen_stories, problems)
 
-    if not options.demo:
-        raw = get_env("DIGEST_NOTICE_TEXT")
-        try:
-            clip = submitted_lead(raw, get_env("DIGEST_NOTICE_URL"))
-        except ValueError:
-            clip = submitted_lead(raw, "")
-            problems.append("The submitted notice link is invalid. The notice text was kept.")
-        if clip:
-            leads.insert(0, clip)
+    raw = get_env("DIGEST_NOTICE_TEXT")
+    try:
+        clip = submitted_lead(raw, get_env("DIGEST_NOTICE_URL"))
+    except ValueError:
+        clip = submitted_lead(raw, "")
+        problems.append("The submitted notice link is invalid. The notice text was kept.")
+    if clip:
+        leads.insert(0, clip)
 
     drafts, model_status, pool, candidates = _run_editorial_phase(leads, items, now, seen_stories, options)
     model_items, selected = draft_stories(leads, drafts, items)
@@ -263,7 +258,7 @@ def build_edition(options, now) -> EditionResult:
     else:
         problems.append("No historical events were returned for On This Day.")
 
-    cover = cover_for(now.date(), demo=options.demo)
+    cover = cover_for(now.date())
     article += f'\n<p style="margin:24px 0 0;color:#52646b;font-size:12px;line-height:1.6">{cover_credit(cover)}</p>'
 
     audit = [
@@ -334,7 +329,7 @@ def _write_outputs(edition: EditionResult, now: datetime):
         json.dumps(edition.audit, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
     )
 
-    if not edition.demo and not edition.redraft and edition.items and not edition.editorial_failed:
+    if not edition.redraft and edition.items and not edition.editorial_failed:
         sources = {
             edition.leads[i]["url"]: {
                 "title": edition.leads[i]["title"],
@@ -354,7 +349,6 @@ def _write_outputs(edition: EditionResult, now: datetime):
                 "title": edition.headline,
                 "content": edition.article,
                 "date": str(now.date()),
-                "demo": edition.demo if hasattr(edition, "demo") else False,
                 "entries": len(edition.items),
                 "modeled": len(edition.model_items),
                 "history": bool(edition.history),
@@ -389,22 +383,18 @@ def _write_outputs(edition: EditionResult, now: datetime):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--demo", action="store_true", help="Build the edition from the fixed-date sample stories")
     parser.add_argument("--date", type=date.fromisoformat, help="Build for the specified date at local midnight")
     parser.add_argument("--redraft", type=Path, help="Re-read a same-day candidate archive")
     parser.add_argument("--story-history", type=Path, help="Selected stories from prior editions")
     parser.add_argument("--out", type=Path, default=PROJECT_ROOT / "dist")
     options = parser.parse_args()
-    if options.demo and options.date:
-        parser.error("--demo uses its own fixed date and cannot be combined with --date")
 
     now = datetime.now(CHINA)
-    if options.demo or options.date:
-        day = date.fromisoformat(DEMO_DAY) if options.demo else options.date
+    if options.date:
+        day = options.date
         now = datetime.combine(day, time.min, CHINA)
 
     edition = build_edition(options, now)
-    edition.demo = options.demo
     edition.redraft = options.redraft
     _write_outputs(edition, now)
 
