@@ -19,7 +19,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 
 from gushi.utils.env import get_env
 from gushi.utils.logging import get_logger
-from gushi.clients.wechat import WeChatClient, WeChatProxyClient
+from gushi.utils.wechat import WeChatClient, WeChatProxyClient
 
 logger = get_logger("wechat_draft")
 

@@ -1,18 +1,18 @@
 """Draft data model and editorial processing.
 
-Backward-compatible re-export layer.  Implementation lives in:
-
-* ``gushi.models.draft``        -- ``Draft`` dataclass
-* ``gushi.services.editorial``  -- business logic (prepare_drafts, draft_stories, ...)
-* ``gushi.services.editorial_client`` -- HTTP client (drafts_from_chat, rate limiting, ...)
+``Draft`` dataclass lives here.  Editorial business logic lives in
+``gushi.services.editorial``; the HTTP client in
+``gushi.services.editorial_client``.  This module re-exports them for
+backward compatibility.
 """
 
 from __future__ import annotations
 
+from dataclasses import dataclass
+
 import requests
 
 from gushi.config import DEFAULT_GEMINI_MODELS
-from gushi.models.draft import Draft
 from gushi.services.editorial import (
     clean_draft_copy,
     configured_models,
@@ -26,6 +26,16 @@ from gushi.services.editorial_client import (
     reset_rate_limiters,
 )
 from gushi.utils import post_with_activity
+
+
+@dataclass
+class Draft:
+    headline: str
+    paragraphs: list[str]
+    evidence: str
+    provider: str
+    model: str
+
 
 __all__ = [
     "Draft",
