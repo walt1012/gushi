@@ -37,7 +37,7 @@ from gushi.infra.render import (
     wechat_html,
 )
 from gushi.infra.sources import collect, load_list, load_sources, submitted_lead
-from gushi.infra.utils import clean, grams
+from gushi.infra.utils import grams
 from gushi.infra.utils.env import get_env
 from gushi.infra.utils.logging import get_logger
 from gushi.models.drafts import draft_stories, prepare_drafts
@@ -45,6 +45,7 @@ from gushi.models.leads import candidate_text, editorial_pool, model_candidates
 from gushi.models.notices import confirmed_notices
 from gushi.services.fetch import article_body
 from gushi.services.news_discovery import find_news
+from gushi.services.normalize_service import NormalizeService
 from gushi.services.on_this_day import DEMO_HISTORY, HistoryEvent, history_event_for
 from gushi.services.story_history import FILENAME, StoryIndex, previous, record, write_history_file
 
@@ -211,9 +212,11 @@ def _run_search_phase(options, now, seen_stories, problems, fixed_sources):
             checks.extend(source_checks)
             leads.extend(source_leads)
 
-    # Normalize all leads (from LLM search and fixed sources) to a uniform field set
-    # before downstream editorial processing consumes them.
-    leads = [normalize_lead(lead) for lead in leads]
+    # Normalize all leads via Cloudflare LLM + Kilo fallback so downstream
+    # editorial processing always sees consistent structured records.
+    if leads:
+        normalize_service = NormalizeService()
+        leads = normalize_service.normalize(leads)
 
     return checks, leads, history, search_stats, source_leads
 
@@ -415,26 +418,6 @@ def _write_outputs(edition: EditionResult, now: datetime):
 
 MIN_LEAD_TEXT_LEN = 45
 MIN_GRAM_OVERLAP = 8
-
-
-def normalize_lead(lead: dict) -> dict:
-    """Normalize a lead from any source (LLM search API or fixed HTTP source)
-    so downstream editorial processing always sees the same field set.
-
-    Required fields: url, title, text, published_on, source, detail, channel, feed
-    Optional: submitted
-    """
-    return {
-        "url": lead.get("url", ""),
-        "title": clean(lead.get("title", "")) or "",
-        "text": clean(lead.get("text", "")) or "",
-        "published_on": lead.get("published_on") or "",
-        "source": clean(lead.get("source", "")) or "未知来源",
-        "detail": lead.get("detail", "search_snippet"),
-        "channel": lead.get("channel", "web"),
-        "feed": lead.get("feed", lead.get("source", "未知来源")),
-        "submitted": bool(lead.get("submitted")),
-    }
 
 
 def reread(candidate):

@@ -236,20 +236,25 @@ class BaseSearch:
                 )
         return results
 
-    def query(self, channel: str, query: str) -> list[dict[str, Any]]:
+    def query(
+        self, channel: str, query: str, system_prompt: str | None = None
+    ) -> list[dict[str, Any]]:
         stats = self.stats.setdefault(channel, {"calls": 0, "hits": 0, "errors": 0})
         if not self._rate_limit_check(channel, stats):
             return []
 
         site_hint = self._site_hint(channel)
         today = datetime.now(CHINA).date().isoformat()
-        system_prompt = (
-            HISTORY_SEARCH_SYSTEM_PROMPT
-            if channel == "history"
-            else SEARCH_SYSTEM_PROMPT.format(site_hint=site_hint, current_date=today)
-        )
+        if system_prompt is not None:
+            resolved_prompt = system_prompt
+        elif channel == "history":
+            resolved_prompt = HISTORY_SEARCH_SYSTEM_PROMPT
+        else:
+            resolved_prompt = SEARCH_SYSTEM_PROMPT.format(
+                site_hint=site_hint, current_date=today
+            )
         model = self._current_model()
-        payload = self._make_payload(model, system_prompt, query)
+        payload = self._make_payload(model, resolved_prompt, query)
 
         def parse_success(response, channel: str, started: float, stats: dict) -> list[dict[str, Any]]:
             content = self._parse_response(response)
