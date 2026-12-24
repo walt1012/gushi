@@ -8,7 +8,7 @@ from tempfile import TemporaryDirectory
 from unittest.mock import Mock
 
 from gushi.infra.render import browser_history, render_history
-from gushi.pipeline import replay
+from gushi.pipeline import _replay
 from gushi.services.on_this_day import HistoryEvent, history_event_for
 
 DAY = date(2026, 12, 16)
@@ -58,7 +58,7 @@ class HistoryEventTests(unittest.TestCase):
             )
             (path / "candidates.json").write_text("[]", encoding="utf-8")
 
-            _, _, history = replay(path, DAY)
+            _, _, history = _replay(path, DAY)
 
         self.assertEqual(history, HistoryEvent(1978, "中美两国政府发表建交公报。"))
 
@@ -80,7 +80,7 @@ class HistoryEventTests(unittest.TestCase):
             )
             (path / "candidates.json").write_text("[]", encoding="utf-8")
 
-            _, _, history = replay(path, DAY)
+            _, _, history = _replay(path, DAY)
 
         self.assertEqual(history, HistoryEvent(-44, "凯撒在元老院遇刺。"))
 

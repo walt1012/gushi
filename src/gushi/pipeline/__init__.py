@@ -152,7 +152,7 @@ def _run_search_phase(options, now, seen_stories, problems, fixed_sources):
     search_stats = {}
 
     if options.redraft:
-        checks, leads, history = replay(options.redraft, now.date())
+        checks, leads, history = _replay(options.redraft, now.date())
     else:
         qianfan_news = QianfanSearch(get_env("QIANFAN_API_KEY"))
         kilo = KiloSearch(get_env("KILO_API_KEY")) if get_env("KILO_API_KEY") else None
@@ -393,7 +393,7 @@ MIN_LEAD_TEXT_LEN = 45
 MIN_GRAM_OVERLAP = 8
 
 
-def reread(candidate):
+def _reread(candidate):
     url = public_url(candidate["url"])
     if not url:
         return None
@@ -414,13 +414,13 @@ def reread(candidate):
     }
 
 
-def replay(path: Path, day):
+def _replay(path: Path, day):
     previous = json.loads((path / "edition.json").read_text(encoding="utf-8"))
     if previous["date"] != day.isoformat() or previous["demo"]:
         raise ValueError("Redrafting requires a live edition from today.")
     candidates = json.loads((path / "candidates.json").read_text(encoding="utf-8"))
     with ThreadPoolExecutor(max_workers=6) as pool:
-        leads = [r for r in pool.map(reread, candidates[:30]) if r]
+        leads = [r for r in pool.map(_reread, candidates[:30]) if r]
     history = None
     section = BeautifulSoup(previous["content"], "html.parser").select_one("section.history")
     if section:
