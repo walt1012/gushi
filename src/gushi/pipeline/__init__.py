@@ -20,7 +20,6 @@ from gushi.infra.config import (
     MERGED_SEARCH_PROMPT,
 )
 from gushi.infra.providers import (
-    CloudflareSearch,
     FallbackSearch,
     GroqSearch,
     KiloSearch,
@@ -151,12 +150,7 @@ def _create_search_providers():
         if get_env("OPENROUTER_API_KEY")
         else None
     )
-    cloudflare = (
-        CloudflareSearch(get_env("CLOUDFLARE_API_KEY"), get_env("CLOUDFLARE_ACCOUNT_ID"))
-        if get_env("CLOUDFLARE_API_KEY")
-        else None
-    )
-    return qianfan_news, groq, kilo, openrouter, cloudflare
+    return qianfan_news, groq, kilo, openrouter
 
 
 def _close_sessions(providers):
@@ -173,7 +167,7 @@ def _run_search_phase(options, now, seen_stories, problems):
     if options.redraft:
         checks, leads, history = replay(options.redraft, now.date())
     else:
-        qianfan_news, groq, kilo, openrouter, cloudflare = _create_search_providers()
+        qianfan_news, groq, kilo, openrouter = _create_search_providers()
         history_search = (
             FallbackSearch(groq, kilo, fallback_on_empty=True, merged_search_prompt=MERGED_SEARCH_PROMPT)
             if groq
@@ -183,7 +177,6 @@ def _run_search_phase(options, now, seen_stories, problems):
             qianfan_news,
             kilo,
             openrouter,
-            cloudflare,
             fallback_on_empty=False,
             merged_search_prompt=MERGED_SEARCH_PROMPT,
         )
@@ -192,8 +185,8 @@ def _run_search_phase(options, now, seen_stories, problems):
         # web access and can reach Chinese government sites from anywhere.
         # This replaces the old direct HTTP fetching that failed from abroad.
         try:
-            if not qianfan_news.key and not groq and not kilo and not cloudflare:
-                problems.append("No search API key configured (Qianfan, Groq, Kilo, or Cloudflare).")
+            if not qianfan_news.key and not groq and not kilo and not openrouter:
+                problems.append("No search API key configured (Qianfan, Groq, Kilo, or OpenRouter).")
             else:
                 if history_search:
                     history = history_event_for(now.date(), history_search)
@@ -201,26 +194,25 @@ def _run_search_phase(options, now, seen_stories, problems):
                         history_search.flush_merged()
                 leads = find_news(news_search, now.date())
         finally:
-            _close_sessions([qianfan_news, groq, kilo, openrouter, cloudflare])
+            _close_sessions([qianfan_news, groq, kilo, openrouter])
 
         if history_search:
             checks.extend(history_search.reports())
         checks.extend(news_search.reports())
         search_stats = _collect_search_stats(
-            qianfan_news, groq, kilo, openrouter, cloudflare
+            qianfan_news, groq, kilo, openrouter
         )
 
     return checks, leads, history, search_stats
 
 
-def _collect_search_stats(qianfan_news, groq, kilo, openrouter, cloudflare):
+def _collect_search_stats(qianfan_news, groq, kilo, openrouter):
     search_stats = {}
     for provider, label in (
         (qianfan_news, "Qianfan news"),
         (groq, "Groq"),
         (kilo, "Kilo"),
         (openrouter, "OpenRouter"),
-        (cloudflare, "Cloudflare"),
     ):
         if provider is None:
             continue
