@@ -4,25 +4,21 @@ from __future__ import annotations
 
 import json
 import re
-from datetime import datetime
 from time import monotonic, sleep
 from typing import Any, Protocol
 from urllib.parse import urlsplit
 
 import requests
 
-from gushi.infra.config import (
-    CHINA,
-    HISTORY_SEARCH_SYSTEM_PROMPT,
-    RATE_LIMIT_BACKOFF,
-    RATE_LIMITS,
-    SEARCH_SYSTEM_PROMPT,
-    SITES,
-    USER_AGENT,
-)
 from gushi.infra.config import CONNECT_TIMEOUT as _CFG_CONNECT_TIMEOUT
 from gushi.infra.config import MAX_CALLS as _CFG_MAX_CALLS
 from gushi.infra.config import MAX_SECONDS as _CFG_MAX_SECONDS
+from gushi.infra.config import (
+    RATE_LIMIT_BACKOFF,
+    RATE_LIMITS,
+    SITES,
+    USER_AGENT,
+)
 from gushi.infra.config import TIMEOUT_FAILURE_THRESHOLD as _CFG_TIMEOUT_FAILURE_THRESHOLD
 from gushi.infra.utils import (
     ActivityTimeout,
@@ -243,16 +239,7 @@ class BaseSearch:
         if not self._rate_limit_check(channel, stats):
             return []
 
-        site_hint = self._site_hint(channel)
-        today = datetime.now(CHINA).date().isoformat()
-        if system_prompt is not None:
-            resolved_prompt = system_prompt
-        elif channel == "history":
-            resolved_prompt = HISTORY_SEARCH_SYSTEM_PROMPT
-        else:
-            resolved_prompt = SEARCH_SYSTEM_PROMPT.format(
-                site_hint=site_hint, current_date=today
-            )
+        resolved_prompt = system_prompt or ""
         model = self._current_model()
         payload = self._make_payload(model, resolved_prompt, query)
 

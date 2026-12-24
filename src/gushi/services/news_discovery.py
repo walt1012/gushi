@@ -18,6 +18,17 @@ from gushi.infra.config import SITES
 from gushi.infra.utils import channel_for, grams
 from gushi.services.fetch import article_body
 
+# Business prompt for LLM-based search fallback providers.
+SEARCH_SYSTEM_PROMPT = """你是一个专注于河南省固始县本地新闻的中文搜索引擎。
+当前日期是 {current_date}。
+用户会给出一个查询词，请返回 JSON 格式的搜索结果数组。
+每个结果必须包含 url、title、snippet 三个字段。
+url 必须是真实可访问的 HTTPS 链接，不要编造不存在的网址。
+title 和 snippet 必须是中文，与固始县相关。
+{site_hint}
+如果不确定或没有相关结果，返回空数组 []。
+输出只包含 JSON，不要包含 Markdown 代码块标记。"""
+
 QUERIES = json.loads(
     (Path(__file__).resolve().parent.parent / "infra" / "providers" / "search_queries.json").read_text(
         encoding="utf-8"
@@ -119,9 +130,12 @@ def find_news(search: Any, day: date) -> list[dict[str, Any]]:
         for row in results:
             _add_result(records, row, day)
 
+    today = day.isoformat()
     for channel, query in news_queries(day):
+        site_hint = f" 只返回 {SITES[channel]} 域名下的页面。" if channel in SITES else ""
+        prompt = SEARCH_SYSTEM_PROMPT.format(current_date=today, site_hint=site_hint)
         try:
-            add_results(search.query(channel, query))
+            add_results(search.query(channel, query, system_prompt=prompt))
         except Exception:
             # Search provider failed - skip this query, continue with others
             pass

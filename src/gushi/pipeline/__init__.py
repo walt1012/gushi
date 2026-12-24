@@ -273,7 +273,8 @@ def build_edition(options, now) -> EditionResult:
     editorial_failed = (
         len(items) < ISSUE_STORY_TARGET
         and not model_items
-        and (not leads or any(not leads[i].get("submitted") and i not in seen_stories.excluded for i in pool))
+        and leads
+        and any(not leads[i].get("submitted") and i not in seen_stories.excluded for i in pool)
     )
     duplicate_count = skipped_notices + len(seen_stories.excluded)
     items.extend(model_items)
