@@ -44,6 +44,3 @@ __all__ = [
     "ENDPOINT_TEMPLATE",
     "FallbackSearch",
 ]
-
-# Aliases for backward compatibility
-Search = QianfanSearch

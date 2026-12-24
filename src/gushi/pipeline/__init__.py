@@ -24,7 +24,7 @@ from gushi.infra.providers import (
     GroqSearch,
     KiloSearch,
     OpenRouterSearch,
-    Search,
+    QianfanSearch,
     public_url,
 )
 from gushi.infra.render import (
@@ -142,7 +142,7 @@ def _load_confirmed(options, now):
 
 
 def _create_search_providers():
-    qianfan_news = Search(get_env("QIANFAN_API_KEY"))
+    qianfan_news = QianfanSearch(get_env("QIANFAN_API_KEY"))
     groq = GroqSearch(get_env("GROQ_API_KEY")) if get_env("GROQ_API_KEY") else None
     kilo = KiloSearch(get_env("KILO_API_KEY")) if get_env("KILO_API_KEY") else None
     openrouter = (
