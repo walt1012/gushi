@@ -95,7 +95,7 @@ def review_text(checks, leads, problems, model_status, drafts, selected, candida
             for paragraph in draft["paragraphs"]:
                 lines.extend([escape(paragraph), ""])
             lines.extend([f"原文摘录「{escape(draft['evidence'])}」", ""])
-        elif lead.get("submitted") or lead["detail"] == "search_snippet":
+        elif lead["detail"] == "search_snippet":
             lines.extend([escape(lead["text"][:320]), ""])
         parts = [escape(lead["source"])]
         if published := lead.get("published_on"):
@@ -219,7 +219,7 @@ def _collect_search_stats(qianfan_news, groq, kilo, openrouter):
 
 def _run_editorial_phase(leads, items, now, seen_stories, options):
     indices = model_candidates(leads, items, seen_stories, today=now.date())
-    candidates = [i for i in indices if not leads[i].get("submitted")]
+    candidates = list(indices)
     pool = editorial_pool(leads, indices)
     drafts, model_status = prepare_drafts(
         leads,
@@ -254,7 +254,7 @@ def build_edition(options, now) -> EditionResult:
         len(items) < ISSUE_STORY_TARGET
         and not model_items
         and leads
-        and any(not leads[i].get("submitted") and i not in seen_stories.excluded for i in pool)
+        and any(i not in seen_stories.excluded for i in pool)
     )
     duplicate_count = skipped_notices + len(seen_stories.excluded)
     items.extend(model_items)
