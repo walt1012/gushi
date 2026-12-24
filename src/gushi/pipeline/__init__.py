@@ -185,7 +185,11 @@ def _run_search_phase(options, now, seen_stories, problems, fixed_sources):
                     fallback_on_empty=False,
                     merged_search_prompt=MERGED_SEARCH_PROMPT,
                 )
-                leads = find_news(news_search, now.date())
+                try:
+                    leads = find_news(news_search, now.date())
+                except Exception as error:
+                    problems.append(f"News search failed: {type(error).__name__}")
+                    leads = []
         finally:
             _close_sessions([qianfan_news, groq, kilo, openrouter])
 
@@ -257,14 +261,34 @@ def build_edition(options, now) -> EditionResult:
     checks, leads, history, search_stats = _run_search_phase(
         options, now, seen_stories, problems, fixed_sources
     )
+    total_hits = sum(s.get("hits", 0) for s in search_stats.values())
+    total_errors = sum(s.get("errors", 0) for s in search_stats.values())
+    logger.info(
+        "Search phase · %d leads · %d hits · %d errors",
+        len(leads),
+        total_hits,
+        total_errors,
+    )
 
     # Normalize all leads via Cloudflare LLM + Kilo fallback so downstream
     # editorial processing always sees consistent structured records.
     if leads:
+        before = len(leads)
         leads = normalize_leads(leads)
+        logger.info(
+            "Normalize phase · %d leads in · %d leads out",
+            before,
+            len(leads),
+        )
 
     drafts, model_status, pool, candidates = _run_editorial_phase(
         leads, items, now, seen_stories, options
+    )
+    logger.info(
+        "Editorial phase · %d candidates · %d pool · %d drafts",
+        len(candidates),
+        len(pool),
+        len(drafts),
     )
     model_items, selected = _drafts_module.draft_stories(leads, drafts, items)
 

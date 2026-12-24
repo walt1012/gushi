@@ -125,28 +125,12 @@ class BaseSearch:
         return data.get("choices", [{}])[0].get("message", {}).get("content", "{}")
 
     def _log_error(self, channel: str, error: Exception, elapsed: float, body: str) -> None:
-        """Unified error logging. Subclasses can override for extra fields."""
-        response = getattr(error, "response", None)
-        code = getattr(response, "status_code", None) if response else None
-        self.logger.error(
-            "%s | %s | search_failed | code=%s | type=%s | elapsed=%.1fs | body=%r",
-            self.PROVIDER_NAME,
-            channel,
-            code,
-            type(error).__name__,
-            elapsed,
-            body,
-        )
+        """Unified error logging. Disabled here; pipeline layer owns all logging."""
+        return
 
     def _log_info(self, channel: str, detail: str, elapsed: float) -> None:
-        """Unified info logging for successful requests."""
-        self.logger.info(
-            "%s | %s | search_ok | %s | elapsed=%.1fs",
-            self.PROVIDER_NAME,
-            channel,
-            detail,
-            elapsed,
-        )
+        """Unified info logging. Disabled here; pipeline layer owns all logging."""
+        return
 
     def _log_timeout(self, channel: str, failures: int) -> None:
         """Unified timeout logging."""
@@ -251,8 +235,6 @@ class BaseSearch:
             stats["hits"] += len(results)
             self.failures = 0
             self._rate_limiter_record(success=True)
-            elapsed = monotonic() - started
-            self._log_info(channel, f"{len(results)} hits", elapsed)
             return results
 
         headers = {
@@ -335,13 +317,6 @@ class BaseSearch:
         self.stopped = True
         self.failures += 1
         stats["errors"] = stats.get("errors", 0) + 1
-        elapsed = monotonic() - started
-        body = ""
-        try:
-            body = response.text[:200]
-        except Exception:
-            body = "<unreadable>"
-        self._log_error(channel, error=Exception("429 rate limited"), elapsed=elapsed, body=body)
 
     def _handle_auth_error(
         self, status_code: int, channel: str, started: float, stats: dict
@@ -349,13 +324,6 @@ class BaseSearch:
         self.stopped = True
         self.failures += 1
         stats["errors"] = stats.get("errors", 0) + 1
-        elapsed = monotonic() - started
-        self._log_error(
-            channel,
-            error=Exception(f"HTTP {status_code}"),
-            elapsed=elapsed,
-            body="",
-        )
         self._rate_limiter_record(success=False)
 
     def _handle_timeout(self, channel: str, started: float, stats: dict) -> None:
@@ -368,15 +336,7 @@ class BaseSearch:
     def _handle_request_error(self, error, channel: str, started: float, stats: dict) -> None:
         self.failures += 1
         stats["errors"] = stats.get("errors", 0) + 1
-        elapsed = monotonic() - started
         response = getattr(error, "response", None)
-        body = ""
-        if response is not None:
-            try:
-                body = response.text[:300]
-            except Exception:
-                body = "<unreadable>"
-        self._log_error(channel, error, elapsed, body)
         self._rate_limiter_record(
             success=False,
             retry_after=getattr(response, "headers", {}).get("Retry-After", "")

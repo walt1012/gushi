@@ -300,12 +300,6 @@ def prepare_drafts(
                 payload,
                 provider=provider,
             )
-            logger.info(
-                "%s | editorial | attempt | model=%s | status=%s",
-                provider,
-                model,
-                status,
-            )
             attempts.append(f"- {provider} · `{model}` · {status}")
             for index, draft in drafts_from_chat_result.items():
                 needed, titles, excluded, repeated = _apply_draft_result(
