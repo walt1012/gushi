@@ -80,7 +80,7 @@ def create_draft(
             time.sleep(wait)
     if result is None:
         raise RuntimeError(f"Failed to create WeChat draft after 3 attempts: {last_error}")
-    _save_receipt(path, raw, result, "", "proxy")
+    _save_receipt(path, raw, result, "proxy")
     logger.info("Edition synced to the WeChat draft box via proxy.")
 
 

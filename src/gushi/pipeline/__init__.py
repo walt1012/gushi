@@ -205,7 +205,12 @@ def _run_search_phase(options, now, seen_stories, problems, fixed_sources):
             for lead in source_leads:
                 lead.setdefault("published_on", today_str)
                 lead.setdefault("channel", "web")
-                lead.setdefault("detail", "search_snippet")
+                # Fixed-source leads arrive with detail "listing_summary" from
+                # discover(); model_candidates only accepts article_read /
+                # search_snippet, so promote listing_summary to search_snippet.
+                # article_read (full text fetched) is kept as-is.
+                if lead.get("detail") != "article_read":
+                    lead["detail"] = "search_snippet"
                 url = canonical_url(lead.get("url", ""))
                 if url and url not in seen_urls:
                     leads.append(lead)

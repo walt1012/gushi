@@ -268,7 +268,9 @@ class BaseSearch:
             if self.stopped:
                 return []
             if attempt < self.MAX_RETRIES:
-                sleep(RATE_LIMIT_BACKOFF[min(self.failures - 1, len(RATE_LIMIT_BACKOFF) - 1)])
+                sleep(
+                    RATE_LIMIT_BACKOFF[min(max(self.failures - 1, 0), len(RATE_LIMIT_BACKOFF) - 1)]
+                )
                 continue
             self._next_model()
             return []
