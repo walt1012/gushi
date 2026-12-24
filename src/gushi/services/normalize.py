@@ -17,10 +17,6 @@ NORMALIZE_PROMPT = """你是一个新闻线索整理助手。用户会给你一�
 - title: 标题（简洁，中文）
 - text: 正文摘要（100-300字）
 - published_on: 发布日期（YYYY-MM-DD，如果无法确定则留空字符串）
-- source: 来源名称
-- detail: 线索类型（search_snippet/article_read/listing_summary/submitted_notice）
-- channel: 渠道（web/wechat/douyin）
-- feed: 信息源名称
 
 只输出JSON数组，不要Markdown代码块。如果某条线索无法整理，跳过它。
 
