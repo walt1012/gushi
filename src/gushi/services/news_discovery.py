@@ -49,48 +49,43 @@ def read_report(row: dict[str, Any], session: requests.Session | None = None) ->
     row["detail"] = "article_read"
 
 
-def find_news(search: Any, day: date) -> list[dict[str, Any]]:
-    records = {}
+def _add_result(results: dict, row: dict[str, Any], day: date) -> None:
+    """Validate and register a single search result into ``results`` keyed by URL."""
+    try:
+        posted = date.fromisoformat(row["published_on"])
+    except ValueError:
+        return
+    title, text, host = row["title"], row["text"], row["host"]
+    if (
+        not day - timedelta(days=6) <= posted <= day
+        or not title
+        or not LOCAL.search(title + text)
+    ):
+        return
+    if (
+        NOISE.search(title)
+        or title in {"固始县", "固始县人民政府"}
+        or "baike." in host
+        or urlsplit(row["url"]).path in ("", "/")
+        or len(text) < 30
+    ):
+        return
+    channel_name = channel_for(host)
+    if channel_name == "wechat":
+        row["source"] = "微信公众号"
+    elif channel_name == "douyin":
+        row["source"] = "抖音"
+    elif row["source"] == "无":
+        row["source"] = host
+    row.update(
+        channel=channel_name, feed="Qianfan " + channel_name, detail="search_snippet"
+    )
+    results.setdefault(row["url"], row)
 
-    def add_results(results):
-        for row in results:
-            try:
-                posted = date.fromisoformat(row["published_on"])
-            except ValueError:
-                continue
-            title, text, host = row["title"], row["text"], row["host"]
-            if (
-                not day - timedelta(days=6) <= posted <= day
-                or not title
-                or not LOCAL.search(title + text)
-            ):
-                continue
-            if (
-                NOISE.search(title)
-                or title in {"固始县", "固始县人民政府"}
-                or "baike." in host
-                or urlsplit(row["url"]).path in ("", "/")
-                or len(text) < 30
-            ):
-                continue
-            channel_name = channel_for(host)
-            if channel_name == "wechat":
-                row["source"] = "微信公众号"
-            elif channel_name == "douyin":
-                row["source"] = "抖音"
-            elif row["source"] == "无":
-                row["source"] = host
-            row.update(
-                channel=channel_name, feed="Qianfan " + channel_name, detail="search_snippet"
-            )
-            records.setdefault(row["url"], row)
 
-    for channel, query in news_queries(day):
-        add_results(search.query(channel, query))
-    if hasattr(search, "flush_merged"):
-        merged_results = search.flush_merged()
-        add_results(merged_results)
-    followup_topics = []
+def _collect_followup_topics(records: dict[str, dict[str, Any]]) -> list[str]:
+    """Extract follow-up topics from top WeChat/Douyin leads."""
+    topics = []
     for platform in ("wechat", "douyin"):
         leads = [r for r in records.values() if r["channel"] == platform and len(r["text"]) >= 80]
         if not leads:
@@ -98,13 +93,12 @@ def find_news(search: Any, day: date) -> list[dict[str, Any]]:
         best = max(leads, key=lambda r: (r["published_on"], len(r["text"])))
         topic = re.sub(r"[#@].*| - 抖音$", "", best["title"])[:26]
         if len(topic) >= 5:
-            followup_topics.append(topic)
-    if followup_topics:
-        combined = " 或 ".join(followup_topics)[:30]
-        add_results(search.query("web", f"固始 {combined}"))
-        if hasattr(search, "flush_merged"):
-            add_results(search.flush_merged())
-    rows = sorted(records.values(), key=lambda r: r["published_on"], reverse=True)
+            topics.append(topic)
+    return topics
+
+
+def _read_reports(rows: list[dict[str, Any]]) -> None:
+    """Concurrently read article bodies for the top non-Douyin candidates."""
     session = requests.Session()
     try:
         with ThreadPoolExecutor(max_workers=6) as pool:
@@ -116,4 +110,27 @@ def find_news(search: Any, day: date) -> list[dict[str, Any]]:
             )
     finally:
         session.close()
+
+
+def find_news(search: Any, day: date) -> list[dict[str, Any]]:
+    records: dict[str, dict[str, Any]] = {}
+
+    def add_results(results):
+        for row in results:
+            _add_result(records, row, day)
+
+    for channel, query in news_queries(day):
+        add_results(search.query(channel, query))
+    if hasattr(search, "flush_merged"):
+        add_results(search.flush_merged())
+
+    followup_topics = _collect_followup_topics(records)
+    if followup_topics:
+        combined = " 或 ".join(followup_topics)[:30]
+        add_results(search.query("web", f"固始 {combined}"))
+        if hasattr(search, "flush_merged"):
+            add_results(search.flush_merged())
+
+    rows = sorted(records.values(), key=lambda r: r["published_on"], reverse=True)
+    _read_reports(rows)
     return rows

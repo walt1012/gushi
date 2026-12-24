@@ -28,6 +28,7 @@ from gushi.infra.utils import (
     post_with_activity,
     story_title_key,
 )
+from gushi.models.drafts import clean_draft_copy
 
 logger = get_logger("editorial_client")
 
@@ -163,8 +164,6 @@ def _parse_draft_response(
         paragraphs = row.get("paragraphs")
         if not isinstance(paragraphs, list):
             continue
-        from gushi.services.editorial import clean_draft_copy
-
         paragraphs = [clean_draft_copy(clean(p), batch[index]["body"]) for p in paragraphs]
         paragraphs = [p for p in paragraphs if p]
         if (

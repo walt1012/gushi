@@ -58,20 +58,6 @@ def editorial_models(gemini_key: str, openrouter_key: str, kilo_key: str):
                 yield name, endpoint, key, model, efforts.get(model)
 
 
-def clean_draft_copy(text: str, source: str) -> str:
-    def quote(match):
-        words = match[1]
-        return f"\u201c{words}\u201d" if words in source else words
-
-    text = re.sub(r'[\u201c"]([^\u201c\u201d"]{1,300})[\u201d"]', quote, text)
-    text = re.sub(r"\u8bf4\uff1a(?=[^\u201c])", "\u8bf4\uff0c", text)
-    return re.sub(
-        r"(^|(?<=\u3002))[^\u3002]*(?:\u6ce8\u518c\u5730\u5740|\u7edf\u4e00\u793e\u4f1a\u4fe1\u7528\u4ee3\u7801|\u6ce8\u518c\u8d44\u672c|\u8d22\u52a1\u51b2\u51fb)[^\u3002]*(?:\u3002|$)",
-        "",
-        text,
-    ).strip()
-
-
 def supported_details(headline: str, paragraphs: list[str], report: dict) -> bool:
     source = report["headline"] + " " + report["body"]
     output = " ".join([headline, *paragraphs])
