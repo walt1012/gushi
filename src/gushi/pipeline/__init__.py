@@ -36,8 +36,8 @@ from gushi.infra.render import (
     render_stories,
     wechat_html,
 )
-from gushi.infra.sources import load_list, load_sources, submitted_lead
-from gushi.infra.utils import grams
+from gushi.infra.sources import collect, load_list, load_sources, submitted_lead
+from gushi.infra.utils import clean, grams
 from gushi.infra.utils.env import get_env
 from gushi.infra.utils.logging import get_logger
 from gushi.models.drafts import draft_stories, prepare_drafts
@@ -78,7 +78,6 @@ class EditionResult:
     model_status: str
     audit: list
     out_dir: Path
-    fixed_sources: list[dict]
 
 
 def review_text(checks, leads, problems, model_status, drafts, selected, candidates, excluded):
@@ -159,10 +158,12 @@ def _close_sessions(providers):
             p.session.close()
 
 
-def _run_search_phase(options, now, seen_stories, problems):
+def _run_search_phase(options, now, seen_stories, problems, fixed_sources):
     checks, leads = [], []
     history = DEMO_HISTORY
     search_stats = {}
+    source_checks = []
+    source_leads = []
 
     if options.redraft:
         checks, leads, history = replay(options.redraft, now.date())
@@ -203,7 +204,18 @@ def _run_search_phase(options, now, seen_stories, problems):
             qianfan_news, groq, kilo, openrouter
         )
 
-    return checks, leads, history, search_stats
+        # Collect from fixed HTTP sources (sources.json) and merge with
+        # LLM-search leads so both feed the same downstream editorial pipeline.
+        if fixed_sources:
+            source_checks, source_leads = collect(fixed_sources, now.date())
+            checks.extend(source_checks)
+            leads.extend(source_leads)
+
+    # Normalize all leads (from LLM search and fixed sources) to a uniform field set
+    # before downstream editorial processing consumes them.
+    leads = [normalize_lead(lead) for lead in leads]
+
+    return checks, leads, history, search_stats, source_leads
 
 
 def _collect_search_stats(qianfan_news, groq, kilo, openrouter):
@@ -241,7 +253,11 @@ def _run_editorial_phase(leads, items, now, seen_stories, options):
 def build_edition(options, now) -> EditionResult:
     fixed_sources = load_sources()
     items, problems, seen_stories, prior, skipped_notices, records = _load_confirmed(options, now)
-    checks, leads, history, search_stats = _run_search_phase(options, now, seen_stories, problems)
+    checks, leads, history, search_stats, source_leads = _run_search_phase(
+        options, now, seen_stories, problems, fixed_sources
+    )
+    # LLM-search leads only (exclude fixed-source leads for editorial_failed check)
+    source_urls = {lead["url"] for lead in source_leads}
 
     raw = get_env("DIGEST_NOTICE_TEXT")
     try:
@@ -258,7 +274,11 @@ def build_edition(options, now) -> EditionResult:
     editorial_failed = (
         len(items) < ISSUE_STORY_TARGET
         and not model_items
-        and any(not leads[i].get("submitted") and i not in seen_stories.excluded for i in pool)
+        and any(
+            not leads[i].get("submitted") and i not in seen_stories.excluded
+            for i in pool
+            if leads[i]["url"] not in source_urls
+        )
     )
     duplicate_count = skipped_notices + len(seen_stories.excluded)
     items.extend(model_items)
@@ -313,7 +333,6 @@ def build_edition(options, now) -> EditionResult:
         model_status=model_status,
         audit=audit,
         out_dir=options.out,
-        fixed_sources=fixed_sources,
     )
 
 
@@ -396,6 +415,26 @@ def _write_outputs(edition: EditionResult, now: datetime):
 
 MIN_LEAD_TEXT_LEN = 45
 MIN_GRAM_OVERLAP = 8
+
+
+def normalize_lead(lead: dict) -> dict:
+    """Normalize a lead from any source (LLM search API or fixed HTTP source)
+    so downstream editorial processing always sees the same field set.
+
+    Required fields: url, title, text, published_on, source, detail, channel, feed
+    Optional: submitted
+    """
+    return {
+        "url": lead.get("url", ""),
+        "title": clean(lead.get("title", "")) or "",
+        "text": clean(lead.get("text", "")) or "",
+        "published_on": lead.get("published_on") or "",
+        "source": clean(lead.get("source", "")) or "未知来源",
+        "detail": lead.get("detail", "search_snippet"),
+        "channel": lead.get("channel", "web"),
+        "feed": lead.get("feed", lead.get("source", "未知来源")),
+        "submitted": bool(lead.get("submitted")),
+    }
 
 
 def reread(candidate):
