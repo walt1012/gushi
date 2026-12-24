@@ -144,19 +144,6 @@ def confirmed_notices(rows: list[dict], now: datetime) -> tuple[list[Notice], li
     return active, problems
 
 
-def submitted_lead(text: str, url: str) -> dict | None:
-    if not (text := clean(text)):
-        return None
-    return {
-        "title": "编辑提交的原通知",
-        "source": "原文投稿",
-        "url": public_url(url),
-        "detail": "submitted_notice",
-        "text": text[:1600],
-        "submitted": True,
-    }
-
-
 def format_local_time(value: date | datetime) -> str:
     day = f"{value.month}月{value.day}日"
     return f"{day} {value:%H:%M}" if isinstance(value, datetime) else day

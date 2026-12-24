@@ -7,7 +7,6 @@ from gushi.infra.providers import FallbackSearch, GroqSearch
 
 
 class SearchTests(unittest.TestCase):
-
     @patch("gushi.infra.providers.base.post_with_activity")
     def test_groq_parses_batch_of_events_without_urls(self, post):
         provider = GroqSearch("test-key")
@@ -55,7 +54,9 @@ class SearchTests(unittest.TestCase):
         mock_service = Mock()
         mock_service.query_merged.return_value = [expected]
         mock_service_cls.return_value = mock_service
-        history = FallbackSearch(groq, kilo, fallback_on_empty=True, merged_search_prompt="test prompt")
+        history = FallbackSearch(
+            groq, kilo, fallback_on_empty=True, merged_search_prompt="test prompt"
+        )
 
         self.assertEqual(history.query("history", "历史上的今天"), [])
         self.assertEqual(history.flush_merged(), [expected])

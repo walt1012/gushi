@@ -13,7 +13,6 @@ from bs4 import BeautifulSoup
 
 from gushi.infra.utils import clean, public_url
 from gushi.infra.utils.exceptions import InvalidListFormat
-from gushi.models.notices import submitted_lead as _submitted_lead
 
 ASSETS = Path(__file__).resolve().parent.parent.parent.parent / "assets"
 
@@ -92,7 +91,9 @@ def fetch_listing(source: dict) -> tuple[str, str, str, list]:
     raise last_error
 
 
-def _fetch_entry(entry: dict, source: dict, origin: str, cutoff: date, today: date) -> tuple[dict | None, str | None]:
+def _fetch_entry(
+    entry: dict, source: dict, origin: str, cutoff: date, today: date
+) -> tuple[dict | None, str | None]:
     published = entry.pop("date")
     article = None
     if source.get("article_selector") or source.get("date_selector"):
@@ -209,8 +210,6 @@ def collect(sources: list[dict], today: date) -> tuple[list[tuple[str, str]], li
     return checks, leads
 
 
-submitted_lead = _submitted_lead
-
 __all__ = [
     "load_list",
     "load_sources",
@@ -220,5 +219,4 @@ __all__ = [
     "fetch_listing",
     "discover",
     "collect",
-    "submitted_lead",
 ]

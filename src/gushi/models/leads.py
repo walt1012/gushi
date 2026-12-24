@@ -35,14 +35,10 @@ def model_candidates(
     published_urls = {canonical_url(item.url) for item in confirmed}
     published_titles = {story_title_key(item.title) for item in confirmed}
     feeds = defaultdict(list)
-    submissions = []
     seen = []
     for index, lead in enumerate(leads):
-        if lead.get("submitted"):
-            submissions.append(index)
-            continue
         if (
-            lead["detail"] not in ("article_read", "search_snippet")
+            lead.get("detail", "search_snippet") not in ("article_read", "search_snippet")
             or not lead.get("published_on")
             or len(lead["text"]) < MIN_LEAD_TEXT_LEN
             or canonical_url(lead["url"]) in published_urls
@@ -70,7 +66,7 @@ def model_candidates(
         published_titles.add(title)
         feeds[lead["feed"]].append(index)
     mixed = [index for row in zip_longest(*feeds.values()) for index in row if index is not None]
-    return mixed[:MODEL_CANDIDATE_LIMIT] + submissions
+    return mixed[:MODEL_CANDIDATE_LIMIT]
 
 
 def editorial_pool(leads: list[dict], indices: list[int]) -> list[int]:
@@ -89,9 +85,6 @@ def editorial_pool(leads: list[dict], indices: list[int]) -> list[int]:
     topics = Counter()
     for i in sorted(indices, key=rank, reverse=True):
         row = leads[i]
-        if row.get("submitted"):
-            pool.append(i)
-            continue
         group = ""
         if ROUTINE_PATTERN.search(row["title"]):
             group = "routine"

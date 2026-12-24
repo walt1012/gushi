@@ -34,13 +34,18 @@ class Search(BaseSearch):
         super().__init__(key)
         self.stats: dict[str, Any] = {}
 
-    def query(self, channel: str, query: str) -> list[dict[str, Any]]:
+    def query(
+        self, channel: str, query: str, system_prompt: str | None = None
+    ) -> list[dict[str, Any]]:
         stats = self.stats.setdefault(channel, {"calls": 0, "hits": 0, "errors": 0})
         if not self._rate_limit_check(channel, stats):
             return []
 
+        messages = [{"role": "user", "content": query}]
+        if system_prompt:
+            messages.insert(0, {"role": "system", "content": system_prompt})
         payload = {
-            "messages": [{"role": "user", "content": query}],
+            "messages": messages,
             "search_source": "baidu_search_v2",
             "edition": "standard",
             "resource_type_filter": [{"type": "web", "top_k": 20}],
@@ -52,7 +57,9 @@ class Search(BaseSearch):
 
         started = monotonic()
 
-        def parse_success(response, channel: str, started: float, stats: dict) -> list[dict[str, Any]]:
+        def parse_success(
+            response, channel: str, started: float, stats: dict
+        ) -> list[dict[str, Any]]:
             data = response.json()
             if (
                 not isinstance(data, dict)

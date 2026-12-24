@@ -116,10 +116,9 @@ def _build_batch(
             "published_on": leads[i].get("published_on"),
             "source": leads[i]["source"],
             "body": leads[i]["text"],
-            "submitted": bool(leads[i].get("submitted")),
         }
         for i in indices
-        if leads[i].get("submitted") or remaining > 0
+        if remaining > 0
     }
 
 
@@ -200,30 +199,29 @@ def _apply_draft_result(
 
     Returns the updated (needed, titles, excluded, repeated).
     """
-    if not batch[index]["submitted"]:
-        title = story_title_key(draft["headline"])
-        if not title or title in titles:
+    title = story_title_key(draft["headline"])
+    if not title or title in titles:
+        return needed, titles, excluded, repeated
+    if seen_stories:
+        row = leads[index]
+        copy = " ".join(draft["paragraphs"])
+        day_seen = seen_stories.match(row["url"], draft["headline"], copy, today=day)
+        if day_seen:
+            excluded[index] = day_seen
+            repeated.add(index)
             return needed, titles, excluded, repeated
-        if seen_stories:
-            row = leads[index]
-            copy = " ".join(draft["paragraphs"])
-            day_seen = seen_stories.match(row["url"], draft["headline"], copy, today=day)
-            if day_seen:
-                excluded[index] = day_seen
-                repeated.add(index)
-                return needed, titles, excluded, repeated
-            seen_stories.add(
-                {
-                    "day": str(day),
-                    "url": row["url"],
-                    "headline": draft["headline"],
-                    "title": row["title"],
-                    "copy": copy,
-                    "excerpt": candidate_text(row)[:350],
-                }
-            )
-        titles.add(title)
-        needed -= 1
+        seen_stories.add(
+            {
+                "day": str(day),
+                "url": row["url"],
+                "headline": draft["headline"],
+                "title": row["title"],
+                "copy": copy,
+                "excerpt": candidate_text(row)[:350],
+            }
+        )
+    titles.add(title)
+    needed -= 1
     drafts[index] = {**draft, "provider": provider, "model": model}
     return needed, titles, excluded, repeated
 
@@ -266,7 +264,7 @@ def prepare_drafts(
         attempts.append("- Kilo · KILO_API_KEY not configured")
     best: dict[int, dict] = {}
     titles = {story_title_key(item.title) for item in confirmed}
-    needed = max(0, min(remaining, sum(not item["submitted"] for item in batch.values())))
+    needed = max(0, min(remaining, len(batch)))
     repeated: set[int] = set()
     excluded: dict[int, str] = seen_stories.excluded if seen_stories else {}
     from gushi.models.drafts import drafts_from_chat
@@ -333,6 +331,8 @@ def prepare_drafts(
     if not best:
         attempts.insert(0, "No drafts passed review. The original reports are listed below.\n")
     return best, "\n".join(attempts)
+
+
 def draft_stories(
     leads: list[dict], drafts: dict[int, dict], confirmed: list[Notice]
 ) -> tuple[list[Notice], set[int]]:
@@ -344,7 +344,7 @@ def draft_stories(
             break
         lead = leads[index]
         title = story_title_key(draft["headline"])
-        if lead.get("submitted") or title in titles:
+        if title in titles:
             continue
         item = Notice.from_input(
             {

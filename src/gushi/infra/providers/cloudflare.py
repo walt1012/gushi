@@ -10,9 +10,7 @@ from gushi.infra.providers.base import (  # noqa: F401
     public_url,
 )
 
-ENDPOINT_TEMPLATE = (
-    "https://api.cloudflare.com/client/v4/accounts/{account_id}/ai/v1"
-)
+ENDPOINT_TEMPLATE = "https://api.cloudflare.com/client/v4/accounts/{account_id}/ai/v1"
 
 
 class Search(BaseSearch):

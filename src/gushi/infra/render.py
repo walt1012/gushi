@@ -223,6 +223,7 @@ def wechat_html(day, content):
 </html>
 """
 
+
 __all__ = [
     "MASTHEAD",
     "MASTHEAD_FONT",

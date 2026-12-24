@@ -11,7 +11,9 @@ from pathlib import Path
 import requests
 
 # Suppress SSL warnings for macOS cert issues
-warnings.filterwarnings("ignore", category=requests.packages.urllib3.exceptions.InsecureRequestWarning)
+warnings.filterwarnings(
+    "ignore", category=requests.packages.urllib3.exceptions.InsecureRequestWarning
+)
 
 ASSETS_DIR = Path(__file__).resolve().parent.parent / "assets"
 COVERS_DIR = ASSETS_DIR / "covers"
@@ -50,7 +52,20 @@ def search_commons(query: str, limit: int = 20) -> list[dict]:
         filtered = []
         for r in results:
             title = r.get("title", "").replace("File:", "")
-            if not any(title.lower().endswith(ext) for ext in [".pdf", ".svg", ".webp", ".tiff", ".gif", ".ogg", ".ogv", ".mid", ".djvu"]):
+            if not any(
+                title.lower().endswith(ext)
+                for ext in [
+                    ".pdf",
+                    ".svg",
+                    ".webp",
+                    ".tiff",
+                    ".gif",
+                    ".ogg",
+                    ".ogv",
+                    ".mid",
+                    ".djvu",
+                ]
+            ):
                 filtered.append(r)
         return filtered
     except Exception as e:
@@ -191,10 +206,16 @@ def main():
                 "file": filename,
                 "title": get_meta("ImageDescription", result["title"]),
                 "artist": get_meta("Artist", "Unknown"),
-                "year": get_meta("DateTimeOriginal", "").split("-")[0] if get_meta("DateTimeOriginal") else None,
-                "source_url": get_meta("LicenseUrl", f"https://commons.wikimedia.org/wiki/File:{result['title']}"),
+                "year": get_meta("DateTimeOriginal", "").split("-")[0]
+                if get_meta("DateTimeOriginal")
+                else None,
+                "source_url": get_meta(
+                    "LicenseUrl", f"https://commons.wikimedia.org/wiki/File:{result['title']}"
+                ),
                 "license": get_meta("LicenseShortName", "CC BY-SA 4.0"),
-                "license_url": get_meta("LicenseUrl", "https://creativecommons.org/licenses/by-sa/4.0/"),
+                "license_url": get_meta(
+                    "LicenseUrl", "https://creativecommons.org/licenses/by-sa/4.0/"
+                ),
                 "focus_y": random.randint(40, 70),
             }
             week_photos.append(photo)
@@ -206,6 +227,7 @@ def main():
 
     # Add to weekly rotation
     from datetime import date
+
     week_key = str(date.today())
     data.setdefault("weeks", {})[week_key] = week_files
     data.setdefault("weekly_photos", []).extend(week_photos)

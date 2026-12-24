@@ -39,7 +39,5 @@ def normalize_leads(leads: list[dict]) -> list[dict]:
     cloudflare = CloudflareSearch(cloudflare_key, get_env("CLOUDFLARE_ACCOUNT_ID"))
     kilo = KiloSearch(kilo_key) if kilo_key else None
     search = FallbackSearch(cloudflare, kilo, fallback_on_empty=True)
-    prompt = NORMALIZE_PROMPT.format(
-        leads_json=json.dumps(leads, ensure_ascii=False, indent=2)
-    )
-    return search.query("web", prompt)
+    prompt = NORMALIZE_PROMPT.format(leads_json=json.dumps(leads, ensure_ascii=False, indent=2))
+    return search.query("web", "", system_prompt=prompt)

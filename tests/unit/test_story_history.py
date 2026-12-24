@@ -4,14 +4,11 @@ import json
 import unittest
 from datetime import date, timedelta
 from io import BytesIO
-from pathlib import Path
-from tempfile import TemporaryDirectory
 from unittest.mock import patch
 from zipfile import ZipFile
 
 from gushi.models.drafts import prepare_drafts
 from gushi.models.leads import model_candidates
-from gushi.pipeline import main
 from gushi.services.story_history import FILENAME, StoryIndex, canonical_url, previous, restore
 
 DAY = date(2026, 12, 16)

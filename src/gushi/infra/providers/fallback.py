@@ -52,8 +52,10 @@ class FallbackSearch:
         # Buffered (channel, query) pairs that the primary returned empty for.
         self._pending_queries: list[tuple[str, str]] = []
 
-    def query(self, channel: str, query: str) -> list[dict[str, Any]]:
-        results = self.primary.query(channel, query)
+    def query(
+        self, channel: str, query: str, system_prompt: str | None = None
+    ) -> list[dict[str, Any]]:
+        results = self.primary.query(channel, query, system_prompt=system_prompt)
         if results:
             return results
         # Empty results: buffer for later batch flush via flush_merged().

@@ -243,7 +243,9 @@ class BaseSearch:
         model = self._current_model()
         payload = self._make_payload(model, resolved_prompt, query)
 
-        def parse_success(response, channel: str, started: float, stats: dict) -> list[dict[str, Any]]:
+        def parse_success(
+            response, channel: str, started: float, stats: dict
+        ) -> list[dict[str, Any]]:
             content = self._parse_response(response)
             results = self._parse_results(content, channel)
             stats["hits"] += len(results)
@@ -337,11 +339,11 @@ class BaseSearch:
             body = response.text[:200]
         except Exception:
             body = "<unreadable>"
-        self._log_error(
-            channel, error=Exception("429 rate limited"), elapsed=elapsed, body=body
-        )
+        self._log_error(channel, error=Exception("429 rate limited"), elapsed=elapsed, body=body)
 
-    def _handle_auth_error(self, status_code: int, channel: str, started: float, stats: dict) -> None:
+    def _handle_auth_error(
+        self, status_code: int, channel: str, started: float, stats: dict
+    ) -> None:
         self.stopped = True
         self.failures += 1
         stats["errors"] = stats.get("errors", 0) + 1
@@ -379,10 +381,7 @@ class BaseSearch:
             if response is not None
             else "",
         )
-        if (
-            response is not None
-            and response.status_code in (502, 503, 504)
-        ):
+        if response is not None and response.status_code in (502, 503, 504):
             # Retry logic for transient 5xx is handled by the caller's retry loop.
             pass
         self.stopped |= self.failures >= 3
@@ -398,9 +397,7 @@ class BaseSearch:
         ]
 
 
-def check_response_status(
-    response, rate_limiter_record
-) -> tuple[bool, str | None]:
+def check_response_status(response, rate_limiter_record) -> tuple[bool, str | None]:
     """Check HTTP response status code and record rate-limiter outcome.
 
     Returns ``(should_continue, error_message)``.  When ``should_continue`` is
@@ -428,4 +425,3 @@ def check_response_status(
         return False, f"HTTP {status_code}: {body}"
     rate_limiter_record(success=True)
     return True, ""
-

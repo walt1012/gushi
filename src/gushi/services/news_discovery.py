@@ -30,9 +30,9 @@ title 和 snippet 必须是中文，与固始县相关。
 输出只包含 JSON，不要包含 Markdown 代码块标记。"""
 
 QUERIES = json.loads(
-    (Path(__file__).resolve().parent.parent / "infra" / "providers" / "search_queries.json").read_text(
-        encoding="utf-8"
-    )
+    (
+        Path(__file__).resolve().parent.parent / "infra" / "providers" / "search_queries.json"
+    ).read_text(encoding="utf-8")
 )
 
 
@@ -67,11 +67,7 @@ def _add_result(results: dict, row: dict[str, Any], day: date) -> None:
     except ValueError:
         return
     title, text, host = row["title"], row["text"], row["host"]
-    if (
-        not day - timedelta(days=6) <= posted <= day
-        or not title
-        or not LOCAL.search(title + text)
-    ):
+    if not day - timedelta(days=6) <= posted <= day or not title or not LOCAL.search(title + text):
         return
     if (
         NOISE.search(title)
@@ -88,9 +84,7 @@ def _add_result(results: dict, row: dict[str, Any], day: date) -> None:
         row["source"] = "抖音"
     elif row["source"] == "无":
         row["source"] = host
-    row.update(
-        channel=channel_name, feed="Qianfan " + channel_name, detail="search_snippet"
-    )
+    row.update(channel=channel_name, feed="Qianfan " + channel_name, detail="search_snippet")
     results.setdefault(row["url"], row)
 
 
@@ -148,7 +142,9 @@ def find_news(search: Any, day: date) -> list[dict[str, Any]]:
     followup_topics = _collect_followup_topics(records)
     if followup_topics:
         combined = " 或 ".join(followup_topics)[:30]
-        add_results(search.query("web", f"固始 {combined}"))
+        site_hint = ""
+        prompt = SEARCH_SYSTEM_PROMPT.format(current_date=today, site_hint=site_hint)
+        add_results(search.query("web", f"固始 {combined}", system_prompt=prompt))
         if hasattr(search, "flush_merged"):
             add_results(search.flush_merged())
 

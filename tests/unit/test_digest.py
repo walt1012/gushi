@@ -157,11 +157,6 @@ class EditorialProviderTests(unittest.TestCase):
         self.assertFalse(self.edition([])["editorial_failed"])
         post.assert_not_called()
 
-    def test_editorial_with_submitted_lead(self, post):
-        lead = {**self.leads[0], "submitted": True}
-        edition = self.edition([lead])
-        self.assertEqual(edition["modeled"], 0)
-        self.assertEqual(edition["editorial_failed"], False)
 
 class SearchTests(unittest.TestCase):
     def test_site_scope_and_recency(self):

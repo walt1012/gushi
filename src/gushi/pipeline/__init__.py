@@ -36,14 +36,15 @@ from gushi.infra.render import (
     wechat_html,
 )
 from gushi.infra.sources import collect, load_list, load_sources
-from gushi.infra.utils import grams
+from gushi.infra.utils import canonical_url, grams
 from gushi.infra.utils.env import get_env
 from gushi.infra.utils.logging import get_logger
-from gushi.models.drafts import draft_stories
+from gushi.models import drafts as _drafts_module
 from gushi.models.leads import candidate_text, editorial_pool, model_candidates
 from gushi.models.notices import confirmed_notices
 from gushi.services.editorial import prepare_drafts
 from gushi.services.fetch import article_body
+from gushi.services.merged_search import MERGED_SEARCH_PROMPT
 from gushi.services.news_discovery import find_news
 from gushi.services.normalize import normalize_leads
 from gushi.services.on_this_day import DEMO_HISTORY, HistoryEvent, history_event_for
@@ -129,9 +130,7 @@ def _load_confirmed(options, now):
     items = []
     skipped_notices = 0
     for item in confirmed:
-        if seen_stories.match(
-            item.url, item.title, item.text, item.cancelled, today=now.date()
-        ):
+        if seen_stories.match(item.url, item.title, item.text, item.cancelled, today=now.date()):
             skipped_notices += 1
             continue
         items.append(item)
@@ -168,7 +167,9 @@ def _run_search_phase(options, now, seen_stories, problems, fixed_sources):
             history_search = None
             news_search = None
             if not qianfan_news.key and not kilo and not openrouter and not groq:
-                problems.append("No search API key configured (Qianfan, Groq, Kilo, or OpenRouter).")
+                problems.append(
+                    "No search API key configured (Qianfan, Groq, Kilo, or OpenRouter)."
+                )
             else:
                 history_search = groq or kilo
                 if history_search:
@@ -182,6 +183,7 @@ def _run_search_phase(options, now, seen_stories, problems, fixed_sources):
                     kilo,
                     openrouter,
                     fallback_on_empty=False,
+                    merged_search_prompt=MERGED_SEARCH_PROMPT,
                 )
                 leads = find_news(news_search, now.date())
         finally:
@@ -191,18 +193,27 @@ def _run_search_phase(options, now, seen_stories, problems, fixed_sources):
             checks.extend(history_search.reports())
         if news_search:
             checks.extend(news_search.reports())
-        search_stats = _collect_search_stats(
-            qianfan_news, groq, kilo, openrouter
-        )
+        search_stats = _collect_search_stats(qianfan_news, groq, kilo, openrouter)
 
         # Collect from fixed HTTP sources (sources.json) and merge with
         # LLM-search leads so both feed the same downstream editorial pipeline.
         if fixed_sources:
             source_checks, source_leads = collect(fixed_sources, now.date())
             checks.extend(source_checks)
-            leads.extend(source_leads)
+            today_str = now.date().isoformat()
+            seen_urls = {canonical_url(lead["url"]) for lead in leads if lead.get("url")}
+            for lead in source_leads:
+                lead.setdefault("published_on", today_str)
+                lead.setdefault("channel", "web")
+                lead.setdefault("detail", "search_snippet")
+                url = canonical_url(lead.get("url", ""))
+                if url and url not in seen_urls:
+                    leads.append(lead)
+                    seen_urls.add(url)
 
     return checks, leads, history, search_stats
+
+
 def _collect_search_stats(qianfan_news, groq, kilo, openrouter):
     search_stats = {}
     for provider, label in (
@@ -247,13 +258,15 @@ def build_edition(options, now) -> EditionResult:
     if leads:
         leads = normalize_leads(leads)
 
-    drafts, model_status, pool, candidates = _run_editorial_phase(leads, items, now, seen_stories, options)
-    model_items, selected = draft_stories(leads, drafts, items)
+    drafts, model_status, pool, candidates = _run_editorial_phase(
+        leads, items, now, seen_stories, options
+    )
+    model_items, selected = _drafts_module.draft_stories(leads, drafts, items)
 
     editorial_failed = bool(
         len(items) < ISSUE_STORY_TARGET
         and not model_items
-        and any(not leads[i].get("submitted") and i not in seen_stories.excluded for i in pool)
+        and any(i not in seen_stories.excluded for i in pool)
     )
     duplicate_count = skipped_notices + len(seen_stories.excluded)
     items.extend(model_items)
@@ -446,7 +459,9 @@ def _replay(path: Path, day):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--date", type=date.fromisoformat, help="Build for the specified date at local midnight")
+    parser.add_argument(
+        "--date", type=date.fromisoformat, help="Build for the specified date at local midnight"
+    )
     parser.add_argument("--redraft", type=Path, help="Re-read a same-day candidate archive")
     parser.add_argument("--story-history", type=Path, help="Selected stories from prior editions")
     parser.add_argument("--out", type=Path, default=PROJECT_ROOT / "dist")

@@ -75,9 +75,7 @@ class WeChatClient:
         logger.info("Media uploaded: media_id=%s", media_id)
         return media_id
 
-    def create_draft(
-        self, title: str, content: str, cover_media_id: str = ""
-    ) -> dict[str, Any]:
+    def create_draft(self, title: str, content: str, cover_media_id: str = "") -> dict[str, Any]:
         """Create a WeChat draft and return the response."""
         access_token = self.get_access_token()
 
