@@ -250,11 +250,10 @@ def build_edition(options, now) -> EditionResult:
     drafts, model_status, pool, candidates = _run_editorial_phase(leads, items, now, seen_stories, options)
     model_items, selected = draft_stories(leads, drafts, items)
 
-    editorial_failed = (
+    editorial_failed = bool(
         len(items) < ISSUE_STORY_TARGET
         and not model_items
-        and leads
-        and any(i not in seen_stories.excluded for i in pool)
+        and any(not leads[i].get("submitted") and i not in seen_stories.excluded for i in pool)
     )
     duplicate_count = skipped_notices + len(seen_stories.excluded)
     items.extend(model_items)

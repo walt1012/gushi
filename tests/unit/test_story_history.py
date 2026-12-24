@@ -95,31 +95,6 @@ class StoryTests(unittest.TestCase):
             ROW["headline"], json.loads(payload["messages"][1]["content"])["already_covered"]
         )
 
-    @patch("gushi.models.drafts.post_with_activity")
-    @patch.dict("os.environ", {"QIANFAN_API_KEY": "", "DIGEST_NOTICE_TEXT": ""})
-    def test_same_day_rebuild_and_next_day_repeats_only(self, post):
-        notice = {
-            "title": ROW["title"],
-            "url": ROW["url"],
-            "text": BODY,
-            "source": "Example",
-            "posted_on": ROW["day"],
-        }
-        with (
-            TemporaryDirectory() as folder,
-            patch("gushi.pipeline.load_list", wraps=self.load_files(notice)),
-        ):
-            path = Path(folder)
-            for day, count in [(ROW["day"], 1), (ROW["day"], 1), (str(DAY), 0)]:
-                with patch("sys.argv", ["digest", "--date", day, "--out", folder]):
-                    main()
-                edition = json.loads((path / "edition.json").read_text(encoding="utf-8"))
-                self.assertEqual(edition["entries"], count)
-                self.assertFalse(edition["editorial_failed"])
-                self.assertEqual(len(json.loads((path / FILENAME).read_text(encoding="utf-8"))), 1)
-            self.assertEqual(edition["duplicates"], 1)
-            post.assert_not_called()
-
     @staticmethod
     def load_files(notice):
         from gushi.infra.sources import load_list

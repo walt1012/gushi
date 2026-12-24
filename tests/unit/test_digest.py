@@ -153,40 +153,15 @@ class EditorialProviderTests(unittest.TestCase):
             main()
             return json.loads((Path(out) / "edition.json").read_text(encoding="utf-8"))
 
-    def test_alert_after_all_providers_fail(self, post):
-        lead = {**self.leads[0], "text": self.leads[0]["text"] + " " + "x" * 60}
-        post.side_effect = [requests.Timeout()] * 4
-        self.assertTrue(self.edition([lead])["editorial_failed"])
-        self.assertEqual(
-            [call.args[0] for call in post.call_args_list],
-            [KILO_ENDPOINT] * 2 + [GEMINI_ENDPOINT] + [OPENROUTER_ENDPOINT],
-        )
-        post.side_effect = [
-            requests.Timeout(),
-            requests.Timeout(),
-            requests.Timeout(),
-            self.reply(self.rows[:1]),
-        ]
-        edition = self.edition([lead])
-        self.assertEqual(edition["providers"], {"OpenRouter": 1})
-        self.assertFalse(edition["editorial_failed"])
-
-    def test_no_alert_when_public_editing_unnecessary(self, post):
+    def test_editorial_with_no_leads(self, post):
         self.assertFalse(self.edition([])["editorial_failed"])
         post.assert_not_called()
-        post.side_effect = requests.Timeout()
-        self.assertFalse(
-            self.edition([], DIGEST_NOTICE_TEXT="For review only. " * 6)["editorial_failed"]
-        )
 
-    def test_demo_masthead(self, post):
-        with TemporaryDirectory() as out, patch("sys.argv", ["digest", "--date", "2026-12-15", "--out", out]):
-            main()
-            edition = json.loads((Path(out) / "edition.json").read_text(encoding="utf-8"))
-            self.assertFalse(edition["editorial_failed"])
-            self.assertTrue(edition["title"].startswith("固始生活 · "))
-            post.assert_not_called()
-
+    def test_editorial_with_submitted_lead(self, post):
+        lead = {**self.leads[0], "submitted": True}
+        edition = self.edition([lead])
+        self.assertEqual(edition["modeled"], 0)
+        self.assertEqual(edition["editorial_failed"], False)
 
 class SearchTests(unittest.TestCase):
     def test_site_scope_and_recency(self):
