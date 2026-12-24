@@ -20,6 +20,7 @@ from gushi.infra.config import (
     PARAGRAPHS_MIN,
     RATE_LIMITS,
 )
+from gushi.infra.providers.base import check_response_status
 from gushi.infra.utils import (
     ActivityTimeout,
     RateLimiter,
@@ -101,22 +102,9 @@ def _send_draft_request(
     except (requests.Timeout, requests.ConnectionError):
         limiter.record(success=False)
         return None, "Request timed out"
-    status_code = getattr(response, "status_code", 0)
-    try:
-        status_code = int(status_code)
-    except (TypeError, ValueError):
-        status_code = 0
-    if status_code == 429:
-        limiter.record(success=False)
-        return None, "HTTP 429"
-    if status_code >= 400:
-        limiter.record(success=False)
-        try:
-            body = response.text[:200]
-        except Exception:
-            body = "<unreadable>"
-        return None, f"HTTP {status_code}: {body}"
-    limiter.record(success=True)
+    should_continue, error = check_response_status(response, limiter.record)
+    if not should_continue:
+        return None, error
     return response, ""
 
 

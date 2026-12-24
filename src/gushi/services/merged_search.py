@@ -24,7 +24,7 @@ from gushi.infra.config import (
     MERGED_SEARCH_IDLE_TIMEOUT_SECONDS,
     MERGED_SEARCH_TOTAL_SECONDS,
 )
-from gushi.infra.providers.base import USER_AGENT, clean, public_url
+from gushi.infra.providers.base import USER_AGENT, check_response_status, clean, public_url
 from gushi.infra.utils import ActivityTimeout, post_with_activity
 
 
@@ -87,26 +87,21 @@ class MergedSearchService:
                 idle_timeout=MERGED_SEARCH_IDLE_TIMEOUT_SECONDS,
                 connect_timeout=MERGED_SEARCH_CONNECT_TIMEOUT,
             )
-            status_code = getattr(response, "status_code", 0)
-            try:
-                status_code = int(status_code)
-            except (TypeError, ValueError):
-                status_code = 0
-            if status_code == 429:
-                retry_after = response.headers.get("Retry-After", "")
-                self.provider._rate_limiter_record(success=False, retry_after=retry_after)
+            should_continue, error = check_response_status(
+                response, self.provider._rate_limiter_record
+            )
+            if not should_continue:
                 self.stopped = True
                 self.failures += 1
                 stats["errors"] += 1
+                if "429" in (error or ""):
+                    pass  # 429 already implies stop
                 return []
-            if status_code in (401, 403):
-                self.stopped = True
             response.raise_for_status()
             content = self.provider._parse_response(response)
             results = self._parse_merged_results(content, queries)
             stats["hits"] += len(results)
             self.failures = 0
-            self.provider._rate_limiter_record(success=True)
             elapsed = monotonic() - started
             self.provider._log_info("merged", f"{len(results)} hits", elapsed)
             return results

@@ -404,3 +404,36 @@ class BaseSearch:
             )
             for k, v in self.stats.items()
         ]
+
+
+def check_response_status(
+    response, rate_limiter_record
+) -> tuple[bool, str | None]:
+    """Check HTTP response status code and record rate-limiter outcome.
+
+    Returns ``(should_continue, error_message)``.  When ``should_continue`` is
+    ``False`` the caller should abort and return its error sentinel (``[]`` or
+    ``(None, error_message)`` depending on its own convention).
+    """
+    status_code = getattr(response, "status_code", 0)
+    try:
+        status_code = int(status_code)
+    except (TypeError, ValueError):
+        status_code = 0
+    if status_code == 429:
+        retry_after = response.headers.get("Retry-After", "")
+        rate_limiter_record(success=False, retry_after=retry_after)
+        return False, "HTTP 429 rate limited"
+    if status_code in (401, 403):
+        rate_limiter_record(success=False)
+        return False, f"HTTP {status_code}"
+    if status_code >= 400:
+        rate_limiter_record(success=False)
+        try:
+            body = response.text[:200]
+        except Exception:
+            body = "<unreadable>"
+        return False, f"HTTP {status_code}: {body}"
+    rate_limiter_record(success=True)
+    return True, ""
+
