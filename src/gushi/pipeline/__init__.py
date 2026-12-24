@@ -17,6 +17,7 @@ from gushi.infra.config import (
     ISSUE_STORY_TARGET,
     LEAD_DETAIL_LABELS,
     MASTHEAD,
+    MERGED_SEARCH_PROMPT,
 )
 from gushi.infra.providers import (
     CloudflareSearch,
@@ -173,19 +174,8 @@ def _run_search_phase(options, now, seen_stories, problems):
         checks, leads, history = replay(options.redraft, now.date())
     else:
         qianfan_news, groq, kilo, openrouter, cloudflare = _create_search_providers()
-        # Business decision: merged search prompt for Kilo/OpenRouter fallback batching
-        merged_prompt = (
-            "你是一个专注于河南省固始县本地新闻的中文搜索引擎。"
-            "用户会给出多个查询方面，请每个方面返回 2-3 条搜索结果。"
-            "每个结果必须包含 url、title、snippet、category 四个字段。"
-            "url 必须是真实可访问的 HTTPS 链接，不要编造不存在的网址。"
-            "title 和 snippet 必须是中文，与固始县相关。"
-            "category 是查询所属的方面，如 招聘就业、教育学校、便民活动等。"
-            "如果某个方面没有相关结果，该方面返回空数组。"
-            "输出只包含 JSON，不要包含 Markdown 代码块标记。"
-        )
         history_search = (
-            FallbackSearch(groq, kilo, fallback_on_empty=True, merged_search_prompt=merged_prompt)
+            FallbackSearch(groq, kilo, fallback_on_empty=True, merged_search_prompt=MERGED_SEARCH_PROMPT)
             if groq
             else kilo
         )
@@ -195,7 +185,7 @@ def _run_search_phase(options, now, seen_stories, problems):
             openrouter,
             cloudflare,
             fallback_on_empty=False,
-            merged_search_prompt=merged_prompt,
+            merged_search_prompt=MERGED_SEARCH_PROMPT,
         )
 
         # Fixed sources via search APIs (Qianfan/Kilo/Groq/OpenRouter) which have
