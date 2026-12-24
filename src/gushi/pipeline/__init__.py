@@ -202,8 +202,6 @@ def _run_search_phase(options, now, seen_stories, problems, fixed_sources):
             leads.extend(source_leads)
 
     return checks, leads, history, search_stats
-
-
 def _collect_search_stats(qianfan_news, groq, kilo, openrouter):
     search_stats = {}
     for provider, label in (
