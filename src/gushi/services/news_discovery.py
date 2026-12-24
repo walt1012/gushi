@@ -128,16 +128,9 @@ def find_news(search: Any, day: date) -> list[dict[str, Any]]:
     for channel, query in news_queries(day):
         site_hint = f" 只返回 {SITES[channel]} 域名下的页面。" if channel in SITES else ""
         prompt = SEARCH_SYSTEM_PROMPT.format(current_date=today, site_hint=site_hint)
-        try:
-            add_results(search.query(channel, query, system_prompt=prompt))
-        except Exception:
-            # Search provider failed - skip this query, continue with others
-            pass
+        add_results(search.query(channel, query, system_prompt=prompt))
     if hasattr(search, "flush_merged"):
-        try:
-            add_results(search.flush_merged())
-        except Exception:
-            pass
+        add_results(search.flush_merged())
 
     followup_topics = _collect_followup_topics(records)
     if followup_topics:

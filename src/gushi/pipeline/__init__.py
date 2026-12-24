@@ -257,16 +257,45 @@ def build_edition(options, now) -> EditionResult:
     checks, leads, history, search_stats = _run_search_phase(
         options, now, seen_stories, problems, fixed_sources
     )
+    total_hits = sum(s.get("hits", 0) for s in search_stats.values())
+    total_errors = sum(s.get("errors", 0) for s in search_stats.values())
+    logger.info(
+        "Search phase · %d leads · %d hits · %d errors",
+        len(leads),
+        total_hits,
+        total_errors,
+    )
 
     # Normalize all leads via Cloudflare LLM + Kilo fallback so downstream
     # editorial processing always sees consistent structured records.
+    # Any failure here aborts the build (no silent fallback to raw leads).
     if leads:
+        before = len(leads)
         leads = normalize_leads(leads)
+        logger.info(
+            "Normalize phase · %d leads in · %d leads out",
+            before,
+            len(leads),
+        )
+
+    # Require at least some input to the editorial phase; an empty edition
+    # is a build failure, not a valid result.
+    if not leads and not items:
+        raise RuntimeError("No leads or confirmed notices available for editorial drafting")
 
     drafts, model_status, pool, candidates = _run_editorial_phase(
         leads, items, now, seen_stories, options
     )
+    logger.info(
+        "Editorial phase · %d candidates · %d pool · %d drafts",
+        len(candidates),
+        len(pool),
+        len(drafts),
+    )
     model_items, selected = _drafts_module.draft_stories(leads, drafts, items)
+
+    if not items and not model_items:
+        raise RuntimeError("Editorial drafting produced no stories")
 
     editorial_failed = bool(
         len(items) < ISSUE_STORY_TARGET
