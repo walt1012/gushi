@@ -39,9 +39,10 @@ from gushi.infra.sources import collect, load_list, load_sources
 from gushi.infra.utils import grams
 from gushi.infra.utils.env import get_env
 from gushi.infra.utils.logging import get_logger
-from gushi.models.drafts import draft_stories, prepare_drafts
+from gushi.models.drafts import draft_stories
 from gushi.models.leads import candidate_text, editorial_pool, model_candidates
 from gushi.models.notices import confirmed_notices
+from gushi.services.editorial import prepare_drafts
 from gushi.services.fetch import article_body
 from gushi.services.news_discovery import find_news
 from gushi.services.normalize import NormalizeService
