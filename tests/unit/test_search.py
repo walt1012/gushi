@@ -64,22 +64,25 @@ class SearchFlowTests(unittest.TestCase):
             ],
         )
 
-    def test_history_fallback_tries_kilo_after_empty_results(self):
+    @patch("gushi.infra.providers.fallback.MergedSearchService")
+    def test_history_fallback_tries_kilo_after_empty_results(self, mock_service_cls):
         groq = Mock()
         groq.query.return_value = []
         groq.stopped = False
-        kilo = Mock(spec=["query"])
+        kilo = Mock()
         expected = {
             "year": 1978,
             "event": "中美两国政府发表建交公报",
         }
-        kilo.query.return_value = [expected]
-        history = FallbackSearch(groq, kilo, fallback_on_empty=True)
+        mock_service = Mock()
+        mock_service.query_merged.return_value = [expected]
+        mock_service_cls.return_value = mock_service
+        history = FallbackSearch(groq, kilo, fallback_on_empty=True, merged_search_prompt="test prompt")
 
         self.assertEqual(history.query("history", "历史上的今天"), [])
         self.assertEqual(history.flush_merged(), [expected])
         groq.query.assert_called_once()
-        kilo.query.assert_called_once()
+        mock_service.query_merged.assert_called_once()
 
     def test_default_fallback_still_waits_for_stopped_primary(self):
         primary = Mock()

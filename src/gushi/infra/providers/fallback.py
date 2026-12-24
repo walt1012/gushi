@@ -3,7 +3,11 @@
 Decouples fallback logic from any specific provider implementation.
 """
 
+from __future__ import annotations
+
 from typing import Any
+
+from gushi.services.merged_search import MergedSearchService
 
 
 class FallbackSearch:
@@ -16,7 +20,20 @@ class FallbackSearch:
     When ``fallback_on_empty`` is True, failed queries are buffered instead
     of being sent to the fallback one-by-one.  Call ``flush_merged()`` after
     the query loop to submit all buffered queries to fallbacks that support
-    ``query_merged`` (Kilo and OpenRouter do), saving free-tier API quota.
+    merged search (Kilo, OpenRouter), saving free-tier API quota.
+
+    Parameters
+    ----------
+    primary:
+        The first search provider to try.
+    *fallbacks:
+        Additional providers tried when the primary is exhausted.
+    fallback_on_empty:
+        If True, buffer empty results from the primary for merged-search
+        retry instead of returning immediately.
+    merged_search_prompt:
+        Business prompt for merged search.  Required when any fallback
+        supports merged search (Kilo, OpenRouter).
     """
 
     def __init__(
@@ -24,10 +41,12 @@ class FallbackSearch:
         primary: Any,
         *fallbacks: Any,
         fallback_on_empty: bool = False,
+        merged_search_prompt: str | None = None,
     ) -> None:
         self.primary = primary
         self.fallbacks = list(fallbacks)
         self.fallback_on_empty = fallback_on_empty
+        self.merged_search_prompt = merged_search_prompt
         # Delegate session to primary for potential connection reuse
         self.session = getattr(primary, "session", None)
         # Buffered (channel, query) pairs that the primary returned empty for.
@@ -38,23 +57,16 @@ class FallbackSearch:
         if results:
             return results
         # Empty results: buffer for later batch flush via flush_merged().
-        # This preserves the original behavior where fallback is only attempted
-        # when flush_merged() is explicitly called.
         if self.fallbacks and (self.fallback_on_empty or getattr(self.primary, "stopped", False)):
             self._pending_queries.append((channel, query))
         return []
 
     def flush_merged(self) -> list[dict[str, Any]]:
-        """Submit all buffered failed queries to fallbacks in order.
+        """Submit all buffered failed queries to fallbacks via merged search.
 
-        Tries each fallback that supports ``query_merged`` (Kilo, OpenRouter)
-        with a single batched LLM request.  Falls back to individual
-        ``fallback.query`` calls for providers without ``query_merged``.
-        Stops at the first fallback that returns results.
-
-        Returns
-        -------
-        list of search-result dicts from the first successful fallback.
+        Wraps each fallback in a ``MergedSearchService`` and submits all
+        buffered queries in a single batched LLM call.  Stops at the first
+        fallback that returns results.
         """
         if not self._pending_queries:
             return []
@@ -65,19 +77,10 @@ class FallbackSearch:
         for fallback in self.fallbacks:
             if fallback is None:
                 continue
-            if hasattr(fallback, "query_merged"):
-                results = fallback.query_merged(pending)
-                if results:
-                    return results
-                # Merged search already attempted (Kilo gateway timeout,
-                # DEGRADED function, OpenRouter timeout, etc.). Do not retry
-                # the same queries one-by-one; try the next fallback instead.
-                continue
-            all_results: list[dict[str, Any]] = []
-            for channel, query in pending:
-                all_results.extend(fallback.query(channel, query))
-            if all_results:
-                return all_results
+            service = MergedSearchService(fallback, self.merged_search_prompt or "")
+            results = service.query_merged(pending)
+            if results:
+                return results
 
         self._log_all_failed(pending)
         return []

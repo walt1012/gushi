@@ -1,13 +1,12 @@
-"""Mixin for LLM chat providers that support merged multi-intent search queries.
+"""Business service for merged multi-intent search via chat API.
 
-Provides ``query_merged()`` and ``_parse_merged_results()`` so that multiple
-failed search intents can be sent to a single chat-completion request,
-saving free-tier API quota.
+Batches multiple failed search intents into a single LLM chat-completion
+request, saving free-tier API quota.  This is business logic (batching
+strategy, prompt selection, result parsing), not provider infrastructure.
 
-Note: This uses an LLM chat completion endpoint (not a dedicated search API).
-The model generates search-result-like JSON based on its own knowledge;
-returned URLs are validated before being used, but may still be invalid
-or unreachable.
+The provider passed in must expose: ``session``, ``ENDPOINT``, ``key``,
+``_rate_limiter``, ``_rate_limiter_acquire()``, ``_rate_limiter_record()``,
+``_log_info()``, ``_log_error()``.
 """
 
 from __future__ import annotations
@@ -29,18 +28,32 @@ from gushi.infra.providers.base import USER_AGENT, clean, public_url
 from gushi.infra.utils import ActivityTimeout, post_with_activity
 
 
-class MergedSearchMixin:
-    """Shared implementation for merged multi-intent search via chat API."""
+class MergedSearchService:
+    """Batch multiple failed search queries into one chat-completion request.
 
-    # Subclasses must define:
-    #   MERGED_SEARCH_SYSTEM_PROMPT: str
+    Parameters
+    ----------
+    provider:
+        A search provider instance (KiloSearch, OpenRouterSearch, ...) that
+        exposes the HTTP client attributes listed above.
+    system_prompt:
+        The business prompt to use for merged search, supplied by the caller.
+    """
+
+    def __init__(self, provider: Any, system_prompt: str) -> None:
+        self.provider = provider
+        self.system_prompt = system_prompt
+        self.stopped = provider.stopped
+        self.calls = 0
+        self.failures = 0
+        self.stats: dict[str, dict[str, int]] = {}
 
     def query_merged(self, queries: list[tuple[str, str]]) -> list[dict[str, Any]]:
         """Batch multiple failed queries into one chat completion request."""
         if not queries or self.stopped:
             return []
 
-        self._rate_limiter_acquire()
+        self.provider._rate_limiter_acquire()
 
         stats = self.stats.setdefault("merged", {"calls": 0, "hits": 0, "errors": 0})
         self.calls += 1
@@ -52,9 +65,9 @@ class MergedSearchMixin:
         merged_query = "\n".join(lines)
 
         payload = {
-            "model": self._current_model(),
+            "model": self.provider._current_model(),
             "messages": [
-                {"role": "system", "content": self.MERGED_SEARCH_SYSTEM_PROMPT},
+                {"role": "system", "content": self.system_prompt},
                 {"role": "user", "content": merged_query},
             ],
         }
@@ -62,11 +75,11 @@ class MergedSearchMixin:
         started = monotonic()
         try:
             response = post_with_activity(
-                self.session,
-                self.ENDPOINT,
+                self.provider.session,
+                self.provider.ENDPOINT,
                 json=payload,
                 headers={
-                    "Authorization": f"Bearer {self.key}",
+                    "Authorization": f"Bearer {self.provider.key}",
                     "User-Agent": USER_AGENT,
                 },
                 allow_redirects=False,
@@ -81,53 +94,33 @@ class MergedSearchMixin:
                 status_code = 0
             if status_code == 429:
                 retry_after = response.headers.get("Retry-After", "")
-                self._rate_limiter_record(success=False, retry_after=retry_after)
+                self.provider._rate_limiter_record(success=False, retry_after=retry_after)
                 self.stopped = True
                 self.failures += 1
                 stats["errors"] += 1
                 return []
             if status_code in (401, 403):
                 self.stopped = True
-            # Kilo 网关在代理层自动注入 function calling，无法通过 tool_choice 禁用。
-            # 若返回 400 且体中包含 DEGRADED，说明网关注入的函数已降级，标记 stopped
-            # 避免后续 merged 请求重复失败。
-            if status_code == 400:
-                try:
-                    body_text = response.text
-                except Exception:
-                    body_text = ""
-                if "DEGRADED" in body_text or "degraded" in body_text.lower():
-                    self.failures += 1
-                    stats["errors"] += 1
-                    elapsed = monotonic() - started
-                    self._log_error(
-                        "merged",
-                        Exception(f"HTTP {status_code} DEGRADED function"),
-                        elapsed,
-                        body_text[:300],
-                    )
-                    return []
             response.raise_for_status()
-            content = self._parse_response(response)
+            content = self.provider._parse_response(response)
             results = self._parse_merged_results(content, queries)
             stats["hits"] += len(results)
             self.failures = 0
-            self._rate_limiter_record(success=True)
+            self.provider._rate_limiter_record(success=True)
             elapsed = monotonic() - started
-            self._log_info("merged", f"{len(results)} hits", elapsed)
-            self._log_debug_merged(content, queries, results)
+            self.provider._log_info("merged", f"{len(results)} hits", elapsed)
             return results
         except ActivityTimeout as error:
             self.failures += 1
             stats["errors"] += 1
-            self._rate_limiter_record(success=False)
+            self.provider._rate_limiter_record(success=False)
             elapsed = monotonic() - started
-            self._log_error("merged", error, elapsed, "")
+            self.provider._log_error("merged", error, elapsed, "")
             return []
         except (requests.RequestException, ValueError, KeyError, IndexError) as error:
             self.failures += 1
             stats["errors"] += 1
-            self._rate_limiter_record(success=False)
+            self.provider._rate_limiter_record(success=False)
             elapsed = monotonic() - started
             response = getattr(error, "response", None)
             body = ""
@@ -136,38 +129,18 @@ class MergedSearchMixin:
                     body = response.text[:300]
                 except Exception:
                     body = "<unreadable>"
-            self._log_error("merged", error, elapsed, body)
+            self.provider._log_error("merged", error, elapsed, body)
             return []
 
-    def _log_debug_merged(
-        self,
-        content: str,
-        queries: list[tuple[str, str]],
-        results: list[dict[str, Any]],
-    ) -> None:
-        """Debug log for merged search parsing: show raw content and filtered count."""
-        import logging
-
-        logger = logging.getLogger(f"gushi.{self.PROVIDER_NAME or self.__class__.__name__}")
-        try:
-            parsed = __import__("json").loads(content)
-        except Exception:
-            parsed = None
-        total_items = len(parsed) if isinstance(parsed, list) else 0
-        valid_items = len(results)
-        logger.debug(
-            "%s | merged | debug | total_items=%d | valid_items=%d | queries=%d",
-            self.PROVIDER_NAME or self.__class__.__name__,
-            total_items,
-            valid_items,
-            len(queries),
-        )
-        if total_items != valid_items and logger.isEnabledFor(logging.DEBUG):
-            logger.debug(
-                "%s | merged | debug | raw_content=%r",
-                self.PROVIDER_NAME or self.__class__.__name__,
-                content[:500],
+    def reports(self) -> list[tuple[str, str]]:
+        provider_name = self.provider.PROVIDER_NAME or self.provider.__class__.__name__
+        return [
+            (
+                f"{provider_name} merged {k}",
+                f"{v.get('calls', 0)} queries · {v.get('hits', 0)} hits · {v.get('errors', 0)} errors",
             )
+            for k, v in self.stats.items()
+        ]
 
     def _parse_merged_results(
         self, content: str, queries: list[tuple[str, str]]
