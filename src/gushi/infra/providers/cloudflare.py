@@ -21,7 +21,7 @@ class Search(BaseSearch):
     """
 
     PROVIDER_NAME = "Cloudflare"
-    MODELS = ("@cf/meta/llama-3.1-8b-instruct",)
+    MODELS = ("@cf/qwen/qwen3.8-27b",)
     CONNECT_TIMEOUT = 5
 
     def __init__(self, key: str, account_id: str | None = None) -> None:
@@ -43,10 +43,12 @@ class Search(BaseSearch):
         result = data.get("result", {})
         return result.get("response", "{}") if isinstance(result, dict) else "{}"
 
-    def query(self, channel: str, query: str) -> list[dict[str, Any]]:
+    def query(
+        self, channel: str, query: str, system_prompt: str | None = None
+    ) -> list[dict[str, Any]]:
         # Cloudflare is a chat-completion endpoint, not a real search engine.
         # Delegate to BaseSearch.query which applies the caller-supplied prompt.
-        return super().query(channel, query)
+        return super().query(channel, query, system_prompt=system_prompt)
 
 
 __all__ = [
