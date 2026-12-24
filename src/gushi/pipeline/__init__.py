@@ -35,7 +35,7 @@ from gushi.infra.render import (
     render_stories,
     wechat_html,
 )
-from gushi.infra.sources import collect, load_list, load_sources, submitted_lead
+from gushi.infra.sources import collect, load_list, load_sources
 from gushi.infra.utils import grams
 from gushi.infra.utils.env import get_env
 from gushi.infra.utils.logging import get_logger
@@ -43,7 +43,6 @@ from gushi.models.drafts import draft_stories, prepare_drafts
 from gushi.models.leads import candidate_text, editorial_pool, model_candidates
 from gushi.models.notices import confirmed_notices
 from gushi.services.fetch import article_body
-from gushi.services.merged_search import MERGED_SEARCH_PROMPT
 from gushi.services.news_discovery import find_news
 from gushi.services.normalize import NormalizeService
 from gushi.services.on_this_day import DEMO_HISTORY, HistoryEvent, history_event_for
@@ -141,18 +140,6 @@ def _load_confirmed(options, now):
     return items, problems, seen_stories, prior, skipped_notices, records
 
 
-def _create_search_providers():
-    qianfan_news = QianfanSearch(get_env("QIANFAN_API_KEY"))
-    groq = GroqSearch(get_env("GROQ_API_KEY")) if get_env("GROQ_API_KEY") else None
-    kilo = KiloSearch(get_env("KILO_API_KEY")) if get_env("KILO_API_KEY") else None
-    openrouter = (
-        OpenRouterSearch(get_env("OPENROUTER_API_KEY"))
-        if get_env("OPENROUTER_API_KEY")
-        else None
-    )
-    return qianfan_news, groq, kilo, openrouter
-
-
 def _close_sessions(providers):
     for p in providers:
         if p is not None:
@@ -167,38 +154,42 @@ def _run_search_phase(options, now, seen_stories, problems, fixed_sources):
     if options.redraft:
         checks, leads, history = replay(options.redraft, now.date())
     else:
-        qianfan_news, groq, kilo, openrouter = _create_search_providers()
-        history_search = (
-            FallbackSearch(groq, kilo, fallback_on_empty=True, merged_search_prompt=MERGED_SEARCH_PROMPT)
-            if groq
-            else kilo
+        qianfan_news = QianfanSearch(get_env("QIANFAN_API_KEY"))
+        kilo = KiloSearch(get_env("KILO_API_KEY")) if get_env("KILO_API_KEY") else None
+        openrouter = (
+            OpenRouterSearch(get_env("OPENROUTER_API_KEY"))
+            if get_env("OPENROUTER_API_KEY")
+            else None
         )
-        news_search = FallbackSearch(
-            qianfan_news,
-            kilo,
-            openrouter,
-            fallback_on_empty=False,
-            merged_search_prompt=MERGED_SEARCH_PROMPT,
-        )
+        groq = GroqSearch(get_env("GROQ_API_KEY")) if get_env("GROQ_API_KEY") else None
 
-        # Fixed sources via search APIs (Qianfan/Kilo/Groq/OpenRouter) which have
-        # web access and can reach Chinese government sites from anywhere.
-        # This replaces the old direct HTTP fetching that failed from abroad.
         try:
-            if not qianfan_news.key and not groq and not kilo and not openrouter:
+            history_search = None
+            news_search = None
+            if not qianfan_news.key and not kilo and not openrouter and not groq:
                 problems.append("No search API key configured (Qianfan, Groq, Kilo, or OpenRouter).")
             else:
+                history_search = groq or kilo
                 if history_search:
                     history = history_event_for(now.date(), history_search)
                     if hasattr(history_search, "flush_merged"):
                         history_search.flush_merged()
+
+                # Qianfan 优先，失败才 fallback 到 kilo/openrouter
+                news_search = FallbackSearch(
+                    qianfan_news,
+                    kilo,
+                    openrouter,
+                    fallback_on_empty=False,
+                )
                 leads = find_news(news_search, now.date())
         finally:
             _close_sessions([qianfan_news, groq, kilo, openrouter])
 
         if history_search:
             checks.extend(history_search.reports())
-        checks.extend(news_search.reports())
+        if news_search:
+            checks.extend(news_search.reports())
         search_stats = _collect_search_stats(
             qianfan_news, groq, kilo, openrouter
         )
@@ -209,12 +200,6 @@ def _run_search_phase(options, now, seen_stories, problems, fixed_sources):
             source_checks, source_leads = collect(fixed_sources, now.date())
             checks.extend(source_checks)
             leads.extend(source_leads)
-
-    # Normalize all leads via Cloudflare LLM + Kilo fallback so downstream
-    # editorial processing always sees consistent structured records.
-    if leads:
-        normalize_service = NormalizeService()
-        leads = normalize_service.normalize(leads)
 
     return checks, leads, history, search_stats
 
@@ -258,14 +243,11 @@ def build_edition(options, now) -> EditionResult:
         options, now, seen_stories, problems, fixed_sources
     )
 
-    raw = get_env("DIGEST_NOTICE_TEXT")
-    try:
-        clip = submitted_lead(raw, get_env("DIGEST_NOTICE_URL"))
-    except ValueError:
-        clip = submitted_lead(raw, "")
-        problems.append("The submitted notice link is invalid. The notice text was kept.")
-    if clip:
-        leads.insert(0, clip)
+    # Normalize all leads via Cloudflare LLM + Kilo fallback so downstream
+    # editorial processing always sees consistent structured records.
+    if leads:
+        normalize_service = NormalizeService()
+        leads = normalize_service.normalize(leads)
 
     drafts, model_status, pool, candidates = _run_editorial_phase(leads, items, now, seen_stories, options)
     model_items, selected = draft_stories(leads, drafts, items)
