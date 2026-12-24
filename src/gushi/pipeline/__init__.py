@@ -45,7 +45,7 @@ from gushi.models.notices import confirmed_notices
 from gushi.services.editorial import prepare_drafts
 from gushi.services.fetch import article_body
 from gushi.services.news_discovery import find_news
-from gushi.services.normalize import NormalizeService
+from gushi.services.normalize import normalize_leads
 from gushi.services.on_this_day import DEMO_HISTORY, HistoryEvent, history_event_for
 from gushi.services.story_history import FILENAME, StoryIndex, previous, record, write_history_file
 
@@ -245,8 +245,7 @@ def build_edition(options, now) -> EditionResult:
     # Normalize all leads via Cloudflare LLM + Kilo fallback so downstream
     # editorial processing always sees consistent structured records.
     if leads:
-        normalize_service = NormalizeService()
-        leads = normalize_service.normalize(leads)
+        leads = normalize_leads(leads)
 
     drafts, model_status, pool, candidates = _run_editorial_phase(leads, items, now, seen_stories, options)
     model_items, selected = draft_stories(leads, drafts, items)

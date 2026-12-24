@@ -28,27 +28,22 @@ NORMALIZE_PROMPT = """你是一个新闻线索整理助手。用户会给你一�
 {leads_json}"""
 
 
-class NormalizeService:
+def normalize_leads(leads: list[dict]) -> list[dict]:
     """Batch-normalize raw leads using Cloudflare LLM, with Kilo fallback.
 
     Cloudflare API key and Kilo API key are configured; if either call
     fails the exception propagates (no silent fallback to raw leads).
     """
-
-    def __init__(self):
-        cloudflare_key = get_env("CLOUDFLARE_API_KEY")
-        kilo_key = get_env("KILO_API_KEY")
-        if not cloudflare_key and not kilo_key:
-            self.search = None
-            return
-        cloudflare = CloudflareSearch(cloudflare_key, get_env("CLOUDFLARE_ACCOUNT_ID"))
-        kilo = KiloSearch(kilo_key) if kilo_key else None
-        self.search = FallbackSearch(cloudflare, kilo, fallback_on_empty=True)
-
-    def normalize(self, leads: list[dict]) -> list[dict]:
-        if not leads or self.search is None:
-            return leads
-        prompt = NORMALIZE_PROMPT.format(
-            leads_json=json.dumps(leads, ensure_ascii=False, indent=2)
-        )
-        return self.search.query("web", prompt)
+    if not leads:
+        return leads
+    cloudflare_key = get_env("CLOUDFLARE_API_KEY")
+    kilo_key = get_env("KILO_API_KEY")
+    if not cloudflare_key and not kilo_key:
+        return leads
+    cloudflare = CloudflareSearch(cloudflare_key, get_env("CLOUDFLARE_ACCOUNT_ID"))
+    kilo = KiloSearch(kilo_key) if kilo_key else None
+    search = FallbackSearch(cloudflare, kilo, fallback_on_empty=True)
+    prompt = NORMALIZE_PROMPT.format(
+        leads_json=json.dumps(leads, ensure_ascii=False, indent=2)
+    )
+    return search.query("web", prompt)
