@@ -13,6 +13,7 @@ import argparse
 import hashlib
 import json
 import sys
+import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
@@ -46,18 +47,50 @@ def create_draft(
 
         client = WeChatProxyClient(proxy_url, proxy_token)
 
-        # Wake up the proxy service before sending the draft
-        if not client.health_check():
-            logger.warning("Proxy health check failed, proceeding anyway")
+        # Wake up the proxy service before sending the draft.
+        # Render free tier spins down after inactivity; the first request may
+        # take 20-30s to cold-start.  Retry health check a few times.
+        healthy = False
+        for attempt in range(3):
+            if client.health_check():
+                healthy = True
+                break
+            wait = 10 * (attempt + 1)
+            logger.warning(
+                "Proxy health check failed (attempt %d/3), waiting %ds before retry",
+                attempt + 1,
+                wait,
+            )
+            time.sleep(wait)
+        if not healthy:
+            logger.warning("Proxy health check failed after 3 attempts, proceeding anyway")
 
-        # Upload cover image if available (required for WeChat draft)
-        cover_media_id = ""
-        result = client.create_draft(
-            edition["title"],
-            edition["content"],
-            cover_media_id=cover_media_id,
-        )
-        _save_receipt(path, raw, result, cover_media_id, "proxy")
+        # Create draft with retry on transient failure.
+        result = None
+        last_error = None
+        for attempt in range(3):
+            try:
+                result = client.create_draft(
+                    edition["title"],
+                    edition["content"],
+                    cover_media_id="",
+                )
+                break
+            except Exception as error:
+                last_error = error
+                wait = 10 * (attempt + 1)
+                logger.warning(
+                    "Create draft failed (attempt %d/3): %s, waiting %ds before retry",
+                    attempt + 1,
+                    error,
+                    wait,
+                )
+                time.sleep(wait)
+        if result is None:
+            raise RuntimeError(
+                f"Failed to create WeChat draft after 3 attempts: {last_error}"
+            )
+        _save_receipt(path, raw, result, "", "proxy")
         logger.info("Edition synced to the WeChat draft box via proxy.")
         return
 

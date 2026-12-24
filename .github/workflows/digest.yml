@@ -85,6 +85,8 @@ jobs:
           KILO_API_KEY: ${{ secrets.KILO_API_KEY }}
           KILO_MODELS: ${{ vars.KILO_MODELS }}
           GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+          CLOUDFLARE_API_KEY: ${{ secrets.CLOUDFLARE_API_KEY }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           DIGEST_NOTICE_TEXT: ${{ inputs.notice_text }}
           DIGEST_NOTICE_URL: ${{ inputs.notice_url }}
         shell: bash
