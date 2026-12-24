@@ -210,7 +210,7 @@ class BaseSearch:
                         "host": host,
                         "source": clean(item.get("source")) or host,
                         "title": clean(item.get("title"))[:140],
-                        "text": clean(item.get("snippet"))[:500],
+                        "text": clean(item.get("text") or item.get("snippet"))[:500],
                         "published_on": clean(item.get("published_on"))[:10],
                     }
                 )

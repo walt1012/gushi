@@ -10,7 +10,7 @@ from gushi.infra.providers.base import (  # noqa: F401
     public_url,
 )
 
-ENDPOINT_TEMPLATE = "https://api.cloudflare.com/client/v4/accounts/{account_id}/ai/v1"
+ENDPOINT_TEMPLATE = "https://api.cloudflare.com/client/v4/accounts/{account_id}/ai/run/{model}"
 
 
 class Search(BaseSearch):
@@ -27,7 +27,6 @@ class Search(BaseSearch):
     def __init__(self, key: str, account_id: str | None = None) -> None:
         super().__init__(key)
         self.account_id = account_id or ""
-        self.ENDPOINT = ENDPOINT_TEMPLATE.format(account_id=self.account_id)
         self.stats: dict[str, Any] = {}
 
     def _make_payload(self, model: str, system_prompt: str, query: str) -> dict[str, Any]:
@@ -46,6 +45,9 @@ class Search(BaseSearch):
     def query(
         self, channel: str, query: str, system_prompt: str | None = None
     ) -> list[dict[str, Any]]:
+        # Cloudflare Workers AI requires the model in the URL path: /ai/run/{model}
+        model = self._current_model()
+        self.ENDPOINT = ENDPOINT_TEMPLATE.format(account_id=self.account_id, model=model)
         # Cloudflare is a chat-completion endpoint, not a real search engine.
         # Delegate to BaseSearch.query which applies the caller-supplied prompt.
         return super().query(channel, query, system_prompt=system_prompt)

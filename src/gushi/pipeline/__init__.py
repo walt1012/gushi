@@ -185,7 +185,11 @@ def _run_search_phase(options, now, seen_stories, problems, fixed_sources):
                     fallback_on_empty=False,
                     merged_search_prompt=MERGED_SEARCH_PROMPT,
                 )
-                leads = find_news(news_search, now.date())
+                try:
+                    leads = find_news(news_search, now.date())
+                except Exception as error:
+                    problems.append(f"News search failed: {type(error).__name__}")
+                    leads = []
         finally:
             _close_sessions([qianfan_news, groq, kilo, openrouter])
 
