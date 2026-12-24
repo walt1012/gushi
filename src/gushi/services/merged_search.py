@@ -27,6 +27,16 @@ from gushi.infra.config import (
 from gushi.infra.providers.base import USER_AGENT, check_response_status, clean, public_url
 from gushi.infra.utils import ActivityTimeout, post_with_activity
 
+# Business prompt for merged multi-intent search.
+MERGED_SEARCH_PROMPT = """你是一个专注于河南省固始县本地新闻的中文搜索引擎。
+用户会给出多个查询方面，请每个方面返回 2-3 条搜索结果。
+每个结果必须包含 url、title、snippet、category 四个字段。
+url 必须是真实可访问的 HTTPS 链接，不要编造不存在的网址。
+title 和 snippet 必须是中文，与固始县相关。
+category 是查询所属的方面，如 招聘就业、教育学校、便民活动等。
+如果某个方面没有相关结果，该方面返回空数组。
+输出只包含 JSON，不要包含 Markdown 代码块标记。"""
+
 
 class MergedSearchService:
     """Batch multiple failed search queries into one chat-completion request.

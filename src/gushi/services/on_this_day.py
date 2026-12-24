@@ -3,7 +3,8 @@
 from dataclasses import dataclass
 from random import Random
 
-from gushi.infra.config import HISTORY_QUERY
+# Business prompt for On This Day history search.
+HISTORY_QUERY = "{date} 历史上的今天 重大事件"
 
 
 @dataclass(frozen=True)

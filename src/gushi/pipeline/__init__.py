@@ -17,7 +17,6 @@ from gushi.infra.config import (
     ISSUE_STORY_TARGET,
     LEAD_DETAIL_LABELS,
     MASTHEAD,
-    MERGED_SEARCH_PROMPT,
 )
 from gushi.infra.providers import (
     FallbackSearch,
@@ -44,8 +43,9 @@ from gushi.models.drafts import draft_stories, prepare_drafts
 from gushi.models.leads import candidate_text, editorial_pool, model_candidates
 from gushi.models.notices import confirmed_notices
 from gushi.services.fetch import article_body
+from gushi.services.merged_search import MERGED_SEARCH_PROMPT
 from gushi.services.news_discovery import find_news
-from gushi.services.normalize_service import NormalizeService
+from gushi.services.normalize import NormalizeService
 from gushi.services.on_this_day import DEMO_HISTORY, HistoryEvent, history_event_for
 from gushi.services.story_history import FILENAME, StoryIndex, previous, record, write_history_file
 
@@ -163,8 +163,6 @@ def _run_search_phase(options, now, seen_stories, problems, fixed_sources):
     checks, leads = [], []
     history = DEMO_HISTORY
     search_stats = {}
-    source_checks = []
-    source_leads = []
 
     if options.redraft:
         checks, leads, history = replay(options.redraft, now.date())
@@ -218,7 +216,7 @@ def _run_search_phase(options, now, seen_stories, problems, fixed_sources):
         normalize_service = NormalizeService()
         leads = normalize_service.normalize(leads)
 
-    return checks, leads, history, search_stats, source_leads
+    return checks, leads, history, search_stats
 
 
 def _collect_search_stats(qianfan_news, groq, kilo, openrouter):
@@ -256,11 +254,9 @@ def _run_editorial_phase(leads, items, now, seen_stories, options):
 def build_edition(options, now) -> EditionResult:
     fixed_sources = load_sources()
     items, problems, seen_stories, prior, skipped_notices, records = _load_confirmed(options, now)
-    checks, leads, history, search_stats, source_leads = _run_search_phase(
+    checks, leads, history, search_stats = _run_search_phase(
         options, now, seen_stories, problems, fixed_sources
     )
-    # LLM-search leads only (exclude fixed-source leads for editorial_failed check)
-    source_urls = {lead["url"] for lead in source_leads}
 
     raw = get_env("DIGEST_NOTICE_TEXT")
     try:
@@ -277,11 +273,7 @@ def build_edition(options, now) -> EditionResult:
     editorial_failed = (
         len(items) < ISSUE_STORY_TARGET
         and not model_items
-        and any(
-            not leads[i].get("submitted") and i not in seen_stories.excluded
-            for i in pool
-            if leads[i]["url"] not in source_urls
-        )
+        and (not leads or any(not leads[i].get("submitted") and i not in seen_stories.excluded for i in pool))
     )
     duplicate_count = skipped_notices + len(seen_stories.excluded)
     items.extend(model_items)

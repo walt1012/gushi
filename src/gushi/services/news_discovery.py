@@ -120,9 +120,16 @@ def find_news(search: Any, day: date) -> list[dict[str, Any]]:
             _add_result(records, row, day)
 
     for channel, query in news_queries(day):
-        add_results(search.query(channel, query))
+        try:
+            add_results(search.query(channel, query))
+        except Exception:
+            # Search provider failed - skip this query, continue with others
+            pass
     if hasattr(search, "flush_merged"):
-        add_results(search.flush_merged())
+        try:
+            add_results(search.flush_merged())
+        except Exception:
+            pass
 
     followup_topics = _collect_followup_topics(records)
     if followup_topics:
