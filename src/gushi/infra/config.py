@@ -6,9 +6,6 @@ from datetime import timedelta, timezone
 # Timezone
 CHINA = timezone(timedelta(hours=8))
 
-# Demo date for testing
-DEMO_DAY = "2026-12-15"
-
 # Edition settings
 ISSUE_STORY_TARGET = 7
 MODEL_CANDIDATE_LIMIT = 30
