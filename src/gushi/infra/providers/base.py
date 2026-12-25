@@ -68,6 +68,9 @@ class BaseSearch:
     TIMEOUT_FAILURE_THRESHOLD: int = _CFG_TIMEOUT_FAILURE_THRESHOLD
     # Number of retries for transient errors (timeout / 5xx)
     MAX_RETRIES: int = 1
+    # Activity-aware POST timeout (seconds)
+    MAX_TOTAL: float = 120.0
+    IDLE_TIMEOUT: float = 10.0
 
     def __init__(self, key: str) -> None:
         self.key = key
@@ -284,8 +287,8 @@ class BaseSearch:
                 json=payload,
                 headers=headers,
                 allow_redirects=False,
-                max_total=120.0,
-                idle_timeout=10.0,
+                max_total=self.MAX_TOTAL,
+                idle_timeout=self.IDLE_TIMEOUT,
                 connect_timeout=self.CONNECT_TIMEOUT,
             )
             status_code = getattr(response, "status_code", 0)

@@ -7,7 +7,7 @@ This keeps the pipeline free of hand-coded field normalization logic.
 
 import json
 
-from gushi.infra.providers import CloudflareSearch, FallbackSearch, KiloSearch
+from gushi.infra.providers import CloudflareSearch, KiloSearch
 from gushi.infra.utils.env import get_env
 
 NORMALIZE_PROMPT = """你是一个新闻线索整理助手。用户会给你一些原始的新闻线索（可能包含标题、正文片段、来源、发布时间等，但格式不统一，有些字段可能缺失）。
@@ -24,11 +24,22 @@ NORMALIZE_PROMPT = """你是一个新闻线索整理助手。用户会给你一�
 {leads_json}"""
 
 
+def _try_normalize(provider, prompt: str) -> list[dict]:
+    """Ask a single provider to normalize leads; return [] on any failure."""
+    try:
+        results = provider.query("web", "", system_prompt=prompt)
+        if results:
+            return results
+    except Exception:
+        pass
+    return []
+
+
 def normalize_leads(leads: list[dict]) -> list[dict]:
     """Batch-normalize raw leads using Cloudflare LLM, with Kilo fallback.
 
-    Cloudflare API key and Kilo API key are configured; if either call
-    fails the exception propagates (no silent fallback to raw leads).
+    Tries Cloudflare first; if it fails or returns nothing, tries Kilo.
+    Returns the normalized results, or [] if both providers fail.
     """
     if not leads:
         return leads
@@ -36,8 +47,19 @@ def normalize_leads(leads: list[dict]) -> list[dict]:
     kilo_key = get_env("KILO_API_KEY")
     if not cloudflare_key and not kilo_key:
         return leads
-    cloudflare = CloudflareSearch(cloudflare_key, get_env("CLOUDFLARE_ACCOUNT_ID"))
-    kilo = KiloSearch(kilo_key) if kilo_key else None
-    search = FallbackSearch(cloudflare, kilo, fallback_on_empty=True)
+
     prompt = NORMALIZE_PROMPT.format(leads_json=json.dumps(leads, ensure_ascii=False, indent=2))
-    return search.query("web", "", system_prompt=prompt)
+
+    if cloudflare_key:
+        results = _try_normalize(
+            CloudflareSearch(cloudflare_key, get_env("CLOUDFLARE_ACCOUNT_ID")), prompt
+        )
+        if results:
+            return results
+
+    if kilo_key:
+        results = _try_normalize(KiloSearch(kilo_key), prompt)
+        if results:
+            return results
+
+    return []
