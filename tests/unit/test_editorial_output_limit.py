@@ -3,7 +3,7 @@ from datetime import date
 from unittest.mock import patch
 
 from gushi.infra.config import GEMINI_ENDPOINT, KILO_ENDPOINT, OPENROUTER_ENDPOINT
-from gushi.models.drafts import prepare_drafts
+from gushi.services.editorial import prepare_drafts
 
 
 class EditorialOutputLimitTests(unittest.TestCase):
@@ -17,7 +17,7 @@ class EditorialOutputLimitTests(unittest.TestCase):
         },
     )
     @patch(
-        "gushi.models.drafts.drafts_from_chat",
+        "gushi.services.editorial_client.drafts_from_chat",
         return_value=({}, "No drafts passed the source excerpt check"),
     )
     def test_all_editorial_providers_receive_the_raised_output_cap(self, drafts_from_chat):

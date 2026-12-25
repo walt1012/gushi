@@ -1,18 +1,9 @@
-"""Draft data model and editorial text cleaning.
-
-``Draft`` dataclass and ``clean_draft_copy`` live here.  Editorial business
-logic (``prepare_drafts``, ``draft_stories``, ...) lives in
-``gushi.services.editorial``; the HTTP client (``drafts_from_chat``) lives in
-``gushi.services.editorial_client``.  Those are re-exported for backward
-compatibility.
-"""
+"""Draft data model and editorial text cleaning."""
 
 from __future__ import annotations
 
 import re
 from dataclasses import dataclass
-
-from gushi.infra.config import DEFAULT_GEMINI_MODELS
 
 
 @dataclass
@@ -40,27 +31,4 @@ def clean_draft_copy(text: str, source: str) -> str:
     ).strip()
 
 
-from gushi.services.editorial import (  # noqa: E402
-    configured_models,
-    draft_stories,
-    editorial_models,
-    prepare_drafts,
-    supported_details,
-)
-from gushi.services.editorial_client import (  # noqa: E402
-    drafts_from_chat,
-    reset_rate_limiters,
-)
-
-__all__ = [
-    "Draft",
-    "DEFAULT_GEMINI_MODELS",
-    "configured_models",
-    "editorial_models",
-    "prepare_drafts",
-    "draft_stories",
-    "drafts_from_chat",
-    "supported_details",
-    "clean_draft_copy",
-    "reset_rate_limiters",
-]
+__all__ = ["Draft", "clean_draft_copy"]

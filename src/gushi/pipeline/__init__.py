@@ -19,12 +19,10 @@ from gushi.infra.config import (
     MASTHEAD,
 )
 from gushi.infra.providers import (
-    FallbackSearch,
     GroqSearch,
     KiloSearch,
     OpenRouterSearch,
     QianfanSearch,
-    public_url,
 )
 from gushi.infra.render import (
     cover_credit,
@@ -36,13 +34,13 @@ from gushi.infra.render import (
     wechat_html,
 )
 from gushi.infra.sources import collect, load_list, load_sources
-from gushi.infra.utils import canonical_url, grams
+from gushi.infra.utils import canonical_url, grams, public_url
 from gushi.infra.utils.env import get_env
 from gushi.infra.utils.logging import get_logger
-from gushi.models import drafts as _drafts_module
 from gushi.models.leads import candidate_text, editorial_pool, model_candidates
 from gushi.models.notices import confirmed_notices
-from gushi.services.editorial import prepare_drafts
+from gushi.services.editorial import draft_stories, prepare_drafts
+from gushi.services.fallback_search import FallbackSearch
 from gushi.services.fetch import article_body
 from gushi.services.merged_search import MERGED_SEARCH_PROMPT
 from gushi.services.news_discovery import find_news
@@ -289,7 +287,7 @@ def build_edition(options, now) -> EditionResult:
         len(pool),
         len(drafts),
     )
-    model_items, selected = _drafts_module.draft_stories(leads, drafts, items)
+    model_items, selected = draft_stories(leads, drafts, items)
 
     if not items and not model_items:
         raise RuntimeError("Editorial drafting produced no stories")

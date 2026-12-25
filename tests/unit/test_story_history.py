@@ -7,9 +7,10 @@ from io import BytesIO
 from unittest.mock import patch
 from zipfile import ZipFile
 
-from gushi.models.drafts import prepare_drafts
+from gushi.infra.utils import canonical_url
 from gushi.models.leads import model_candidates
-from gushi.services.story_history import FILENAME, StoryIndex, canonical_url, previous, restore
+from gushi.services.editorial import prepare_drafts
+from gushi.services.story_history import FILENAME, StoryIndex, previous, restore
 
 DAY = date(2026, 12, 16)
 BODY = "县总工会举行线上招聘会，54家企业提供1365个岗位，求职者可以在直播间咨询工资、工作地点和招聘要求。"
@@ -64,7 +65,7 @@ class StoryTests(unittest.TestCase):
         records = [{**ROW, "day": str(DAY - timedelta(days=n))} for n in [0, 1, 30, 31]]
         self.assertEqual(previous(records, DAY), records[1:3])
 
-    @patch("gushi.models.drafts.drafts_from_chat")
+    @patch("gushi.services.editorial_client.drafts_from_chat")
     def test_repeat_after_editing_and_reserve(self, chat):
         rows = [report(str(i), f"https://example.org/{i}", "Candidate " * 10) for i in range(2)]
         chat.return_value = (

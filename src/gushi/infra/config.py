@@ -62,15 +62,10 @@ GROQ_ENDPOINT = "https://api.groq.com/openai/v1/chat/completions"
 # Per-endpoint rate limits (free tiers).  RPM = requests per minute.
 # min_interval = 60 / RPM  ensures we never exceed the per-minute quota.
 RATE_LIMITS: dict[str, dict[str, float]] = {
-    # Google AI Studio (Gemini) - free tier ~15 RPM for most models
     GEMINI_ENDPOINT: {"max_rpm": 12, "min_interval": 5.0},
-    # OpenRouter - free models ~10-30 RPM depending on model
     OPENROUTER_ENDPOINT: {"max_rpm": 8, "min_interval": 8.0},
-    # Kilo AI Gateway - free tier conservative
     KILO_ENDPOINT: {"max_rpm": 10, "min_interval": 6.0},
-    # Qianfan AI Search - conservative for free tier
     QIANFAN_ENDPOINT: {"max_rpm": 12, "min_interval": 5.0},
-    # Groq - free tier: 10 RPM per model (official)
     GROQ_ENDPOINT: {"max_rpm": 9, "min_interval": 7.0},
 }
 
@@ -79,14 +74,6 @@ RATE_LIMITS: dict[str, dict[str, float]] = {
 DEFAULT_GEMINI_MODELS = ("gemini-3.8-flash",)
 
 KILO_MODELS = (("nvidia/nemotron-3.5-super-vl:free", None),)
-
-KILO_SEARCH_MODELS = ("nvidia/nemotron-3.5-super-vl:free",)
-
-GROQ_MODELS = (
-    "qwen/qwen3.8-27b",
-    "openai/gpt-oss-120b",
-    "openai/gpt-oss-20b",
-)
 
 OPENROUTER_MODELS = (("openrouter/free", None),)
 

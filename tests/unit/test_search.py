@@ -3,7 +3,8 @@
 import unittest
 from unittest.mock import Mock, patch
 
-from gushi.infra.providers import FallbackSearch, GroqSearch
+from gushi.infra.providers import GroqSearch
+from gushi.services.fallback_search import FallbackSearch
 
 
 class SearchTests(unittest.TestCase):
@@ -41,7 +42,7 @@ class SearchTests(unittest.TestCase):
             ],
         )
 
-    @patch("gushi.infra.providers.fallback.MergedSearchService")
+    @patch("gushi.services.fallback_search.MergedSearchService")
     def test_history_fallback_tries_kilo_after_empty_results(self, mock_service_cls):
         groq = Mock()
         groq.query.return_value = []

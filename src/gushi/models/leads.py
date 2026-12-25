@@ -15,7 +15,7 @@ from gushi.infra.config import (
 )
 from gushi.infra.utils import canonical_url, grams
 from gushi.infra.utils import title_key as story_title_key
-from gushi.services.story_history import StoryIndex
+from gushi.models.story_index import StoryIndex
 
 
 def candidate_text(lead: dict) -> str:

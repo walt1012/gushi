@@ -21,7 +21,8 @@ from gushi.infra.config import (
 from gushi.infra.utils import get_env, parse_models, story_title_key
 from gushi.models.leads import candidate_text
 from gushi.models.notices import Notice
-from gushi.services.story_history import StoryIndex
+from gushi.models.story_index import StoryIndex
+from gushi.services import editorial_client
 
 # Business prompt for LLM-based editorial drafting.
 EDITORIAL_INSTRUCTION_PROMPT = (
@@ -265,7 +266,6 @@ def prepare_drafts(
     needed = max(0, min(remaining, len(batch)))
     repeated: set[int] = set()
     excluded: dict[int, str] = seen_stories.excluded if seen_stories else {}
-    from gushi.models.drafts import drafts_from_chat
 
     for provider, endpoint, key, model, effort in editorial_models(
         gemini_key,
@@ -291,7 +291,7 @@ def prepare_drafts(
             else:
                 prompt_batch = prompt
             payload = _build_payload(request, model, endpoint, effort, data, provider, prompt_batch)
-            drafts_from_chat_result, status = drafts_from_chat(
+            drafts_from_chat_result, status = editorial_client.drafts_from_chat(
                 batch_slice,
                 endpoint,
                 key,

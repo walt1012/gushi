@@ -1,7 +1,5 @@
 """Qianfan web search provider using the official AI Search API."""
 
-import json
-from pathlib import Path
 from time import monotonic
 from typing import Any
 from urllib.parse import urlsplit
@@ -17,9 +15,6 @@ from gushi.infra.providers.base import (  # noqa: F401
 from gushi.infra.utils import channel_for
 
 ENDPOINT = "https://qianfan.baidubce.com/v2/ai_search/web_search"
-QUERIES = json.loads(
-    (Path(__file__).resolve().parent / "search_queries.json").read_text(encoding="utf-8")
-)
 
 
 class Search(BaseSearch):
@@ -96,5 +91,4 @@ class Search(BaseSearch):
 __all__ = [
     "Search",
     "ENDPOINT",
-    "QUERIES",
 ]

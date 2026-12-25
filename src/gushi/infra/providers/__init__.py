@@ -12,11 +12,9 @@ from gushi.infra.providers.base import (
 )
 from gushi.infra.providers.cloudflare import ENDPOINT_TEMPLATE
 from gushi.infra.providers.cloudflare import Search as CloudflareSearch
-from gushi.infra.providers.fallback import FallbackSearch
 from gushi.infra.providers.groqsearch import GROQ_MODELS, GroqSearch
 from gushi.infra.providers.kilosearch import KILO_SEARCH_MODELS, KiloSearch
 from gushi.infra.providers.openroutersearch import OPENROUTER_SEARCH_MODELS, OpenRouterSearch
-from gushi.infra.providers.qianfan import QUERIES
 from gushi.infra.providers.qianfan import Search as QianfanSearch
 from gushi.infra.utils import channel_for
 
@@ -31,7 +29,6 @@ __all__ = [
     "public_url",
     "channel_for",
     "QianfanSearch",
-    "QUERIES",
     "KiloSearch",
     "KILO_SEARCH_MODELS",
     "GroqSearch",
@@ -40,5 +37,4 @@ __all__ = [
     "OPENROUTER_SEARCH_MODELS",
     "CloudflareSearch",
     "ENDPOINT_TEMPLATE",
-    "FallbackSearch",
 ]

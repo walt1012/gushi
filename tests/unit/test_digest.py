@@ -9,12 +9,17 @@ from unittest.mock import Mock, patch
 
 import requests
 
-from gushi.infra.config import GEMINI_ENDPOINT, KILO_ENDPOINT, OPENROUTER_ENDPOINT
+from gushi.infra.config import (
+    DEFAULT_GEMINI_MODELS,
+    GEMINI_ENDPOINT,
+    KILO_ENDPOINT,
+    OPENROUTER_ENDPOINT,
+)
 from gushi.infra.providers import MAX_CALLS
 from gushi.infra.providers import QianfanSearch as Search
-from gushi.models.drafts import DEFAULT_GEMINI_MODELS, prepare_drafts, supported_details
 from gushi.models.leads import editorial_pool, model_candidates
 from gushi.pipeline import main
+from gushi.services.editorial import prepare_drafts, supported_details
 from gushi.services.news_discovery import news_queries
 
 DAY = date(2026, 12, 16)
@@ -36,7 +41,7 @@ def report(title, url, text, published="2026-12-15"):
 @patch("gushi.services.editorial_client.requests.post")
 class EditorialProviderTests(unittest.TestCase):
     def setUp(self):
-        from gushi.models.drafts import reset_rate_limiters
+        from gushi.services.editorial_client import reset_rate_limiters
 
         reset_rate_limiters()
         self.leads = [
