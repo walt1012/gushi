@@ -8,8 +8,10 @@ fixed IP that can be whitelisted.
 import argparse
 import hashlib
 import json
+import os
 import random
 import sys
+import tempfile
 import time
 from pathlib import Path
 
@@ -18,7 +20,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 from gushi.infra.utils.logging import get_logger
 from gushi.infra.utils.wechat import WeChatProxyClient
 
-COVERS_DIR = Path(__file__).resolve().parent.parent / "assets" / "covers"
+PROJECT_ROOT = Path(__file__).resolve().parent.parent
+ASSETS_DIR = PROJECT_ROOT / "assets"
+COVERS_DIR = ASSETS_DIR / "covers"
 logger = get_logger("wechat_draft")
 
 
@@ -29,6 +33,15 @@ def _random_cover() -> Path:
     if not covers:
         raise RuntimeError(f"No cover images found in {COVERS_DIR}")
     return random.choice(covers)
+
+
+def _cover_for(edition: dict) -> Path:
+    cover = edition.get("cover")
+    if isinstance(cover, str) and cover:
+        path = ASSETS_DIR / cover
+        if path.is_file() and path.suffix.lower() in {".jpg", ".jpeg", ".png"}:
+            return path
+    return _random_cover()
 
 
 def create_draft(
@@ -69,11 +82,12 @@ def create_draft(
     if not healthy:
         logger.warning("Proxy health check failed after 3 attempts, proceeding anyway")
 
-    cover_media_id = client.upload_media(str(_random_cover()))
+    cover_media_id = client.upload_media(str(_cover_for(edition)))
     if not cover_media_id:
         raise RuntimeError("Cover upload did not return a media_id")
 
-    # Create draft with retry on transient failure.
+    # Create draft with retry on transient failure. A server response means
+    # WeChat may already have created the draft, so retrying could duplicate it.
     result = None
     last_error = None
     for attempt in range(3):
@@ -86,6 +100,8 @@ def create_draft(
             break
         except Exception as error:
             last_error = error
+            if getattr(error, "response", None) is not None:
+                raise RuntimeError(f"Create draft rejected by proxy: {error}") from error
             wait = 10 * (attempt + 1)
             logger.warning(
                 "Create draft failed (attempt %d/3): %s, waiting %ds before retry",
@@ -101,9 +117,9 @@ def create_draft(
 
 
 def _save_receipt(path: Path, raw: bytes, result: dict, mode: str) -> None:
-    """Save sync receipt."""
+    """Save sync receipt atomically."""
     receipt = path.with_name("wechat-draft-receipt.json")
-    receipt.write_text(
+    payload = (
         json.dumps(
             {
                 "app_id": "proxy",
@@ -113,9 +129,21 @@ def _save_receipt(path: Path, raw: bytes, result: dict, mode: str) -> None:
             },
             indent=2,
         )
-        + "\n",
-        encoding="utf-8",
+        + "\n"
     )
+    fd, tmp_name = tempfile.mkstemp(
+        dir=str(receipt.parent), prefix=".wechat-receipt-", suffix=".tmp"
+    )
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as tmp:
+            tmp.write(payload)
+        Path(tmp_name).replace(receipt)
+    except BaseException:
+        try:
+            os.unlink(tmp_name)
+        except OSError:
+            pass
+        raise
 
 
 def main() -> None:

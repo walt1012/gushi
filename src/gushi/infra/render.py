@@ -23,17 +23,23 @@ def cover_for(day):
     if latest is None:
         return photos[day.toordinal() % len(photos)]
 
-    batch = weeks[latest]
+    names = weeks[latest]
     offset = (day - date.fromisoformat(latest)).days
-    if offset < len(batch):
-        filename = batch[offset]
-        return next(
-            photo
-            for photo in photos + catalog.get("weekly_photos", [])
-            if photo["file"] == filename
+    by_file = {photo["file"]: photo for photo in photos + catalog.get("weekly_photos", [])}
+    batch = [by_file[name] for name in names if name in by_file]
+    if not batch:
+        return photos[day.toordinal() % len(photos)]
+    if 0 <= offset < len(batch):
+        return batch[offset]
+    last = -1
+    for name in reversed(names):
+        last = next(
+            (index for index, photo in enumerate(photos) if photo["file"] == name),
+            -1,
         )
-    last = next((index for index, photo in enumerate(photos) if photo["file"] == batch[-1]), -1)
-    return photos[(last + offset - len(batch) + 1) % len(photos)]
+        if last >= 0:
+            break
+    return photos[(last + offset - len(names) + 1) % len(photos)]
 
 
 def cover_credit(cover):

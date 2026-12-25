@@ -3,6 +3,7 @@
 import argparse
 import json
 import re
+import shutil
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
@@ -170,7 +171,15 @@ def _run_search_phase(options, now, problems, fixed_sources):
                     "No search API key configured (Qianfan, Groq, Kilo, or OpenRouter)."
                 )
             else:
-                history_search = groq or kilo
+                if groq and kilo:
+                    history_search = FallbackSearch(
+                        groq,
+                        kilo,
+                        fallback_on_empty=True,
+                        use_merged=False,
+                    )
+                else:
+                    history_search = groq or kilo
                 if history_search:
                     history = history_event_for(now.date(), history_search)
                     if hasattr(history_search, "flush_merged"):
@@ -202,6 +211,9 @@ def _run_search_phase(options, now, problems, fixed_sources):
             today_str = now.date().isoformat()
             seen_urls = {canonical_url(lead["url"]) for lead in leads if lead.get("url")}
             for lead in source_leads:
+                # Unreadable articles are never eligible for editorial drafting.
+                if lead.get("detail") == "article_unavailable":
+                    continue
                 lead.setdefault("published_on", today_str)
                 lead.setdefault("channel", "web")
                 # Fixed-source leads arrive with detail "listing_summary" from
@@ -268,7 +280,12 @@ def build_edition(options, now) -> EditionResult:
     # Any failure here aborts the build (no silent fallback to raw leads).
     if leads:
         before = len(leads)
-        leads = normalize_leads(leads)
+        normalized = normalize_leads(leads)
+        if not normalized:
+            raise RuntimeError(
+                "Lead normalization failed: Cloudflare and Kilo returned no usable leads"
+            )
+        leads = normalized
         logger.info(
             "Normalize phase · %d leads in · %d leads out",
             before,
@@ -287,7 +304,9 @@ def build_edition(options, now) -> EditionResult:
         len(pool),
         len(drafts),
     )
-    model_items, selected = draft_stories(leads, drafts, items)
+    model_items, selected = draft_stories(
+        leads, drafts, items, seen_stories=seen_stories, day=now.date()
+    )
 
     if not items and not model_items:
         raise RuntimeError("Editorial drafting produced no stories")
@@ -358,6 +377,10 @@ def _write_outputs(edition: EditionResult, now: datetime):
     out_dir = edition.out_dir
     out_dir.mkdir(parents=True, exist_ok=True)
 
+    cover_file = PROJECT_ROOT / "assets" / edition.cover["file"]
+    if cover_file.exists():
+        shutil.copyfile(cover_file, out_dir / "cover.jpg")
+
     (out_dir / "wechat.html").write_text(wechat_html(now.date(), edition.article), encoding="utf-8")
     (out_dir / "preview.html").write_text(
         preview_html(now.date(), edition.items, edition.history, edition.cover), encoding="utf-8"
@@ -387,7 +410,13 @@ def _write_outputs(edition: EditionResult, now: datetime):
             }
             for i in edition.selected
         }
-        today = {row["url"]: row for row in edition.records if row["day"] == str(now.date())}
+        today = {}
+        for row in edition.records:
+            if not isinstance(row, dict):
+                continue
+            url = row.get("url")
+            if url and row.get("day") == str(now.date()):
+                today[url] = row
         for item in edition.items:
             today[item.url] = record(now.date(), item, sources.get(item.url))
         rows = edition.prior + list(today.values())
@@ -409,6 +438,7 @@ def _write_outputs(edition: EditionResult, now: datetime):
                 "duplicates": edition.duplicate_count,
                 "search": edition.search_stats,
                 "providers": dict(edition.providers),
+                "cover": edition.cover["file"],
             },
             ensure_ascii=False,
             indent=2,

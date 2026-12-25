@@ -4,23 +4,32 @@
 import json
 import os
 import random
+import tempfile
 import urllib.parse
-import warnings
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import requests
-
-# Suppress SSL warnings for macOS cert issues
-warnings.filterwarnings(
-    "ignore", category=requests.packages.urllib3.exceptions.InsecureRequestWarning
-)
 
 ASSETS_DIR = Path(__file__).resolve().parent.parent / "assets"
 COVERS_DIR = ASSETS_DIR / "covers"
 COVERS_JSON = ASSETS_DIR / "covers.json"
 
-# Wikimedia Commons API
 COMMONS_API = "https://commons.wikimedia.org/w/api.php"
+CHINA = timezone(timedelta(hours=8))
+USER_AGENT = "GushiLifeDigest/1.0 (https://github.com/walt1012/gushi)"
+EXCLUDED_EXTENSIONS = (
+    ".pdf",
+    ".svg",
+    ".webp",
+    ".tiff",
+    ".tif",
+    ".gif",
+    ".ogg",
+    ".ogv",
+    ".mid",
+    ".djvu",
+)
 SEARCH_TERMS = [
     "Gushi Henan",
     "固始",
@@ -30,6 +39,11 @@ SEARCH_TERMS = [
     "Gushi landscape",
     "Gushi architecture",
 ]
+
+
+def _is_image_title(title: str) -> bool:
+    lowered = title.lower()
+    return not any(lowered.endswith(ext) for ext in EXCLUDED_EXTENSIONS)
 
 
 def search_commons(query: str, limit: int = 20) -> list[dict]:
@@ -43,31 +57,12 @@ def search_commons(query: str, limit: int = 20) -> list[dict]:
         "srlimit": limit,
         "srinfo": "totalhits",
     }
-    headers = {"User-Agent": "GushiLifeDigest/1.0 (https://github.com/walt1012/gushi)"}
+    headers = {"User-Agent": USER_AGENT}
     try:
         resp = requests.get(COMMONS_API, params=params, headers=headers, timeout=30)
         resp.raise_for_status()
         results = resp.json().get("query", {}).get("search", [])
-        # Filter out non-images
-        filtered = []
-        for r in results:
-            title = r.get("title", "").replace("File:", "")
-            if not any(
-                title.lower().endswith(ext)
-                for ext in [
-                    ".pdf",
-                    ".svg",
-                    ".webp",
-                    ".tiff",
-                    ".gif",
-                    ".ogg",
-                    ".ogv",
-                    ".mid",
-                    ".djvu",
-                ]
-            ):
-                filtered.append(r)
-        return filtered
+        return [r for r in results if _is_image_title(r.get("title", "").replace("File:", ""))]
     except Exception as e:
         print(f"Search failed for '{query}': {e}")
         return []
@@ -84,14 +79,13 @@ def get_image_info(filename: str) -> dict | None:
         "iiurlwidth": 1200,
         "extmetadata": True,
     }
-    headers = {"User-Agent": "GushiLifeDigest/1.0 (https://github.com/walt1012/gushi)"}
+    headers = {"User-Agent": USER_AGENT}
     try:
         resp = requests.get(COMMONS_API, params=params, headers=headers, timeout=30)
         resp.raise_for_status()
         pages = resp.json().get("query", {}).get("pages", {})
         for page in pages.values():
             if "imageinfo" in page:
-                # Only accept image MIME types
                 ii = page["imageinfo"][0]
                 mime = ii.get("mime", "")
                 if not mime.startswith("image/"):
@@ -104,48 +98,65 @@ def get_image_info(filename: str) -> dict | None:
 
 
 def download_image(url: str, dest: Path) -> bool:
-    """Download image from URL."""
+    """Download image to a temporary file, then replace ``dest`` atomically."""
     headers = {
-        "User-Agent": "GushiLifeDigest/1.0 (https://github.com/walt1012/gushi)",
+        "User-Agent": USER_AGENT,
         "Referer": "https://commons.wikimedia.org/",
     }
+    tmp_path: Path | None = None
     try:
-        resp = requests.get(url, headers=headers, timeout=30, stream=True, verify=False)
+        resp = requests.get(url, headers=headers, timeout=30, stream=True)
         resp.raise_for_status()
-        with open(dest, "wb") as f:
+        content_type = resp.headers.get("Content-Type", "")
+        if content_type and not content_type.lower().startswith("image/"):
+            print(f"Download skipped (not an image, {content_type}): {url}")
+            return False
+        fd, tmp_name = tempfile.mkstemp(dir=str(dest.parent), prefix=".cover-", suffix=".part")
+        tmp_path = Path(tmp_name)
+        with os.fdopen(fd, "wb") as f:
             for chunk in resp.iter_content(chunk_size=8192):
-                f.write(chunk)
+                if chunk:
+                    f.write(chunk)
+        tmp_path.replace(dest)
         return True
     except Exception as e:
         print(f"Download failed: {e}")
+        if tmp_path is not None:
+            try:
+                tmp_path.unlink()
+            except OSError:
+                pass
         return False
 
 
-def sanitize_filename(title: str) -> str:
-    """Create safe filename from title."""
-    safe = "".join(c if c.isalnum() or c in " -_" else "_" for c in title)
-    safe = "_".join(safe.split())[:100]
-    return safe
+def _commons_file_url(title: str) -> str:
+    return "https://commons.wikimedia.org/wiki/File:" + urllib.parse.quote(title.replace(" ", "_"))
+
+
+def _write_json_atomic(path: Path, data: dict) -> None:
+    fd, tmp_name = tempfile.mkstemp(dir=str(path.parent), prefix=".covers-", suffix=".tmp")
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as tmp:
+            json.dump(data, tmp, ensure_ascii=False, indent=2)
+            tmp.write("\n")
+        Path(tmp_name).replace(path)
+    except BaseException:
+        try:
+            os.unlink(tmp_name)
+        except OSError:
+            pass
+        raise
 
 
 def main():
     COVERS_DIR.mkdir(parents=True, exist_ok=True)
 
-    # Clear previous weekly covers: remove all image files under covers/
-    for existing in COVERS_DIR.iterdir():
-        if existing.is_file():
-            existing.unlink()
-
-    # Rebuild covers.json: keep rotation, clear weeks and weekly_photos
     with open(COVERS_JSON, encoding="utf-8") as f:
         data = json.load(f)
-    data["weeks"] = {}
-    data["weekly_photos"] = []
 
-    existing_files = set()
-    for section in ["rotation", "weekly_photos"]:
-        for item in data.get(section, []):
-            existing_files.add(item["file"])
+    rotation_files = {item["file"] for item in data.get("rotation", [])}
+    old_weekly_files = {item["file"] for item in data.get("weekly_photos", [])}
+    existing_files = rotation_files | old_weekly_files
 
     # Search for new images
     all_results = []
@@ -153,12 +164,9 @@ def main():
         results = search_commons(term, limit=15)
         for r in results:
             title = r.get("title", "").replace("File:", "")
-            if title not in existing_files and not any(
-                ext in title.lower() for ext in [".svg", ".png", ".gif", ".webp", ".tiff"]
-            ):
+            if _is_image_title(title):
                 all_results.append({"title": title, "pageid": r.get("pageid")})
 
-    # Deduplicate
     seen = set()
     unique_results = []
     for r in all_results:
@@ -166,7 +174,6 @@ def main():
             seen.add(r["title"])
             unique_results.append(r)
 
-    # Randomly select 10
     random.shuffle(unique_results)
     selected = unique_results[:10]
 
@@ -181,60 +188,63 @@ def main():
         imageinfo = info.get("imageinfo", [{}])[0]
         thumb_url = imageinfo.get("thumburl") or imageinfo.get("url")
         extmeta = info.get("extmetadata", {})
-
         if not thumb_url:
             continue
 
-        # Generate filename
-        sanitize_filename(result["title"])
-        ext = ".jpg"  # default
+        ext = ".jpg"
         if "url" in imageinfo:
             url_ext = os.path.splitext(urllib.parse.urlparse(imageinfo["url"]).path)[1]
             if url_ext:
                 ext = url_ext
+        if ext.lower() in EXCLUDED_EXTENSIONS:
+            continue
+
         filename = f"covers/commons-{info.get('pageid', 'unknown')}{ext}"
+        if filename in existing_files:
+            continue
         dest = ASSETS_DIR / filename
+        if not download_image(thumb_url, dest):
+            continue
 
-        if download_image(thumb_url, dest):
-            week_files.append(filename)
+        week_files.append(filename)
 
-            # Extract metadata
-            def get_meta(key, default="", meta=extmeta):
-                return meta.get(key, {}).get("value", default)
+        def get_meta(key, default="", meta=extmeta):
+            return meta.get(key, {}).get("value", default)
 
-            photo = {
-                "file": filename,
-                "title": get_meta("ImageDescription", result["title"]),
-                "artist": get_meta("Artist", "Unknown"),
-                "year": get_meta("DateTimeOriginal", "").split("-")[0]
-                if get_meta("DateTimeOriginal")
-                else None,
-                "source_url": get_meta(
-                    "LicenseUrl", f"https://commons.wikimedia.org/wiki/File:{result['title']}"
-                ),
-                "license": get_meta("LicenseShortName", "CC BY-SA 4.0"),
-                "license_url": get_meta(
-                    "LicenseUrl", "https://creativecommons.org/licenses/by-sa/4.0/"
-                ),
-                "focus_y": random.randint(40, 70),
-            }
-            week_photos.append(photo)
-            print(f"Added: {photo['title']} -> {filename}")
+        source_title = result["title"]
+        photo = {
+            "file": filename,
+            "title": get_meta("ImageDescription", source_title),
+            "artist": get_meta("Artist", "Unknown"),
+            "year": get_meta("DateTimeOriginal", "").split("-")[0]
+            if get_meta("DateTimeOriginal")
+            else None,
+            "source_url": _commons_file_url(source_title),
+            "license": get_meta("LicenseShortName", "CC BY-SA 4.0"),
+            "license_url": get_meta(
+                "LicenseUrl", "https://creativecommons.org/licenses/by-sa/4.0/"
+            ),
+            "focus_y": random.randint(40, 70),
+        }
+        week_photos.append(photo)
+        print(f"Added: {photo['title']} -> {filename}")
 
     if not week_photos:
         print("No new photos fetched")
         return
 
-    # Add to weekly rotation
-    from datetime import date
+    week_key = str(datetime.now(CHINA).date())
+    data["weeks"] = {week_key: week_files}
+    data["weekly_photos"] = week_photos
+    _write_json_atomic(COVERS_JSON, data)
 
-    week_key = str(date.today())
-    data.setdefault("weeks", {})[week_key] = week_files
-    data.setdefault("weekly_photos", []).extend(week_photos)
-
-    # Save
-    with open(COVERS_JSON, "w", encoding="utf-8") as f:
-        json.dump(data, f, ensure_ascii=False, indent=2)
+    # Remove previous weekly-only files after the catalog has been updated.
+    new_files = set(week_files)
+    for old_file in old_weekly_files - rotation_files - new_files:
+        try:
+            (ASSETS_DIR / old_file).unlink()
+        except OSError:
+            pass
 
     print(f"Added {len(week_photos)} new weekly covers for {week_key}")
 

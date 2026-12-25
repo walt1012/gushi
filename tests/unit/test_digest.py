@@ -113,11 +113,14 @@ class EditorialProviderTests(unittest.TestCase):
 
     def test_invalid_evidence_only_resubmits_rejected_story(self, post):
         initial = [*self.rows[:6], {**self.rows[6], "evidence": "unsupported"}]
-        post.side_effect = [self.reply(initial)]
+        post.side_effect = [self.reply(initial), self.reply([self.rows[6]])]
         drafts, _ = self.generate()
-        self.assertEqual(post.call_count, 1)
+        self.assertEqual(post.call_count, 2)
         self.assertEqual(len(drafts), 7)
         self.assertEqual(drafts[0]["provider"], "Google AI Studio")
+        self.assertEqual(drafts[6]["provider"], "OpenRouter")
+        retry_payload = json.loads(post.call_args_list[1].kwargs["json"]["messages"][1]["content"])
+        self.assertEqual([row["id"] for row in retry_payload], [6])
 
     def test_rate_limit_and_timeout_fail_over(self, post):
         limited = Mock(status_code=429)

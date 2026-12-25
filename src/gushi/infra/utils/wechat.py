@@ -132,7 +132,10 @@ class WeChatProxyClient:
         self.base_url = self.proxy_url
 
     def _make_url(self, endpoint: str) -> str:
-        return f"{self.base_url}/{endpoint}?token={self.proxy_token}"
+        return f"{self.base_url}/{endpoint}"
+
+    def _headers(self) -> dict[str, str]:
+        return {"Authorization": f"Bearer {self.proxy_token}"}
 
     def upload_media(self, file_path: str) -> str | None:
         """Upload media file via proxy."""
@@ -141,10 +144,14 @@ class WeChatProxyClient:
         mime_type = mimetypes.guess_type(file_path)[0] or "image/jpeg"
         with open(file_path, "rb") as f:
             files = {"media": (os.path.basename(file_path), f, mime_type)}
-            response = requests.post(upload_url, files=files, timeout=60)
+            response = requests.post(upload_url, files=files, headers=self._headers(), timeout=60)
 
         response.raise_for_status()
         result = response.json()
+        if result.get("errcode", 0) != 0:
+            raise RuntimeError(
+                f"WeChat upload error {result.get('errcode')}: {result.get('errmsg')}"
+            )
         media_id = result.get("media_id")
         if not media_id:
             logger.warning("Cover upload returned no media_id: %s", result)
@@ -162,7 +169,7 @@ class WeChatProxyClient:
         }
         if cover_media_id:
             payload["cover_media_id"] = cover_media_id
-        headers = {"Content-Type": "application/json; charset=utf-8"}
+        headers = {"Content-Type": "application/json; charset=utf-8", **self._headers()}
         url = self._make_url("draft")
 
         response = requests.post(url, json=payload, headers=headers, timeout=120)

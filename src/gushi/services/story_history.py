@@ -66,6 +66,7 @@ def legacy_records(edition: dict, candidates: list[dict]) -> list[dict]:
                 "title": source.get("title", title),
                 "excerpt": source.get("excerpt", ""),
                 "copy": " ".join(p.get_text() for p in section.select("p:not(.source)"))[:350],
+                "cancelled": False,
             }
         )
     return result

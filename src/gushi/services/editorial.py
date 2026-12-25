@@ -152,6 +152,7 @@ def _apply_draft_result(
     provider: str,
     model: str,
     seen_stories: StoryIndex | None,
+    accepted_index: StoryIndex,
     titles: set[str],
     needed: int,
     day: Any,
@@ -166,24 +167,28 @@ def _apply_draft_result(
     title = story_title_key(draft["headline"])
     if not title or title in titles:
         return needed, titles, excluded, repeated
+    row = leads[index]
+    copy = " ".join(draft["paragraphs"])
     if seen_stories:
-        row = leads[index]
-        copy = " ".join(draft["paragraphs"])
         day_seen = seen_stories.match(row["url"], draft["headline"], copy, today=day)
         if day_seen:
             excluded[index] = day_seen
             repeated.add(index)
             return needed, titles, excluded, repeated
-        seen_stories.add(
-            {
-                "day": str(day),
-                "url": row["url"],
-                "headline": draft["headline"],
-                "title": row["title"],
-                "copy": copy,
-                "excerpt": candidate_text(row)[:350],
-            }
-        )
+    if accepted_index.match(row["url"], draft["headline"], copy):
+        excluded[index] = str(day)
+        repeated.add(index)
+        return needed, titles, excluded, repeated
+    accepted_index.add(
+        {
+            "day": str(day),
+            "url": row["url"],
+            "headline": draft["headline"],
+            "title": row["title"],
+            "copy": copy,
+            "excerpt": candidate_text(row)[:350],
+        }
+    )
     titles.add(title)
     needed -= 1
     drafts[index] = {**draft, "provider": provider, "model": model}
@@ -231,6 +236,7 @@ def prepare_drafts(
     needed = max(0, min(remaining, len(batch)))
     repeated: set[int] = set()
     excluded: dict[int, str] = seen_stories.excluded if seen_stories else {}
+    accepted_index = StoryIndex()
 
     for provider, endpoint, key, model, effort in editorial_models(
         gemini_key,
@@ -242,7 +248,6 @@ def prepare_drafts(
             break
         prompt = instruction.format(count=needed)
         pending_items = list(pending.items())
-        provider_added = False
         for batch_start in range(0, len(pending_items), EDITORIAL_BATCH_SIZE):
             batch_slice = dict(pending_items[batch_start : batch_start + EDITORIAL_BATCH_SIZE])
             data = [{**row, "body": row["body"][:800]} for row in batch_slice.values()]
@@ -264,6 +269,8 @@ def prepare_drafts(
             )
             attempts.append(f"- {provider} · `{model}` · {status}")
             for index, draft in drafts_from_chat_result.items():
+                if needed <= 0:
+                    break
                 needed, titles, excluded, repeated = _apply_draft_result(
                     best,
                     index,
@@ -271,6 +278,7 @@ def prepare_drafts(
                     provider,
                     model,
                     seen_stories,
+                    accepted_index,
                     titles,
                     needed,
                     day,
@@ -278,11 +286,9 @@ def prepare_drafts(
                     excluded,
                     repeated,
                 )
-                if index in best:
-                    provider_added = True
-            if best and needed <= 0:
+            if needed <= 0:
                 break
-        if provider_added or (best and needed <= 0):
+        if needed <= 0:
             break
     if not best:
         attempts.insert(0, "No drafts passed review. The original reports are listed below.\n")
@@ -290,7 +296,12 @@ def prepare_drafts(
 
 
 def draft_stories(
-    leads: list[dict], drafts: dict[int, dict], confirmed: list[Notice]
+    leads: list[dict],
+    drafts: dict[int, dict],
+    confirmed: list[Notice],
+    *,
+    seen_stories: StoryIndex | None = None,
+    day: Any = None,
 ) -> tuple[list[Notice], set[int]]:
     items = []
     selected = set()
@@ -314,4 +325,15 @@ def draft_stories(
         titles.add(title)
         items.append(item)
         selected.add(index)
+        if seen_stories is not None and day is not None:
+            seen_stories.add(
+                {
+                    "day": str(day),
+                    "url": lead["url"],
+                    "headline": draft["headline"],
+                    "title": lead["title"],
+                    "copy": " ".join(draft["paragraphs"]),
+                    "excerpt": candidate_text(lead)[:350],
+                }
+            )
     return items, selected

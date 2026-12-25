@@ -102,17 +102,13 @@ def _collect_followup_topics(records: dict[str, dict[str, Any]]) -> list[str]:
 
 def _read_reports(rows: list[dict[str, Any]]) -> None:
     """Concurrently read article bodies for the top non-Douyin candidates."""
-    session = requests.Session()
-    try:
-        with ThreadPoolExecutor(max_workers=6) as pool:
-            list(
-                pool.map(
-                    lambda r: read_report(r, session),
-                    [r for r in rows if r["channel"] != "douyin"][:54],
-                )
+    with ThreadPoolExecutor(max_workers=6) as pool:
+        list(
+            pool.map(
+                read_report,
+                [r for r in rows if r["channel"] != "douyin"][:54],
             )
-    finally:
-        session.close()
+        )
 
 
 def find_news(search: Any, day: date) -> list[dict[str, Any]]:

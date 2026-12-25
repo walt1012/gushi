@@ -96,9 +96,9 @@ def _send_draft_request(
     except ActivityTimeout:
         limiter.record(success=False)
         return None, "Request timed out"
-    except (requests.Timeout, requests.ConnectionError):
+    except requests.RequestException as error:
         limiter.record(success=False)
-        return None, "Request timed out"
+        return None, f"Request failed: {type(error).__name__}"
     should_continue, error = check_response_status(response, limiter.record)
     if not should_continue:
         return None, error
@@ -153,6 +153,7 @@ def _parse_draft_response(
         paragraphs = [p for p in paragraphs if p]
         if (
             EVIDENCE_LEN_MIN <= len(evidence) <= EVIDENCE_LEN_MAX
+            and evidence in batch[index]["body"]
             and HEADLINE_LEN_MIN <= len(headline) <= HEADLINE_LEN_MAX
             and PARAGRAPHS_MIN <= len(paragraphs) <= PARAGRAPHS_MAX
             and all(1 <= len(p) <= PARAGRAPH_LEN_MAX for p in paragraphs)

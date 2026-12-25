@@ -120,7 +120,12 @@ class BaseProvider:
     def _parse_response(self, response: requests.Response) -> str:
         """Extract content from response. Subclasses can override for non-OpenAI APIs."""
         data = response.json()
-        return data.get("choices", [{}])[0].get("message", {}).get("content", "{}")
+        choices = data.get("choices") if isinstance(data, dict) else None
+        if not isinstance(choices, list) or not choices:
+            return "{}"
+        message = choices[0].get("message") if isinstance(choices[0], dict) else None
+        content = message.get("content") if isinstance(message, dict) else None
+        return content if isinstance(content, str) else "{}"
 
     def _parse_history_results(self, content: str | dict | Any) -> list[dict[str, Any]]:
         try:
@@ -156,6 +161,9 @@ class BaseProvider:
     def _parse_results(self, content: str, channel: str = "web") -> list[dict[str, Any]]:
         if channel == "history":
             return self._parse_history_results(content)
+        if not isinstance(content, str):
+            self.last_error = "model returned non-text content"
+            return []
 
         text = content.strip()
         if text.startswith("```"):
@@ -258,8 +266,10 @@ class BaseProvider:
 
     def _rate_limit_check(self, channel: str, stats: dict) -> bool:
         """Enforce per-endpoint RPM quota and call budget. Returns True if request may proceed."""
-        self._rate_limiter_acquire()
         if self.stopped or self.calls >= MAX_CALLS or monotonic() - self.started >= MAX_SECONDS:
+            return False
+        self._rate_limiter_acquire()
+        if self.stopped or self.calls >= MAX_CALLS:
             return False
         self.calls += 1
         stats["calls"] += 1
@@ -305,7 +315,14 @@ class BaseProvider:
         except requests.Timeout:
             self._handle_timeout(channel, started, stats)
             return []
-        except (requests.RequestException, ValueError, KeyError, IndexError) as error:
+        except (
+            requests.RequestException,
+            ValueError,
+            KeyError,
+            IndexError,
+            TypeError,
+            AttributeError,
+        ) as error:
             self._handle_request_error(error, channel, started, stats)
             return []
 

@@ -38,29 +38,49 @@ class FallbackSearch:
 
     def __init__(
         self,
-        primary: Any,
+        primary: Any | None,
         *fallbacks: Any,
         fallback_on_empty: bool = False,
         merged_search_prompt: str | None = None,
+        use_merged: bool = True,
     ) -> None:
         self.primary = primary
         self.fallbacks = list(fallbacks)
         self.fallback_on_empty = fallback_on_empty
         self.merged_search_prompt = merged_search_prompt
+        self.use_merged = use_merged
         # Delegate session to primary for potential connection reuse
         self.session = getattr(primary, "session", None)
         # Buffered (channel, query) pairs that the primary returned empty for.
         self._pending_queries: list[tuple[str, str]] = []
+        self._merged_services: list[MergedSearchService] = []
+
+    def _should_fallback(self) -> bool:
+        stopped = getattr(self.primary, "stopped", False) if self.primary is not None else True
+        return bool(self.fallbacks) and (self.fallback_on_empty or stopped)
 
     def query(
         self, channel: str, query: str, system_prompt: str | None = None
     ) -> list[dict[str, Any]]:
-        results = self.primary.query(channel, query, system_prompt=system_prompt)
+        results = (
+            self.primary.query(channel, query, system_prompt=system_prompt)
+            if self.primary is not None
+            else []
+        )
         if results:
             return results
-        # Empty results: buffer for later batch flush via flush_merged().
-        if self.fallbacks and (self.fallback_on_empty or getattr(self.primary, "stopped", False)):
+        if not self._should_fallback():
+            return []
+        if self.use_merged:
+            # Empty results: buffer for later batch flush via flush_merged().
             self._pending_queries.append((channel, query))
+            return []
+        for fallback in self.fallbacks:
+            if fallback is None:
+                continue
+            more = fallback.query(channel, query, system_prompt=system_prompt)
+            if more:
+                return more
         return []
 
     def flush_merged(self) -> list[dict[str, Any]]:
@@ -80,6 +100,7 @@ class FallbackSearch:
             if fallback is None:
                 continue
             service = MergedSearchService(fallback, self.merged_search_prompt or "")
+            self._merged_services.append(service)
             results = service.query_merged(pending)
             if results:
                 return results
@@ -87,8 +108,10 @@ class FallbackSearch:
         return []
 
     def reports(self) -> list[tuple[str, str]]:
-        reports = self.primary.reports()
+        reports = self.primary.reports() if self.primary is not None else []
         for fallback in self.fallbacks:
             if fallback is not None:
                 reports.extend(fallback.reports())
+        for service in self._merged_services:
+            reports.extend(service.reports())
         return reports

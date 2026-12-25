@@ -8,6 +8,7 @@ This keeps the pipeline free of hand-coded field normalization logic.
 import json
 
 from gushi.infra.providers import CloudflareProvider, KiloProvider
+from gushi.infra.utils import canonical_url
 from gushi.infra.utils.env import get_env
 from gushi.infra.utils.logging import get_logger
 
@@ -50,11 +51,52 @@ def _try_normalize(provider, prompt: str) -> list[dict]:
     return []
 
 
+def _normalize_with(provider, prompt: str) -> list[dict]:
+    try:
+        return _try_normalize(provider, prompt)
+    finally:
+        provider.session.close()
+
+
+def _merge_results(results: list[dict], leads: list[dict]) -> list[dict]:
+    """Restore original lead fields the model lost or shortened."""
+    originals: dict[str, dict] = {}
+    for lead in leads:
+        url = lead.get("url")
+        if url:
+            originals.setdefault(canonical_url(url), lead)
+    merged: list[dict] = []
+    seen: set[str] = set()
+    for row in results:
+        if not isinstance(row, dict) or not row.get("url"):
+            continue
+        key = canonical_url(row["url"])
+        if key in seen:
+            continue
+        seen.add(key)
+        original = originals.get(key)
+        if original:
+            for field in ("channel", "host", "feed", "source", "detail", "published_on"):
+                if not row.get(field) and original.get(field):
+                    row[field] = original[field]
+            if len(original.get("text", "")) > len(row.get("text", "")):
+                row["text"] = original["text"]
+            if not row.get("title"):
+                row["title"] = original.get("title", "")
+        merged.append(row)
+    for key, original in originals.items():
+        if key not in seen:
+            seen.add(key)
+            merged.append(original)
+    return merged
+
+
 def normalize_leads(leads: list[dict]) -> list[dict]:
     """Batch-normalize raw leads using Cloudflare LLM, with Kilo fallback.
 
     Tries Cloudflare first; if it fails or returns nothing, tries Kilo.
-    Returns the normalized results, or [] if both providers fail.
+    Returns the normalized results merged with any original leads that the
+    model omitted, or [] if both providers fail.
     """
     if not leads:
         return leads
@@ -67,10 +109,12 @@ def normalize_leads(leads: list[dict]) -> list[dict]:
 
     results: list[dict] = []
     if cloudflare_key:
-        results = _try_normalize(
+        results = _normalize_with(
             CloudflareProvider(cloudflare_key, get_env("CLOUDFLARE_ACCOUNT_ID")), prompt
         )
     if not results and kilo_key:
-        results = _try_normalize(KiloProvider(kilo_key), prompt)
+        results = _normalize_with(KiloProvider(kilo_key), prompt)
+    if not results:
+        return []
 
-    return results
+    return _merge_results(results, leads)

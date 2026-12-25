@@ -50,7 +50,9 @@ def post_with_activity(
         forced to ``True``.
     """
     kwargs["stream"] = True
-    kwargs["timeout"] = (connect_timeout, max_total)
+    # Use the idle window as the socket read timeout so a stalled server is
+    # interrupted promptly; ``max_total`` is enforced by the loop below.
+    kwargs["timeout"] = (connect_timeout, idle_timeout)
 
     start = monotonic()
     last_activity = start
@@ -96,5 +98,6 @@ def post_with_activity(
 
     # Reconstruct a non-streaming response so callers can use .json(), .text, etc.
     response._content = b"".join(chunks)
+    response._content_consumed = True
     response.close()
     return response

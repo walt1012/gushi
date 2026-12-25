@@ -50,7 +50,6 @@ jobs:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           GEMINI_MODELS: ${{ vars.GEMINI_MODELS }}
           OPENROUTER_MODELS: ${{ vars.OPENROUTER_MODELS }}
-          GEMINI_MODEL: ${{ vars.GEMINI_MODEL }}
           OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
           KILO_API_KEY: ${{ secrets.KILO_API_KEY }}
           KILO_MODELS: ${{ vars.KILO_MODELS }}
@@ -76,7 +75,7 @@ jobs:
           with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as summary:
               print(f"## Gushi Life - {edition['date']}\n", file=summary)
               if edition["editorial_failed"]:
-                  print("**URGENT** · Google AI Studio and OpenRouter produced no usable stories. WeChat sync blocked.\n", file=summary)
+                  print("**URGENT** · Editorial providers produced no usable stories. WeChat sync blocked.\n", file=summary)
               print(f"Selection · {edition['leads']} leads · {edition['candidates']} candidates", file=summary)
               print(f"Repeat check · {edition['story_history']} previous stories · {edition['duplicates']} repeats skipped", file=summary)
               for label, totals in edition["search"].items():
@@ -106,25 +105,26 @@ jobs:
           path: dist/story-history.json
           if-no-files-found: error
           retention-days: 30
-      - name: Fail the build if both editorial providers were exhausted
+      - name: Fail the build if editorial providers were exhausted
         if: always() && steps.issue.outputs.editorial_failed == 'true'
         run: |
-          echo "::error::No usable stories from Google AI Studio or OpenRouter. Check review.md."
+          echo "::error::No usable stories from Kilo, Google AI Studio, or OpenRouter. Check review.md."
           exit 1
 
   alert:
     name: Notify the owner of an editorial failure by email
     needs: build
     if: >-
-      ${{ always() && needs.build.outputs.editorial_failed == 'true' &&
+      ${{ always() &&
+          (needs.build.outputs.editorial_failed == 'true' || needs.build.result == 'failure') &&
           github.ref == format('refs/heads/{0}', github.event.repository.default_branch) }}
     uses: ./.github/workflows/urgent-email.yml
     with:
-      subject: Google AI Studio and OpenRouter failed (run ${{ github.run_id }})
+      subject: Gushi Life build failed (run ${{ github.run_id }})
       message: |
-        Neither provider produced a usable story from the eligible reports. WeChat draft sync was blocked.
+        The daily build did not produce a publishable edition. WeChat draft sync was blocked.
 
-        [Open the failed run](${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}) and check the model attempts in review.md. Check API keys and quotas before retrying.
+        [Open the failed run](${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}) and check the Step Summary and review.md. Check API keys, quotas, and lead normalization before retrying.
 
   draft:
     name: Sync to WeChat draft box

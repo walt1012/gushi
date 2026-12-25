@@ -37,11 +37,26 @@ def fetch_page(url: str, origin: str) -> tuple[BeautifulSoup, str]:
         url,
         timeout=(5, 10),
         headers={"User-Agent": "GushiLifeDigest/1.0 (public notices)"},
+        stream=True,
     )
-    response.raise_for_status()
-    if urlsplit(response.url).netloc.lower() != origin:
-        raise ValueError("The page redirected to a different host")
-    return BeautifulSoup(response.content, "html.parser"), response.url
+    try:
+        response.raise_for_status()
+        final = urlsplit(response.url)
+        if final.netloc.lower() != origin:
+            raise ValueError("The page redirected to a different host")
+        if final.scheme != "https":
+            raise ValueError("The page redirected to an insecure scheme")
+        content_type = response.headers.get("Content-Type", "")
+        if content_type and "html" not in content_type.lower():
+            raise ValueError(f"Unexpected content type: {content_type}")
+        data = bytearray()
+        for chunk in response.iter_content(65536):
+            data.extend(chunk)
+            if len(data) > 2_000_000:
+                raise ValueError("The page exceeds the size limit")
+        return BeautifulSoup(bytes(data), "html.parser"), response.url
+    finally:
+        response.close()
 
 
 def publication_date(page: BeautifulSoup, selector: str | None) -> date | None:
@@ -168,11 +183,10 @@ def discover(source: dict, today: date) -> tuple[int, list[dict], int, int]:
             for entry in candidates
         }
         for future in as_completed(futures):
-            futures[future]
             try:
                 result, reason = future.result()
-            except Exception:
-                result, reason = None, "unverified"
+            except Exception as error:
+                result, reason = None, f"error:{type(error).__name__}"
             if result is None:
                 if reason == "stale":
                     stale_entries += 1
@@ -203,7 +217,7 @@ def collect(sources: list[dict], today: date) -> tuple[list[tuple[str, str]], li
                             "source": match.get("publisher") or source["name"],
                         }
                     )
-            except (requests.RequestException, KeyError, ValueError) as error:
+            except (requests.RequestException, KeyError, ValueError, TypeError, OSError) as error:
                 http = getattr(error, "response", None)
                 reason = f"HTTP {http.status_code}" if http is not None else type(error).__name__
                 checks.append((source.get("name", "Unnamed feed"), f"Fetch failed · {reason}"))

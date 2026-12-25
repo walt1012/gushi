@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import json
 import re
+from time import monotonic
 from typing import Any
 from urllib.parse import urlsplit
 
@@ -22,7 +23,14 @@ from gushi.infra.config import (
     MERGED_SEARCH_IDLE_TIMEOUT_SECONDS,
     MERGED_SEARCH_TOTAL_SECONDS,
 )
-from gushi.infra.providers.base import USER_AGENT, check_response_status, clean, public_url
+from gushi.infra.providers.base import (
+    MAX_CALLS,
+    MAX_SECONDS,
+    USER_AGENT,
+    check_response_status,
+    clean,
+    public_url,
+)
 from gushi.infra.utils import ActivityTimeout, post_with_activity
 
 # Business prompt for merged multi-intent search.
@@ -59,10 +67,14 @@ class MergedSearchService:
         """Batch multiple failed queries into one chat completion request."""
         if not queries or self.provider.stopped:
             return []
+        if self.provider.calls >= MAX_CALLS or monotonic() - self.provider.started >= MAX_SECONDS:
+            return []
 
         self.provider._rate_limiter_acquire()
+        self.provider.calls += 1
 
-        stats = self.stats.setdefault("merged", {"calls": 0, "hits": 0, "errors": 0})
+        stats = self.provider.stats.setdefault("merged", {"calls": 0, "hits": 0, "errors": 0})
+        self.stats["merged"] = stats
         self.calls += 1
         stats["calls"] += 1
 
@@ -96,6 +108,7 @@ class MergedSearchService:
             should_continue, _ = check_response_status(response, self.provider._rate_limiter_record)
             if not should_continue:
                 self.provider.stopped = True
+                self.provider.failures += 1
                 self.failures += 1
                 stats["errors"] += 1
                 return []
@@ -103,14 +116,17 @@ class MergedSearchService:
             content = self.provider._parse_response(response)
             results = self._parse_merged_results(content, queries)
             stats["hits"] += len(results)
+            self.provider.failures = 0
             self.failures = 0
             return results
         except ActivityTimeout:
+            self.provider.failures += 1
             self.failures += 1
             stats["errors"] += 1
             self.provider._rate_limiter_record(success=False)
             return []
-        except (requests.RequestException, ValueError, KeyError, IndexError):
+        except (requests.RequestException, ValueError, KeyError, IndexError, TypeError):
+            self.provider.failures += 1
             self.failures += 1
             stats["errors"] += 1
             self.provider._rate_limiter_record(success=False)
@@ -130,6 +146,8 @@ class MergedSearchService:
         self, content: str, queries: list[tuple[str, str]]
     ) -> list[dict[str, Any]]:
         """Parse merged-search JSON, validate URLs, and de-duplicate."""
+        if not isinstance(content, str) or not content.strip():
+            return []
         try:
             parsed = json.loads(content)
         except json.JSONDecodeError:

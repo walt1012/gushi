@@ -83,6 +83,33 @@ class SearchTests(unittest.TestCase):
         self.assertEqual(len(results), 1)
         self.assertEqual(results[0]["url"], "https://example.org/news")
 
+    def test_direct_history_fallback_uses_fallback_provider(self):
+        primary = Mock()
+        primary.query.return_value = []
+        primary.stopped = False
+        fallback = Mock()
+        fallback.query.return_value = [{"year": 1978, "event": "中美两国政府发表建交公报"}]
+        search = FallbackSearch(primary, fallback, fallback_on_empty=True, use_merged=False)
+
+        results = search.query("history", "12月16日", system_prompt="prompt")
+
+        self.assertEqual(results, [{"year": 1978, "event": "中美两国政府发表建交公报"}])
+        primary.query.assert_called_once()
+        fallback.query.assert_called_once_with("history", "12月16日", system_prompt="prompt")
+
+    @patch("gushi.infra.providers.base.post_with_activity")
+    def test_null_response_content_does_not_crash(self, post):
+        provider = GroqProvider("test-key")
+        self.addCleanup(provider.session.close)
+        response = Mock()
+        response.status_code = 200
+        response.json.return_value = {"choices": [{"message": {"content": None}}]}
+        response.iter_content.return_value = []
+        post.return_value = response
+
+        self.assertEqual(provider.query("web", "固始"), [])
+        self.assertTrue(provider.last_error)
+
 
 if __name__ == "__main__":
     unittest.main()
