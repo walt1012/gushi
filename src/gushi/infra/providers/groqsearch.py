@@ -10,11 +10,7 @@ from gushi.infra.providers.base import BaseSearch
 
 ENDPOINT = "https://api.groq.com/openai/v1/chat/completions"
 
-GROQ_MODELS = (
-    "qwen/qwen3.8-27b",
-    "openai/gpt-oss-120b",
-    "openai/gpt-oss-20b",
-)
+GROQ_MODELS = ("qwen/qwen3.8-27b",)
 
 
 class GroqSearch(BaseSearch):
