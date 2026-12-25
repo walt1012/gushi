@@ -13,7 +13,6 @@ import requests
 from gushi.infra.config import (
     CONNECT_TIMEOUT,
     IDLE_TIMEOUT,
-    RATE_LIMIT_BACKOFF,
     TIMEOUT_FAILURE_THRESHOLD,
     USER_AGENT,
 )
@@ -67,6 +66,7 @@ class BaseProvider:
         self.stopped = not key
         self.stats: dict[str, dict[str, int]] = {}
         self.last_error = ""
+        self._rate_limited = False
         self.session = requests.Session()
         self.model_index = 0
         # Process-wide per-endpoint rate limiter (shared with editorial calls)
@@ -244,6 +244,7 @@ class BaseProvider:
 
         total_attempts = self.MAX_RETRIES + 1
         attempt_errors: list[str] = []
+        self._rate_limited = False
         for attempt in range(total_attempts):
             started = monotonic()
             results = self._execute_post(channel, payload, headers, started, stats, parse_success)
@@ -254,12 +255,15 @@ class BaseProvider:
             if self.stopped:
                 break
             if attempt < self.MAX_RETRIES:
-                sleep(
-                    RATE_LIMIT_BACKOFF[min(max(self.failures - 1, 0), len(RATE_LIMIT_BACKOFF) - 1)]
-                )
+                # Honour the cooldown / Retry-After from the rate limiter.
+                self._rate_limiter_acquire()
                 continue
             self._next_model()
             break
+        if self._rate_limited:
+            # 429 remains retryable, but once retries are exhausted the
+            # provider is marked stopped so callers can fall back.
+            self.stopped = True
         if attempt_errors:
             self.last_error = " | ".join(attempt_errors)
         return []
@@ -335,7 +339,7 @@ class BaseProvider:
         if body:
             self.last_error += f": {body}"
         self._rate_limiter_record(success=False, retry_after=retry_after)
-        self.stopped = True
+        self._rate_limited = True
         self.failures += 1
         stats["errors"] = stats.get("errors", 0) + 1
 
