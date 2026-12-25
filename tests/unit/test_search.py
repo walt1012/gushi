@@ -3,14 +3,14 @@
 import unittest
 from unittest.mock import Mock, patch
 
-from gushi.infra.providers import GroqSearch
+from gushi.infra.providers import GroqProvider
 from gushi.services.fallback_search import FallbackSearch
 
 
 class SearchTests(unittest.TestCase):
     @patch("gushi.infra.providers.base.post_with_activity")
     def test_groq_parses_batch_of_events_without_urls(self, post):
-        provider = GroqSearch("test-key")
+        provider = GroqProvider("test-key")
         self.addCleanup(provider.session.close)
         response = Mock()
         response.status_code = 200

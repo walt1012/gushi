@@ -5,29 +5,21 @@ from typing import Any
 from urllib.parse import urlsplit
 
 from gushi.infra.config import SITES
-from gushi.infra.providers.base import (  # noqa: F401
-    MAX_CALLS,
-    MAX_SECONDS,
-    BaseSearch,
-    clean,
-    public_url,
-)
+from gushi.infra.providers.base import BaseProvider, clean, public_url
 from gushi.infra.utils import channel_for
 
-ENDPOINT = "https://qianfan.baidubce.com/v2/ai_search/web_search"
+QIANFAN_ENDPOINT = "https://qianfan.baidubce.com/v2/ai_search/web_search"
+QIANFAN_RATE_LIMIT = {"max_rpm": 12, "min_interval": 5.0}
 
 
-class Search(BaseSearch):
+class QianfanProvider(BaseProvider):
     """Qianfan web search provider using the official AI Search API."""
 
-    ENDPOINT = ENDPOINT
+    ENDPOINT = QIANFAN_ENDPOINT
+    RATE_LIMIT = QIANFAN_RATE_LIMIT
     PROVIDER_NAME = "Qianfan"
     MODELS = ()
     CONNECT_TIMEOUT = 5
-
-    def __init__(self, key: str) -> None:
-        super().__init__(key)
-        self.stats: dict[str, Any] = {}
 
     def query(
         self, channel: str, query: str, system_prompt: str | None = None
@@ -89,6 +81,7 @@ class Search(BaseSearch):
 
 
 __all__ = [
-    "Search",
-    "ENDPOINT",
+    "QianfanProvider",
+    "QIANFAN_ENDPOINT",
+    "QIANFAN_RATE_LIMIT",
 ]

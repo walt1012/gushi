@@ -42,7 +42,7 @@ class MergedSearchService:
     Parameters
     ----------
     provider:
-        A search provider instance (KiloSearch, OpenRouterSearch, ...) that
+        A provider instance (KiloProvider, OpenRouterProvider, ...) that
         exposes the HTTP client attributes listed above.
     system_prompt:
         The business prompt to use for merged search, supplied by the caller.

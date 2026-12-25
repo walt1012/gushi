@@ -1,4 +1,4 @@
-"""Groq fallback for history-event generation.
+"""Groq provider for history-event generation.
 
 Groq is an LLM inference API. This module uses its /chat/completions endpoint
 to generate candidate events when Qianfan is unavailable or returns no events.
@@ -6,23 +6,20 @@ to generate candidate events when Qianfan is unavailable or returns no events.
 
 from typing import Any
 
-from gushi.infra.providers.base import BaseSearch
+from gushi.infra.providers.base import BaseProvider
 
-ENDPOINT = "https://api.groq.com/openai/v1/chat/completions"
-
+GROQ_ENDPOINT = "https://api.groq.com/openai/v1/chat/completions"
+GROQ_RATE_LIMIT = {"max_rpm": 9, "min_interval": 7.0}
 GROQ_MODELS = ("qwen/qwen3.8-27b",)
 
 
-class GroqSearch(BaseSearch):
-    ENDPOINT = ENDPOINT
+class GroqProvider(BaseProvider):
+    ENDPOINT = GROQ_ENDPOINT
+    RATE_LIMIT = GROQ_RATE_LIMIT
     MODELS = GROQ_MODELS
     PROVIDER_NAME = "Groq"
-    # Groq in Actions often hangs silently - use shorter read timeout
-    READ_TIMEOUT = 15
     # Keep the event batch concise while allowing several candidates per query.
     MAX_TOKENS = 768
-    # Allow override via GROQ_MODELS env var (comma/semicolon/space separated)
-    # DEFAULT_MODEL = GROQ_MODELS[0]  # Inherited from BaseSearch
 
     def _make_payload(self, model: str, system_prompt: str, query: str) -> dict[str, Any]:
         payload = super()._make_payload(model, system_prompt, query)

@@ -19,10 +19,10 @@ from gushi.infra.config import (
     MASTHEAD,
 )
 from gushi.infra.providers import (
-    GroqSearch,
-    KiloSearch,
-    OpenRouterSearch,
-    QianfanSearch,
+    GroqProvider,
+    KiloProvider,
+    OpenRouterProvider,
+    QianfanProvider,
 )
 from gushi.infra.render import (
     cover_credit,
@@ -153,14 +153,14 @@ def _run_search_phase(options, now, problems, fixed_sources):
     if options.redraft:
         checks, leads, history = _replay(options.redraft, now.date())
     else:
-        qianfan_news = QianfanSearch(get_env("QIANFAN_API_KEY"))
-        kilo = KiloSearch(get_env("KILO_API_KEY")) if get_env("KILO_API_KEY") else None
+        qianfan_news = QianfanProvider(get_env("QIANFAN_API_KEY"))
+        kilo = KiloProvider(get_env("KILO_API_KEY")) if get_env("KILO_API_KEY") else None
         openrouter = (
-            OpenRouterSearch(get_env("OPENROUTER_API_KEY"))
+            OpenRouterProvider(get_env("OPENROUTER_API_KEY"))
             if get_env("OPENROUTER_API_KEY")
             else None
         )
-        groq = GroqSearch(get_env("GROQ_API_KEY")) if get_env("GROQ_API_KEY") else None
+        groq = GroqProvider(get_env("GROQ_API_KEY")) if get_env("GROQ_API_KEY") else None
 
         try:
             history_search = None

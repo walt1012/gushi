@@ -9,14 +9,14 @@ from unittest.mock import Mock, patch
 
 import requests
 
-from gushi.infra.config import (
+from gushi.infra.config import MAX_CALLS
+from gushi.infra.providers import (
     DEFAULT_GEMINI_MODELS,
     GEMINI_ENDPOINT,
     KILO_ENDPOINT,
     OPENROUTER_ENDPOINT,
+    QianfanProvider,
 )
-from gushi.infra.providers import MAX_CALLS
-from gushi.infra.providers import QianfanSearch as Search
 from gushi.models.leads import editorial_pool, model_candidates
 from gushi.pipeline import main
 from gushi.services.editorial import prepare_drafts, supported_details
@@ -166,7 +166,7 @@ class EditorialProviderTests(unittest.TestCase):
 
 class SearchTests(unittest.TestCase):
     def test_site_scope_and_recency(self):
-        search = Search("test")
+        search = QianfanProvider("test")
         search.session = Mock()
         response = search.session.post.return_value
         response.status_code = 200

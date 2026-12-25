@@ -30,9 +30,7 @@ title 和 snippet 必须是中文，与固始县相关。
 输出只包含 JSON，不要包含 Markdown 代码块标记。"""
 
 QUERIES = json.loads(
-    (
-        Path(__file__).resolve().parent.parent / "infra" / "providers" / "search_queries.json"
-    ).read_text(encoding="utf-8")
+    (Path(__file__).resolve().parent / "search_queries.json").read_text(encoding="utf-8")
 )
 
 

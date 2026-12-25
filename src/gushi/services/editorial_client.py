@@ -18,8 +18,8 @@ from gushi.infra.config import (
     PARAGRAPH_LEN_MAX,
     PARAGRAPHS_MAX,
     PARAGRAPHS_MIN,
-    RATE_LIMITS,
 )
+from gushi.infra.providers import rate_limit_for
 from gushi.infra.providers.base import check_response_status
 from gushi.infra.utils import (
     ActivityTimeout,
@@ -43,7 +43,7 @@ def _get_rate_limiter(endpoint: str) -> RateLimiter:
     """Return (creating if needed) a per-endpoint rate limiter."""
     limiter = _EDITORIAL_RATE_LIMITERS.get(endpoint)
     if limiter is None:
-        cfg = RATE_LIMITS.get(endpoint, {"max_rpm": 10, "min_interval": 6.0})
+        cfg = rate_limit_for(endpoint)
         limiter = RateLimiter(
             max_rpm=int(cfg["max_rpm"]),
             min_interval=float(cfg["min_interval"]),

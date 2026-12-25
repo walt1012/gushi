@@ -8,15 +8,18 @@ from typing import Any
 
 from gushi.infra.config import (
     DEFAULT_EDITORIAL_PROVIDER_ORDER,
-    DEFAULT_GEMINI_MODELS,
     EDITORIAL_BATCH_SIZE,
     EDITORIAL_MAX_TOKENS,
-    GEMINI_ENDPOINT,
     ISSUE_STORY_TARGET,
+)
+from gushi.infra.providers import (
+    DEFAULT_GEMINI_MODELS,
+    GEMINI_ENDPOINT,
     KILO_ENDPOINT,
     KILO_MODELS,
     OPENROUTER_ENDPOINT,
     OPENROUTER_MODELS,
+    apply_editorial_payload,
 )
 from gushi.infra.utils import get_env, parse_models, story_title_key
 from gushi.models.leads import candidate_text
@@ -169,13 +172,7 @@ def _build_payload(
             {"role": "user", "content": json.dumps(data, ensure_ascii=False)},
         ],
     }
-    if endpoint == GEMINI_ENDPOINT:
-        if model.startswith("gemini-"):
-            payload["reasoning_effort"] = "medium" if "4-hydrogen" in model else "low"
-    elif endpoint == OPENROUTER_ENDPOINT:
-        payload["provider"] = {"require_parameters": True}
-        if effort is not None:
-            payload["reasoning"] = {"effort": effort, "exclude": True}
+    apply_editorial_payload(payload, endpoint, model, effort)
     return payload
 
 

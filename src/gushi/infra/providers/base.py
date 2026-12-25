@@ -1,4 +1,4 @@
-"""Shared base class for LLM-based search fallback providers."""
+"""Shared base class for LLM-backed model providers."""
 
 from __future__ import annotations
 
@@ -13,12 +13,7 @@ import requests
 from gushi.infra.config import CONNECT_TIMEOUT as _CFG_CONNECT_TIMEOUT
 from gushi.infra.config import MAX_CALLS as _CFG_MAX_CALLS
 from gushi.infra.config import MAX_SECONDS as _CFG_MAX_SECONDS
-from gushi.infra.config import (
-    RATE_LIMIT_BACKOFF,
-    RATE_LIMITS,
-    SITES,
-    USER_AGENT,
-)
+from gushi.infra.config import RATE_LIMIT_BACKOFF, USER_AGENT
 from gushi.infra.config import TIMEOUT_FAILURE_THRESHOLD as _CFG_TIMEOUT_FAILURE_THRESHOLD
 from gushi.infra.utils import (
     ActivityTimeout,
@@ -28,7 +23,7 @@ from gushi.infra.utils import (
     public_url,
 )
 
-# Shared constants for all search providers
+# Shared constants for all providers
 MAX_CALLS = _CFG_MAX_CALLS
 MAX_SECONDS = _CFG_MAX_SECONDS
 
@@ -36,10 +31,10 @@ MAX_SECONDS = _CFG_MAX_SECONDS
 CONNECT_TIMEOUT = _CFG_CONNECT_TIMEOUT
 
 
-class SearchProvider(Protocol):
-    """Abstract interface for a search provider.
+class Provider(Protocol):
+    """Abstract interface for a model provider.
 
-    All search backends (Qianfan, Groq, Kilo, OpenRouter, ...) must satisfy
+    All providers (Qianfan, Groq, Kilo, OpenRouter, Cloudflare) must satisfy
     this contract so the pipeline can swap or add providers without change.
     """
 
@@ -56,13 +51,14 @@ class SearchProvider(Protocol):
     def reports(self) -> list[tuple[str, str]]: ...
 
 
-class BaseSearch:
-    """Base class for an LLM-backed search provider."""
+class BaseProvider:
+    """Base class for an LLM-backed model provider."""
 
     ENDPOINT: str = ""
     MODELS: tuple[str, ...] = ()
     DEFAULT_MODEL: str = ""
     PROVIDER_NAME: str = ""
+    RATE_LIMIT: dict[str, float] = {"max_rpm": 10, "min_interval": 6.0}
     # Override in subclass if different connect timeout needed
     CONNECT_TIMEOUT: float = CONNECT_TIMEOUT
     # Stop after N consecutive timeouts (default 3, matching other errors)
@@ -83,10 +79,9 @@ class BaseSearch:
         self.session = requests.Session()
         self.model_index = 0
         # Per-endpoint rate limiter (free-tier RPM quotas)
-        rl_cfg = RATE_LIMITS.get(self.ENDPOINT, {"max_rpm": 10, "min_interval": 6.0})
         self._rate_limiter = RateLimiter(
-            max_rpm=int(rl_cfg["max_rpm"]),
-            min_interval=float(rl_cfg["min_interval"]),
+            max_rpm=int(self.RATE_LIMIT["max_rpm"]),
+            min_interval=float(self.RATE_LIMIT["min_interval"]),
         )
 
     def _rate_limiter_acquire(self) -> None:
@@ -107,11 +102,6 @@ class BaseSearch:
     def _next_model(self) -> None:
         self.model_index += 1
 
-    def _site_hint(self, channel: str) -> str:
-        if channel in SITES:
-            return f" 只返回 {SITES[channel]} 域名下的页面。"
-        return ""
-
     def _make_payload(self, model: str, system_prompt: str, query: str) -> dict[str, Any]:
         """Subclasses can override to customize request payload."""
         return {
@@ -121,6 +111,10 @@ class BaseSearch:
                 {"role": "user", "content": f"查询：{query}"},
             ],
         }
+
+    def _endpoint(self) -> str:
+        """Return the request URL. Subclasses may derive it per model."""
+        return self.ENDPOINT
 
     def _parse_response(self, response: requests.Response) -> str:
         """Extract content from response. Subclasses can override for non-OpenAI APIs."""
@@ -269,7 +263,7 @@ class BaseSearch:
         try:
             response = post_with_activity(
                 self.session,
-                self.ENDPOINT,
+                self._endpoint(),
                 json=payload,
                 headers=headers,
                 allow_redirects=False,
@@ -331,10 +325,7 @@ class BaseSearch:
             if response is not None
             else "",
         )
-        if response is not None and response.status_code in (502, 503, 504):
-            # Retry logic for transient 5xx is handled by the caller's retry loop.
-            pass
-        self.stopped |= self.failures >= 3
+        self.stopped |= self.failures >= self.TIMEOUT_FAILURE_THRESHOLD
 
     def reports(self) -> list[tuple[str, str]]:
         provider = self.PROVIDER_NAME or self.__class__.__name__

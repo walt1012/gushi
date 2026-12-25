@@ -23,7 +23,7 @@ PARAGRAPHS_MAX = 2
 PARAGRAPH_LEN_MAX = 360
 MIN_PASSAGE_WORDS = 20
 
-# Search provider limits
+# Provider limits
 MAX_CALLS = 16
 MAX_SECONDS = 180
 CONNECT_TIMEOUT = 5
@@ -52,30 +52,7 @@ USER_AGENT = "GushiLifeDigest/1.0 (https://github.com/walt1012/gushi)"
 # Site configuration
 SITES = {"wechat": "mp.weixin.qq.com", "douyin": "douyin.com"}
 
-# Model endpoints
-GEMINI_ENDPOINT = "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions"
-OPENROUTER_ENDPOINT = "https://openrouter.ai/api/v1/chat/completions"
-KILO_ENDPOINT = "https://ai-gateway.kilo.ai/api/v1/chat/completions"
-QIANFAN_ENDPOINT = "https://qianfan.baidubce.com/v2/ai_search/web_search"
-GROQ_ENDPOINT = "https://api.groq.com/openai/v1/chat/completions"
-
-# Per-endpoint rate limits (free tiers).  RPM = requests per minute.
-# min_interval = 60 / RPM  ensures we never exceed the per-minute quota.
-RATE_LIMITS: dict[str, dict[str, float]] = {
-    GEMINI_ENDPOINT: {"max_rpm": 12, "min_interval": 5.0},
-    OPENROUTER_ENDPOINT: {"max_rpm": 8, "min_interval": 8.0},
-    KILO_ENDPOINT: {"max_rpm": 10, "min_interval": 6.0},
-    QIANFAN_ENDPOINT: {"max_rpm": 12, "min_interval": 5.0},
-    GROQ_ENDPOINT: {"max_rpm": 9, "min_interval": 7.0},
-}
-
-# Model IDs
-
-DEFAULT_GEMINI_MODELS = ("gemini-3.8-flash",)
-
-KILO_MODELS = (("nvidia/nemotron-3.5-super-vl:free", None),)
-
-OPENROUTER_MODELS = (("openrouter/free", None),)
+# Provider endpoints, rate limits, and model IDs live in each provider module.
 
 # History settings
 HISTORY_WINDOW_DAYS = 30

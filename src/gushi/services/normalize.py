@@ -7,7 +7,7 @@ This keeps the pipeline free of hand-coded field normalization logic.
 
 import json
 
-from gushi.infra.providers import CloudflareSearch, KiloSearch
+from gushi.infra.providers import CloudflareProvider, KiloProvider
 from gushi.infra.utils.env import get_env
 
 NORMALIZE_PROMPT = """你是一个新闻线索整理助手。用户会给你一些原始的新闻线索（可能包含标题、正文片段、来源、发布时间等，但格式不统一，有些字段可能缺失）。
@@ -56,9 +56,9 @@ def normalize_leads(leads: list[dict]) -> list[dict]:
     results: list[dict] = []
     if cloudflare_key:
         results = _try_normalize(
-            CloudflareSearch(cloudflare_key, get_env("CLOUDFLARE_ACCOUNT_ID")), prompt
+            CloudflareProvider(cloudflare_key, get_env("CLOUDFLARE_ACCOUNT_ID")), prompt
         )
     if not results and kilo_key:
-        results = _try_normalize(KiloSearch(kilo_key), prompt)
+        results = _try_normalize(KiloProvider(kilo_key), prompt)
 
     return results
