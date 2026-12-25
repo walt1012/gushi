@@ -136,13 +136,8 @@ class BaseSearch:
         return
 
     def _log_timeout(self, channel: str, failures: int) -> None:
-        """Unified timeout logging."""
-        self.logger.warning(
-            "%s | %s | search_timeout | failures=%d",
-            self.PROVIDER_NAME,
-            channel,
-            failures,
-        )
+        """Unified timeout logging. Disabled here; pipeline layer owns all logging."""
+        return
 
     def _parse_history_results(self, content: str | dict | Any) -> list[dict[str, Any]]:
         try:
@@ -207,14 +202,17 @@ class BaseSearch:
                 if not url:
                     continue
                 host = urlsplit(url).hostname
+                source = clean(item.get("source")) or host
                 results.append(
                     {
                         "url": url,
                         "host": host,
-                        "source": clean(item.get("source")) or host,
+                        "source": source,
                         "title": clean(item.get("title"))[:140],
                         "text": clean(item.get("text") or item.get("snippet"))[:500],
                         "published_on": clean(item.get("published_on"))[:10],
+                        "feed": clean(item.get("feed")) or source,
+                        "detail": clean(item.get("detail")) or "search_snippet",
                     }
                 )
         return results
