@@ -7,6 +7,7 @@ This keeps the pipeline free of hand-coded field normalization logic.
 
 import json
 
+from gushi.infra.config import NORMALIZE_MAX_TOTAL_SECONDS
 from gushi.infra.providers import CloudflareProvider, KiloProvider
 from gushi.infra.utils import canonical_url
 from gushi.infra.utils.env import get_env
@@ -42,12 +43,7 @@ def _try_normalize(provider, prompt: str) -> list[dict]:
     if results:
         logger.info("Normalize %s · %d leads", name, len(results))
         return results
-    logger.warning(
-        "Normalize %s returned no usable leads · %s · stats=%s",
-        name,
-        provider.last_error or "unknown",
-        provider.stats,
-    )
+    logger.warning("Normalize %s failed: %s", name, provider.last_error or "no usable leads")
     return []
 
 
@@ -110,10 +106,17 @@ def normalize_leads(leads: list[dict]) -> list[dict]:
     results: list[dict] = []
     if cloudflare_key:
         results = _normalize_with(
-            CloudflareProvider(cloudflare_key, get_env("CLOUDFLARE_ACCOUNT_ID")), prompt
+            CloudflareProvider(
+                cloudflare_key,
+                get_env("CLOUDFLARE_ACCOUNT_ID"),
+                max_total=NORMALIZE_MAX_TOTAL_SECONDS,
+            ),
+            prompt,
         )
     if not results and kilo_key:
-        results = _normalize_with(KiloProvider(kilo_key), prompt)
+        results = _normalize_with(
+            KiloProvider(kilo_key, max_total=NORMALIZE_MAX_TOTAL_SECONDS), prompt
+        )
     if not results:
         return []
 

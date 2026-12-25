@@ -8,13 +8,13 @@ from time import sleep
 import requests
 
 from gushi.infra.config import (
-    EDITORIAL_CONNECT_TIMEOUT,
-    EDITORIAL_IDLE_TIMEOUT_SECONDS,
+    CONNECT_TIMEOUT,
     EDITORIAL_PER_REQUEST_TOTAL_SECONDS,
     EVIDENCE_LEN_MAX,
     EVIDENCE_LEN_MIN,
     HEADLINE_LEN_MAX,
     HEADLINE_LEN_MIN,
+    IDLE_TIMEOUT,
     PARAGRAPH_LEN_MAX,
     PARAGRAPHS_MAX,
     PARAGRAPHS_MIN,
@@ -90,8 +90,8 @@ def _send_draft_request(
             json=request,
             allow_redirects=False,
             max_total=EDITORIAL_PER_REQUEST_TOTAL_SECONDS,
-            idle_timeout=EDITORIAL_IDLE_TIMEOUT_SECONDS,
-            connect_timeout=EDITORIAL_CONNECT_TIMEOUT,
+            idle_timeout=IDLE_TIMEOUT,
+            connect_timeout=CONNECT_TIMEOUT,
         )
     except ActivityTimeout:
         limiter.record(success=False)

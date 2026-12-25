@@ -23,27 +23,33 @@ PARAGRAPHS_MAX = 2
 PARAGRAPH_LEN_MAX = 360
 MIN_PASSAGE_WORDS = 20
 
-# Provider limits
-MAX_CALLS = 16
-MAX_SECONDS = 180
+# ===== Business-level configuration =====
+# Each business owns its max processing time and output limits.
+
+# Search (news discovery, history, merged multi-intent search)
+SEARCH_MAX_TOTAL_SECONDS = 120
+MERGED_SEARCH_TOTAL_SECONDS = 300
+
+# History events
+HISTORY_MAX_TOKENS = 768
+HISTORY_WINDOW_DAYS = 30
+
+# Lead normalization
+NORMALIZE_MAX_TOTAL_SECONDS = 300
+
+# Editorial drafting
+EDITORIAL_MAX_TOKENS = 40000
+EDITORIAL_PER_REQUEST_TOTAL_SECONDS = 600
+
+# ===== Provider-level configuration =====
+# Shared by all providers and business request paths.
 CONNECT_TIMEOUT = 5
+IDLE_TIMEOUT = 60
 TIMEOUT_FAILURE_THRESHOLD = 3
 
 # Rate-limit backoff (seconds) for 429 / transient failures on free APIs
 RATE_LIMIT_BACKOFF = (2, 5, 10, 20)
 MAX_RETRY_AFTER_SECONDS = 30
-
-# Editorial (draft) limits
-EDITORIAL_MAX_TOKENS = 40000
-EDITORIAL_BATCH_SIZE = 30
-EDITORIAL_CONNECT_TIMEOUT = 15
-EDITORIAL_PER_REQUEST_TOTAL_SECONDS = 600
-EDITORIAL_IDLE_TIMEOUT_SECONDS = 60
-
-# Merged search limits (separate from editorial; chat completion is faster)
-MERGED_SEARCH_CONNECT_TIMEOUT = 5
-MERGED_SEARCH_TOTAL_SECONDS = 300
-MERGED_SEARCH_IDLE_TIMEOUT_SECONDS = 20
 
 # User agent
 USER_AGENT = "GushiLifeDigest/1.0 (https://github.com/walt1012/gushi)"
@@ -52,12 +58,6 @@ USER_AGENT = "GushiLifeDigest/1.0 (https://github.com/walt1012/gushi)"
 SITES = {"wechat": "mp.weixin.qq.com", "douyin": "douyin.com"}
 
 # Provider endpoints, rate limits, and model IDs live in each provider module.
-
-# History settings
-HISTORY_WINDOW_DAYS = 30
-
-# Editorial provider order (configurable via env)
-DEFAULT_EDITORIAL_PROVIDER_ORDER = ["Kilo", "Google AI Studio", "OpenRouter"]
 
 # Rendering constants
 MASTHEAD = "固始生活"

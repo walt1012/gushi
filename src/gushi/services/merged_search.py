@@ -12,20 +12,13 @@ from __future__ import annotations
 
 import json
 import re
-from time import monotonic
 from typing import Any
 from urllib.parse import urlsplit
 
 import requests
 
-from gushi.infra.config import (
-    MERGED_SEARCH_CONNECT_TIMEOUT,
-    MERGED_SEARCH_IDLE_TIMEOUT_SECONDS,
-    MERGED_SEARCH_TOTAL_SECONDS,
-)
+from gushi.infra.config import CONNECT_TIMEOUT, IDLE_TIMEOUT, MERGED_SEARCH_TOTAL_SECONDS
 from gushi.infra.providers.base import (
-    MAX_CALLS,
-    MAX_SECONDS,
     USER_AGENT,
     check_response_status,
     clean,
@@ -67,11 +60,8 @@ class MergedSearchService:
         """Batch multiple failed queries into one chat completion request."""
         if not queries or self.provider.stopped:
             return []
-        if self.provider.calls >= MAX_CALLS or monotonic() - self.provider.started >= MAX_SECONDS:
-            return []
 
         self.provider._rate_limiter_acquire()
-        self.provider.calls += 1
 
         stats = self.provider.stats.setdefault("merged", {"calls": 0, "hits": 0, "errors": 0})
         self.stats["merged"] = stats
@@ -102,8 +92,8 @@ class MergedSearchService:
                 },
                 allow_redirects=False,
                 max_total=MERGED_SEARCH_TOTAL_SECONDS,
-                idle_timeout=MERGED_SEARCH_IDLE_TIMEOUT_SECONDS,
-                connect_timeout=MERGED_SEARCH_CONNECT_TIMEOUT,
+                idle_timeout=IDLE_TIMEOUT,
+                connect_timeout=CONNECT_TIMEOUT,
             )
             should_continue, _ = check_response_status(response, self.provider._rate_limiter_record)
             if not should_continue:

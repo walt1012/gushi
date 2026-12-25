@@ -6,12 +6,7 @@ import json
 import re
 from typing import Any
 
-from gushi.infra.config import (
-    DEFAULT_EDITORIAL_PROVIDER_ORDER,
-    EDITORIAL_BATCH_SIZE,
-    EDITORIAL_MAX_TOKENS,
-    ISSUE_STORY_TARGET,
-)
+from gushi.infra.config import EDITORIAL_MAX_TOKENS, ISSUE_STORY_TARGET
 from gushi.infra.providers import (
     DEFAULT_GEMINI_MODELS,
     GEMINI_ENDPOINT,
@@ -52,7 +47,7 @@ def _editorial_provider_order() -> list[str]:
     raw = get_env("EDITORIAL_PROVIDER_ORDER", "")
     if raw:
         return [provider.strip() for provider in re.split(r"[\s,，;；]+", raw) if provider.strip()]
-    return list(DEFAULT_EDITORIAL_PROVIDER_ORDER)
+    return ["Kilo", "Google AI Studio", "OpenRouter"]
 
 
 def editorial_models(gemini_key: str, openrouter_key: str, kilo_key: str):
@@ -247,47 +242,42 @@ def prepare_drafts(
         if not pending:
             break
         prompt = instruction.format(count=needed)
-        pending_items = list(pending.items())
-        for batch_start in range(0, len(pending_items), EDITORIAL_BATCH_SIZE):
-            batch_slice = dict(pending_items[batch_start : batch_start + EDITORIAL_BATCH_SIZE])
-            data = [{**row, "body": row["body"][:800]} for row in batch_slice.values()]
-            if seen_stories and seen_stories.headlines:
-                prompt_batch = (
-                    prompt
-                    + " Skip events in already_covered, including other outlets and rewritten headlines. "
-                    + "A follow-up needs a specific new outcome. Use only the candidates as sources."
-                )
-                data = {"already_covered": seen_stories.headlines, "candidates": data}
-            else:
-                prompt_batch = prompt
-            payload = _build_payload(request, model, endpoint, effort, data, prompt_batch)
-            drafts_from_chat_result, status = editorial_client.drafts_from_chat(
-                batch_slice,
-                endpoint,
-                key,
-                payload,
+        data = [{**row, "body": row["body"][:800]} for row in pending.values()]
+        if seen_stories and seen_stories.headlines:
+            prompt_batch = (
+                prompt
+                + " Skip events in already_covered, including other outlets and rewritten headlines. "
+                + "A follow-up needs a specific new outcome. Use only the candidates as sources."
             )
-            attempts.append(f"- {provider} · `{model}` · {status}")
-            for index, draft in drafts_from_chat_result.items():
-                if needed <= 0:
-                    break
-                needed, titles, excluded, repeated = _apply_draft_result(
-                    best,
-                    index,
-                    draft,
-                    provider,
-                    model,
-                    seen_stories,
-                    accepted_index,
-                    titles,
-                    needed,
-                    day,
-                    leads,
-                    excluded,
-                    repeated,
-                )
+            data = {"already_covered": seen_stories.headlines, "candidates": data}
+        else:
+            prompt_batch = prompt
+        payload = _build_payload(request, model, endpoint, effort, data, prompt_batch)
+        drafts_from_chat_result, status = editorial_client.drafts_from_chat(
+            pending,
+            endpoint,
+            key,
+            payload,
+        )
+        attempts.append(f"- {provider} · `{model}` · {status}")
+        for index, draft in drafts_from_chat_result.items():
             if needed <= 0:
                 break
+            needed, titles, excluded, repeated = _apply_draft_result(
+                best,
+                index,
+                draft,
+                provider,
+                model,
+                seen_stories,
+                accepted_index,
+                titles,
+                needed,
+                day,
+                leads,
+                excluded,
+                repeated,
+            )
         if needed <= 0:
             break
     if not best:

@@ -10,11 +10,13 @@ from urllib.parse import urlsplit
 
 import requests
 
-from gushi.infra.config import CONNECT_TIMEOUT as _CFG_CONNECT_TIMEOUT
-from gushi.infra.config import MAX_CALLS as _CFG_MAX_CALLS
-from gushi.infra.config import MAX_SECONDS as _CFG_MAX_SECONDS
-from gushi.infra.config import RATE_LIMIT_BACKOFF, USER_AGENT
-from gushi.infra.config import TIMEOUT_FAILURE_THRESHOLD as _CFG_TIMEOUT_FAILURE_THRESHOLD
+from gushi.infra.config import (
+    CONNECT_TIMEOUT,
+    IDLE_TIMEOUT,
+    RATE_LIMIT_BACKOFF,
+    TIMEOUT_FAILURE_THRESHOLD,
+    USER_AGENT,
+)
 from gushi.infra.utils import (
     ActivityTimeout,
     RateLimiter,
@@ -22,13 +24,6 @@ from gushi.infra.utils import (
     post_with_activity,
     public_url,
 )
-
-# Shared constants for all providers
-MAX_CALLS = _CFG_MAX_CALLS
-MAX_SECONDS = _CFG_MAX_SECONDS
-
-# Stricter timeouts for GitHub Actions environment
-CONNECT_TIMEOUT = _CFG_CONNECT_TIMEOUT
 
 
 class Provider(Protocol):
@@ -59,20 +54,15 @@ class BaseProvider:
     DEFAULT_MODEL: str = ""
     PROVIDER_NAME: str = ""
     RATE_LIMIT: dict[str, float] = {"max_rpm": 10, "min_interval": 6.0}
-    # Override in subclass if different connect timeout needed
-    CONNECT_TIMEOUT: float = CONNECT_TIMEOUT
     # Stop after N consecutive timeouts (default 3, matching other errors)
-    TIMEOUT_FAILURE_THRESHOLD: int = _CFG_TIMEOUT_FAILURE_THRESHOLD
+    TIMEOUT_FAILURE_THRESHOLD: int = TIMEOUT_FAILURE_THRESHOLD
     # Number of retries for transient errors (timeout / 5xx)
     MAX_RETRIES: int = 1
-    # Activity-aware POST timeout (seconds)
-    MAX_TOTAL: float = 120.0
-    IDLE_TIMEOUT: float = 10.0
 
-    def __init__(self, key: str) -> None:
+    def __init__(self, key: str, *, max_total: float = 120.0) -> None:
         self.key = key
-        self.started = monotonic()
-        self.calls = 0
+        # Business-level cap on total time for one request.
+        self.max_total = max_total
         self.failures = 0
         self.stopped = not key
         self.stats: dict[str, dict[str, int]] = {}
@@ -265,13 +255,12 @@ class BaseProvider:
         return []
 
     def _rate_limit_check(self, channel: str, stats: dict) -> bool:
-        """Enforce per-endpoint RPM quota and call budget. Returns True if request may proceed."""
-        if self.stopped or self.calls >= MAX_CALLS or monotonic() - self.started >= MAX_SECONDS:
+        """Enforce per-endpoint RPM quota. Returns True if request may proceed."""
+        if self.stopped:
             return False
         self._rate_limiter_acquire()
-        if self.stopped or self.calls >= MAX_CALLS:
+        if self.stopped:
             return False
-        self.calls += 1
         stats["calls"] += 1
         return True
 
@@ -292,9 +281,9 @@ class BaseProvider:
                 json=payload,
                 headers=headers,
                 allow_redirects=False,
-                max_total=self.MAX_TOTAL,
-                idle_timeout=self.IDLE_TIMEOUT,
-                connect_timeout=self.CONNECT_TIMEOUT,
+                max_total=self.max_total,
+                idle_timeout=IDLE_TIMEOUT,
+                connect_timeout=CONNECT_TIMEOUT,
             )
             status_code = getattr(response, "status_code", 0)
             try:
@@ -328,7 +317,13 @@ class BaseProvider:
 
     def _handle_429(self, response, channel: str, started: float, stats: dict) -> None:
         retry_after = response.headers.get("Retry-After", "")
-        self.last_error = f"HTTP 429 rate limited (Retry-After={retry_after!r})"
+        try:
+            body = response.text[:200].strip()
+        except Exception:
+            body = ""
+        self.last_error = "HTTP 429 rate limited"
+        if body:
+            self.last_error += f": {body}"
         self._rate_limiter_record(success=False, retry_after=retry_after)
         self.stopped = True
         self.failures += 1
@@ -344,7 +339,7 @@ class BaseProvider:
         self._rate_limiter_record(success=False)
 
     def _handle_timeout(self, channel: str, started: float, stats: dict) -> None:
-        self.last_error = "request timed out"
+        self.last_error = f"timed out (idle {IDLE_TIMEOUT:g}s, total {self.max_total:g}s)"
         self.failures += 1
         stats["errors"] = stats.get("errors", 0) + 1
         self._rate_limiter_record(success=False)

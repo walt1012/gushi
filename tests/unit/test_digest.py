@@ -9,7 +9,6 @@ from unittest.mock import Mock, patch
 
 import requests
 
-from gushi.infra.config import MAX_CALLS
 from gushi.infra.providers import (
     DEFAULT_GEMINI_MODELS,
     GEMINI_ENDPOINT,
@@ -184,7 +183,6 @@ class SearchTests(unittest.TestCase):
     def test_queries_and_budget(self):
         queries = list(news_queries(DAY))
         self.assertEqual({channel for channel, _ in queries}, {"web", "wechat", "douyin"})
-        self.assertLessEqual(len(queries) + 4, MAX_CALLS)
 
     def test_model_candidates_filters_duplicates(self):
         text = " ".join(f"word{i}" for i in range(60))

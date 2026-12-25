@@ -18,10 +18,13 @@ class GroqProvider(BaseProvider):
     RATE_LIMIT = GROQ_RATE_LIMIT
     MODELS = GROQ_MODELS
     PROVIDER_NAME = "Groq"
-    # Keep the event batch concise while allowing several candidates per query.
-    MAX_TOKENS = 768
+
+    def __init__(self, key: str, *, max_tokens: int = 768, max_total: float = 120.0) -> None:
+        super().__init__(key, max_total=max_total)
+        # Business-level output cap for history event generation.
+        self.max_tokens = max_tokens
 
     def _make_payload(self, model: str, system_prompt: str, query: str) -> dict[str, Any]:
         payload = super()._make_payload(model, system_prompt, query)
-        payload["max_tokens"] = self.MAX_TOKENS
+        payload["max_tokens"] = self.max_tokens
         return payload

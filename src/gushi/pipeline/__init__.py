@@ -15,9 +15,11 @@ from bs4 import BeautifulSoup
 
 from gushi.infra.config import (
     CHINA,
+    HISTORY_MAX_TOKENS,
     ISSUE_STORY_TARGET,
     LEAD_DETAIL_LABELS,
     MASTHEAD,
+    SEARCH_MAX_TOTAL_SECONDS,
 )
 from gushi.infra.providers import (
     GroqProvider,
@@ -154,14 +156,28 @@ def _run_search_phase(options, now, problems, fixed_sources):
     if options.redraft:
         checks, leads, history = _replay(options.redraft, now.date())
     else:
-        qianfan_news = QianfanProvider(get_env("QIANFAN_API_KEY"))
-        kilo = KiloProvider(get_env("KILO_API_KEY")) if get_env("KILO_API_KEY") else None
+        qianfan_news = QianfanProvider(
+            get_env("QIANFAN_API_KEY"), max_total=SEARCH_MAX_TOTAL_SECONDS
+        )
+        kilo = (
+            KiloProvider(get_env("KILO_API_KEY"), max_total=SEARCH_MAX_TOTAL_SECONDS)
+            if get_env("KILO_API_KEY")
+            else None
+        )
         openrouter = (
-            OpenRouterProvider(get_env("OPENROUTER_API_KEY"))
+            OpenRouterProvider(get_env("OPENROUTER_API_KEY"), max_total=SEARCH_MAX_TOTAL_SECONDS)
             if get_env("OPENROUTER_API_KEY")
             else None
         )
-        groq = GroqProvider(get_env("GROQ_API_KEY")) if get_env("GROQ_API_KEY") else None
+        groq = (
+            GroqProvider(
+                get_env("GROQ_API_KEY"),
+                max_tokens=HISTORY_MAX_TOKENS,
+                max_total=SEARCH_MAX_TOTAL_SECONDS,
+            )
+            if get_env("GROQ_API_KEY")
+            else None
+        )
 
         try:
             history_search = None
