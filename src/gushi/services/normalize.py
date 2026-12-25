@@ -32,12 +32,21 @@ NORMALIZE_PROMPT = """你是一个新闻线索整理助手。用户会给你一�
 
 def _try_normalize(provider, prompt: str) -> list[dict]:
     """Ask a single provider to normalize leads; return [] on any failure."""
+    name = provider.PROVIDER_NAME or provider.__class__.__name__
     try:
         results = provider.query("web", "", system_prompt=prompt)
-        if results:
-            return results
     except Exception as error:
-        logger.warning("Normalize provider failed: %s", type(error).__name__)
+        logger.warning("Normalize %s failed: %s: %s", name, type(error).__name__, error)
+        return []
+    if results:
+        logger.info("Normalize %s · %d leads", name, len(results))
+        return results
+    logger.warning(
+        "Normalize %s returned no usable leads · %s · stats=%s",
+        name,
+        provider.last_error or "unknown",
+        provider.stats,
+    )
     return []
 
 

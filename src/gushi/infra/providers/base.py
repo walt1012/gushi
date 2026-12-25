@@ -76,6 +76,7 @@ class BaseProvider:
         self.failures = 0
         self.stopped = not key
         self.stats: dict[str, dict[str, int]] = {}
+        self.last_error = ""
         self.session = requests.Session()
         self.model_index = 0
         # Per-endpoint rate limiter (free-tier RPM quotas)
@@ -156,17 +157,27 @@ class BaseProvider:
         if channel == "history":
             return self._parse_history_results(content)
 
+        text = content.strip()
+        if text.startswith("```"):
+            lines = text.splitlines()
+            if lines and lines[0].startswith("```"):
+                lines = lines[1:]
+            if lines and lines[-1].strip() == "```":
+                lines = lines[:-1]
+            text = "\n".join(lines).strip()
+
         try:
-            parsed = json.loads(content)
-        except json.JSONDecodeError:
-            match = re.search(r"\{.*\}", content, re.DOTALL)
-            if match:
-                try:
-                    parsed = json.loads(match.group(0))
-                except json.JSONDecodeError:
-                    parsed = {}
-            else:
-                parsed = {}
+            parsed = json.loads(text)
+        except json.JSONDecodeError as error:
+            match = re.search(r"[\[{].*[\]}]", text, re.DOTALL)
+            if not match:
+                self.last_error = f"invalid model JSON ({error}): {text[:200]!r}"
+                return []
+            try:
+                parsed = json.loads(match.group(0))
+            except json.JSONDecodeError:
+                self.last_error = f"invalid model JSON ({error}): {text[:200]!r}"
+                return []
 
         if isinstance(parsed, list):
             items = parsed
@@ -215,6 +226,10 @@ class BaseProvider:
         ) -> list[dict[str, Any]]:
             content = self._parse_response(response)
             results = self._parse_results(content, channel)
+            if results:
+                self.last_error = ""
+            elif not self.last_error:
+                self.last_error = f"model returned no usable results (length={len(content or '')})"
             stats["hits"] += len(results)
             self.failures = 0
             self._rate_limiter_record(success=True)
@@ -296,6 +311,7 @@ class BaseProvider:
 
     def _handle_429(self, response, channel: str, started: float, stats: dict) -> None:
         retry_after = response.headers.get("Retry-After", "")
+        self.last_error = f"HTTP 429 rate limited (Retry-After={retry_after!r})"
         self._rate_limiter_record(success=False, retry_after=retry_after)
         self.stopped = True
         self.failures += 1
@@ -304,12 +320,14 @@ class BaseProvider:
     def _handle_auth_error(
         self, status_code: int, channel: str, started: float, stats: dict
     ) -> None:
+        self.last_error = f"HTTP {status_code} auth error"
         self.stopped = True
         self.failures += 1
         stats["errors"] = stats.get("errors", 0) + 1
         self._rate_limiter_record(success=False)
 
     def _handle_timeout(self, channel: str, started: float, stats: dict) -> None:
+        self.last_error = "request timed out"
         self.failures += 1
         stats["errors"] = stats.get("errors", 0) + 1
         self._rate_limiter_record(success=False)
@@ -319,6 +337,14 @@ class BaseProvider:
         self.failures += 1
         stats["errors"] = stats.get("errors", 0) + 1
         response = getattr(error, "response", None)
+        status = getattr(response, "status_code", None)
+        body = ""
+        if response is not None:
+            try:
+                body = response.text[:200]
+            except Exception:
+                body = "<unreadable>"
+        self.last_error = f"{type(error).__name__} (HTTP {status}) {body}"
         self._rate_limiter_record(
             success=False,
             retry_after=getattr(response, "headers", {}).get("Retry-After", "")

@@ -74,6 +74,15 @@ class SearchTests(unittest.TestCase):
         self.assertEqual(search.query("web", "固始县"), [])
         fallback.query.assert_not_called()
 
+    def test_parse_results_accepts_markdown_fenced_array(self):
+        provider = GroqProvider("test-key")
+        self.addCleanup(provider.session.close)
+        content = '```json\n[{"url": "https://example.org/news", "title": "固始新闻", "text": "正文"}]\n```'
+        results = provider._parse_results(content)
+
+        self.assertEqual(len(results), 1)
+        self.assertEqual(results[0]["url"], "https://example.org/news")
+
 
 if __name__ == "__main__":
     unittest.main()
