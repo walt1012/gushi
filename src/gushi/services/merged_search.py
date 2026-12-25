@@ -51,14 +51,13 @@ class MergedSearchService:
     def __init__(self, provider: Any, system_prompt: str) -> None:
         self.provider = provider
         self.system_prompt = system_prompt
-        self.stopped = provider.stopped
         self.calls = 0
         self.failures = 0
         self.stats: dict[str, dict[str, int]] = {}
 
     def query_merged(self, queries: list[tuple[str, str]]) -> list[dict[str, Any]]:
         """Batch multiple failed queries into one chat completion request."""
-        if not queries or self.stopped:
+        if not queries or self.provider.stopped:
             return []
 
         self.provider._rate_limiter_acquire()
@@ -96,7 +95,7 @@ class MergedSearchService:
             )
             should_continue, _ = check_response_status(response, self.provider._rate_limiter_record)
             if not should_continue:
-                self.stopped = True
+                self.provider.stopped = True
                 self.failures += 1
                 stats["errors"] += 1
                 return []
@@ -162,7 +161,7 @@ class MergedSearchService:
 
             channel = "web"
             for c, q in queries:
-                if q and (q in category or category in q):
+                if category and q and (q in category or category in q):
                     channel = c
                     break
 

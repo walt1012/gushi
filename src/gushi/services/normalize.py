@@ -9,6 +9,9 @@ import json
 
 from gushi.infra.providers import CloudflareProvider, KiloProvider
 from gushi.infra.utils.env import get_env
+from gushi.infra.utils.logging import get_logger
+
+logger = get_logger("normalize")
 
 NORMALIZE_PROMPT = """你是一个新闻线索整理助手。用户会给你一些原始的新闻线索（可能包含标题、正文片段、来源、发布时间等，但格式不统一，有些字段可能缺失）。
 
@@ -33,8 +36,8 @@ def _try_normalize(provider, prompt: str) -> list[dict]:
         results = provider.query("web", "", system_prompt=prompt)
         if results:
             return results
-    except Exception:
-        pass
+    except Exception as error:
+        logger.warning("Normalize provider failed: %s", type(error).__name__)
     return []
 
 

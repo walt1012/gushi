@@ -10,11 +10,10 @@ from pathlib import Path
 from typing import Any
 from zipfile import BadZipFile, ZipFile
 
-from gushi.infra.config import CHINA, HISTORY_WINDOW_DAYS, MIN_PASSAGE_WORDS
+from gushi.infra.config import CHINA, HISTORY_WINDOW_DAYS
 from gushi.infra.utils.exceptions import DigestError
 from gushi.models.story_index import StoryIndex
 
-WINDOW = 30
 FILENAME = "story-history.json"
 MAX_ARTIFACT_BYTES = 50 * 1024 * 1024
 
@@ -72,8 +71,8 @@ def legacy_records(edition: dict, candidates: list[dict]) -> list[dict]:
     return result
 
 
-def _read_zip_member(api: str, artifact_id: int, member: str) -> Any:
-    """Download a GitHub Actions artifact and read one JSON member from it.
+def _read_artifact_members(api: str, artifact_id: int, members: tuple[str, ...]) -> dict[str, Any]:
+    """Download a GitHub Actions artifact once and parse the requested JSON members.
 
     Raises DigestError if the artifact is missing, too large, or not valid JSON.
     """
@@ -87,9 +86,10 @@ def _read_zip_member(api: str, artifact_id: int, member: str) -> Any:
                 raise DigestError(
                     f"Artifact {artifact_id} uncompressed size exceeds {MAX_ARTIFACT_BYTES} bytes"
                 )
-            if member not in archive.namelist():
-                raise DigestError(f"Artifact {artifact_id} missing member {member!r}")
-            return json.loads(archive.read(member))
+            names = set(archive.namelist())
+            return {
+                member: json.loads(archive.read(member)) for member in members if member in names
+            }
     except (BadZipFile, json.JSONDecodeError) as error:
         raise DigestError(f"Artifact {artifact_id} is not a valid zip/json: {error}") from error
 
@@ -116,7 +116,7 @@ def restore(day: date, branch: str) -> list[dict]:
         "--status",
         "success",
         "--created",
-        f">={day - timedelta(days=WINDOW + 1)}",
+        f">={day - timedelta(days=HISTORY_WINDOW_DAYS + 1)}",
         "--limit",
         "100",
         "--json",
@@ -156,9 +156,17 @@ def restore(day: date, branch: str) -> list[dict]:
                 continue
             try:
                 if prefix == "gushi-stories-":
-                    by_date[date_str] = _read_zip_member(api, artifact_id, FILENAME)
+                    members = _read_artifact_members(api, artifact_id, (FILENAME,))
+                    if FILENAME not in members:
+                        raise DigestError(f"Artifact {artifact_id} missing member {FILENAME!r}")
+                    by_date[date_str] = members[FILENAME]
                     continue
-                edition = _read_zip_member(api, artifact_id, "edition.json")
+                members = _read_artifact_members(
+                    api, artifact_id, ("edition.json", "candidates.json")
+                )
+                edition = members.get("edition.json")
+                if not isinstance(edition, dict):
+                    raise DigestError(f"Artifact {artifact_id} missing member 'edition.json'")
                 if (
                     edition.get("demo", True)
                     or not edition.get("entries")
@@ -166,19 +174,7 @@ def restore(day: date, branch: str) -> list[dict]:
                     or edition.get("date") in by_date
                 ):
                     continue
-                candidates_name = "candidates.json"
-                try:
-                    namelist = ZipFile(
-                        BytesIO(gh("api", f"{api}/artifacts/{artifact_id}/zip"))
-                    ).namelist()
-                except BadZipFile:
-                    namelist = []
-                candidates = (
-                    _read_zip_member(api, artifact_id, candidates_name)
-                    if candidates_name in namelist
-                    else []
-                )
-                by_date[date_str] = legacy_records(edition, candidates)
+                by_date[date_str] = legacy_records(edition, members.get("candidates.json", []))
             except DigestError:
                 continue
 
@@ -211,9 +207,7 @@ if __name__ == "__main__":
 
 __all__ = [
     "FILENAME",
-    "MIN_PASSAGE_WORDS",
     "StoryIndex",
-    "WINDOW",
     "legacy_records",
     "previous",
     "record",

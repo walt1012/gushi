@@ -1,6 +1,7 @@
 """WeChat API client for draft and media operations."""
 
 import logging
+import mimetypes
 import os
 from typing import Any
 from urllib.parse import urlsplit
@@ -53,8 +54,9 @@ class WeChatClient:
         """Upload media file to WeChat and return media_id."""
         access_token = self.get_access_token()
 
+        mime_type = mimetypes.guess_type(file_path)[0] or "application/octet-stream"
         with open(file_path, "rb") as f:
-            files = {"media": (os.path.basename(file_path), f, f"image/{media_type}")}
+            files = {"media": (os.path.basename(file_path), f, mime_type)}
             upload_resp = requests.post(
                 f"{WECHAT_API}/media/upload?access_token={access_token}&type={media_type}",
                 files=files,
@@ -136,8 +138,9 @@ class WeChatProxyClient:
         """Upload media file via proxy."""
         upload_url = self._make_url("media/upload")
 
+        mime_type = mimetypes.guess_type(file_path)[0] or "image/jpeg"
         with open(file_path, "rb") as f:
-            files = {"media": (os.path.basename(file_path), f, "image/jpeg")}
+            files = {"media": (os.path.basename(file_path), f, mime_type)}
             response = requests.post(upload_url, files=files, timeout=60)
 
         response.raise_for_status()

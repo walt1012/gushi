@@ -28,7 +28,7 @@ from gushi.infra.utils import (
     post_with_activity,
     story_title_key,
 )
-from gushi.models.drafts import clean_draft_copy
+from gushi.models.drafts import clean_draft_copy, supported_details
 
 # Per-endpoint rate limiter cache for editorial (draft) API calls.
 _EDITORIAL_RATE_LIMITERS: dict[str, RateLimiter] = {}
@@ -156,6 +156,7 @@ def _parse_draft_response(
             and HEADLINE_LEN_MIN <= len(headline) <= HEADLINE_LEN_MAX
             and PARAGRAPHS_MIN <= len(paragraphs) <= PARAGRAPHS_MAX
             and all(1 <= len(p) <= PARAGRAPH_LEN_MAX for p in paragraphs)
+            and supported_details(headline, paragraphs, batch[index])
         ):
             drafts[index] = {
                 "headline": headline,
@@ -176,7 +177,6 @@ def drafts_from_chat(
     key: str,
     request: dict,
     *,
-    provider: str,
     session: requests.Session | None = None,
 ) -> tuple[dict[int, dict], str]:
     """Send an editorial request to a single provider and parse the result."""

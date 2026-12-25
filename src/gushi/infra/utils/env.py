@@ -14,11 +14,11 @@ def get_env(key: str, default: str = "", required: bool = False) -> str:
     Returns:
         去除首尾空白后的字符串，缺省时返回 default。
     """
-    raw = os.getenv(key, default)
+    raw = os.getenv(key)
     if raw is None:
         if required:
             raise RuntimeError(f"Required environment variable {key} is not set")
-        return ""
+        raw = default
     return raw.strip()
 
 

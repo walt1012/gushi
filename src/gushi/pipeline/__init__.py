@@ -458,7 +458,7 @@ def _reread(candidate):
 
 def _replay(path: Path, day):
     previous = json.loads((path / "edition.json").read_text(encoding="utf-8"))
-    if previous["date"] != day.isoformat() or previous["demo"]:
+    if previous.get("date") != day.isoformat() or previous.get("demo", False):
         raise ValueError("Redrafting requires a live edition from today.")
     candidates = json.loads((path / "candidates.json").read_text(encoding="utf-8"))
     with ThreadPoolExecutor(max_workers=6) as pool:

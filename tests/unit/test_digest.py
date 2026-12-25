@@ -17,9 +17,10 @@ from gushi.infra.providers import (
     OPENROUTER_ENDPOINT,
     QianfanProvider,
 )
+from gushi.models.drafts import supported_details
 from gushi.models.leads import editorial_pool, model_candidates
 from gushi.pipeline import main
-from gushi.services.editorial import prepare_drafts, supported_details
+from gushi.services.editorial import prepare_drafts
 from gushi.services.news_discovery import news_queries
 
 DAY = date(2026, 12, 16)

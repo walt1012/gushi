@@ -66,43 +66,13 @@ def editorial_models(gemini_key: str, openrouter_key: str, kilo_key: str):
         if not key:
             continue
         if name == "Google AI Studio":
-            for model in DEFAULT_GEMINI_MODELS:
+            for model in configured_models(get_env("GEMINI_MODELS"), DEFAULT_GEMINI_MODELS):
                 yield name, endpoint, key, model, None
         else:
             efforts = dict(model_specs)
             env_key = "KILO_MODELS" if name == "Kilo" else "OPENROUTER_MODELS"
             for model in configured_models(get_env(env_key), efforts):
                 yield name, endpoint, key, model, efforts.get(model)
-
-
-def supported_details(headline: str, paragraphs: list[str], report: dict) -> bool:
-    source = report["headline"] + " " + report["body"]
-    output = " ".join([headline, *paragraphs])
-    number = r"\d+(?:\.\d+)?"
-    if set(re.findall(number, output)) - set(re.findall(number, source)):
-        return False
-    if any(
-        term in output and term not in source
-        for term in ("\u96ea\u591c", "\u6df1\u591c", "\u51cc\u6668", "\u6628\u665a", "\u4eca\u6668")
-    ):
-        return False
-    for name in re.findall(r"[\u4e00-\u9fff]{2}(?:\u9547|\u4e61|\u8857\u9053)", output):
-        if name.endswith(
-            (
-                "\u57ce\u4e61",
-                "\u5bb6\u4e61",
-                "\u8fd4\u4e61",
-                "\u4e0b\u4e61",
-                "\u8001\u4e61",
-                "\u540c\u4e61",
-                "\u57ce\u9547",
-                "\u4e61\u9547",
-            )
-        ):
-            continue
-        if name not in source:
-            return False
-    return True
 
 
 def _build_batch(
@@ -160,7 +130,6 @@ def _build_payload(
     endpoint: str,
     effort: str | None,
     data: list[dict] | dict,
-    provider: str,
     prompt_batch: str,
 ) -> dict:
     """Build the API request payload for a single editorial call."""
@@ -178,7 +147,6 @@ def _build_payload(
 
 def _apply_draft_result(
     drafts: dict[int, dict],
-    batch: dict[int, dict],
     index: int,
     draft: dict,
     provider: str,
@@ -287,19 +255,17 @@ def prepare_drafts(
                 data = {"already_covered": seen_stories.headlines, "candidates": data}
             else:
                 prompt_batch = prompt
-            payload = _build_payload(request, model, endpoint, effort, data, provider, prompt_batch)
+            payload = _build_payload(request, model, endpoint, effort, data, prompt_batch)
             drafts_from_chat_result, status = editorial_client.drafts_from_chat(
                 batch_slice,
                 endpoint,
                 key,
                 payload,
-                provider=provider,
             )
             attempts.append(f"- {provider} · `{model}` · {status}")
             for index, draft in drafts_from_chat_result.items():
                 needed, titles, excluded, repeated = _apply_draft_result(
                     best,
-                    batch,
                     index,
                     draft,
                     provider,
@@ -312,7 +278,8 @@ def prepare_drafts(
                     excluded,
                     repeated,
                 )
-                provider_added = True
+                if index in best:
+                    provider_added = True
             if best and needed <= 0:
                 break
         if provider_added or (best and needed <= 0):

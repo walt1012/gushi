@@ -50,12 +50,17 @@ def post_with_activity(
         forced to ``True``.
     """
     kwargs["stream"] = True
-    kwargs["timeout"] = (connect_timeout, max_total)
+    # The socket read timeout enforces the idle window; max_total is enforced
+    # by the chunk loop below while data keeps flowing.
+    kwargs["timeout"] = (connect_timeout, idle_timeout)
 
     start = monotonic()
     last_activity = start
 
-    response = session.post(url, **kwargs)
+    try:
+        response = session.post(url, **kwargs)
+    except requests.Timeout as error:
+        raise ActivityTimeout(str(error)) from error
 
     # Immediate error responses: don't wait for a body.
     status_code = getattr(response, "status_code", 0)

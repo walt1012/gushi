@@ -82,7 +82,7 @@ def _add_result(results: dict, row: dict[str, Any], day: date) -> None:
         row["source"] = "抖音"
     elif row["source"] == "无":
         row["source"] = host
-    row.update(channel=channel_name, feed="Qianfan " + channel_name, detail="search_snippet")
+    row.update(channel=channel_name, feed="搜索 " + channel_name, detail="search_snippet")
     results.setdefault(row["url"], row)
 
 

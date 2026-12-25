@@ -8,6 +8,7 @@ fixed IP that can be whitelisted.
 import argparse
 import hashlib
 import json
+import random
 import sys
 import time
 from pathlib import Path
@@ -17,7 +18,17 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 from gushi.infra.utils.logging import get_logger
 from gushi.infra.utils.wechat import WeChatProxyClient
 
+COVERS_DIR = Path(__file__).resolve().parent.parent / "assets" / "covers"
 logger = get_logger("wechat_draft")
+
+
+def _random_cover() -> Path:
+    covers = [
+        path for path in COVERS_DIR.iterdir() if path.suffix.lower() in {".jpg", ".jpeg", ".png"}
+    ]
+    if not covers:
+        raise RuntimeError(f"No cover images found in {COVERS_DIR}")
+    return random.choice(covers)
 
 
 def create_draft(
@@ -58,6 +69,10 @@ def create_draft(
     if not healthy:
         logger.warning("Proxy health check failed after 3 attempts, proceeding anyway")
 
+    cover_media_id = client.upload_media(str(_random_cover()))
+    if not cover_media_id:
+        raise RuntimeError("Cover upload did not return a media_id")
+
     # Create draft with retry on transient failure.
     result = None
     last_error = None
@@ -66,6 +81,7 @@ def create_draft(
             result = client.create_draft(
                 edition["title"],
                 edition["content"],
+                cover_media_id=cover_media_id,
             )
             break
         except Exception as error:

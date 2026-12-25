@@ -39,15 +39,14 @@ class EditorialOutputLimitTests(unittest.TestCase):
         )
 
         requests = [
-            (call.kwargs["provider"], call.args[1], call.args[3]["max_tokens"])
-            for call in drafts_from_chat.call_args_list
+            (call.args[1], call.args[3]["max_tokens"]) for call in drafts_from_chat.call_args_list
         ]
         self.assertEqual(
             requests,
             [
-                ("Kilo", KILO_ENDPOINT, 40000),
-                ("Google AI Studio", GEMINI_ENDPOINT, 40000),
-                ("OpenRouter", OPENROUTER_ENDPOINT, 40000),
+                (KILO_ENDPOINT, 40000),
+                (GEMINI_ENDPOINT, 40000),
+                (OPENROUTER_ENDPOINT, 40000),
             ],
         )
 

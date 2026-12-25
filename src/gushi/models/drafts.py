@@ -15,6 +15,37 @@ class Draft:
     model: str
 
 
+def supported_details(headline: str, paragraphs: list[str], report: dict) -> bool:
+    """Reject drafts that introduce numbers or place names absent from the source."""
+    source = report["headline"] + " " + report["body"]
+    output = " ".join([headline, *paragraphs])
+    number = r"\d+(?:\.\d+)?"
+    if set(re.findall(number, output)) - set(re.findall(number, source)):
+        return False
+    if any(
+        term in output and term not in source
+        for term in ("\u96ea\u591c", "\u6df1\u591c", "\u51cc\u6668", "\u6628\u665a", "\u4eca\u6668")
+    ):
+        return False
+    for name in re.findall(r"[\u4e00-\u9fff]{2}(?:\u9547|\u4e61|\u8857\u9053)", output):
+        if name.endswith(
+            (
+                "\u57ce\u4e61",
+                "\u5bb6\u4e61",
+                "\u8fd4\u4e61",
+                "\u4e0b\u4e61",
+                "\u8001\u4e61",
+                "\u540c\u4e61",
+                "\u57ce\u9547",
+                "\u4e61\u9547",
+            )
+        ):
+            continue
+        if name not in source:
+            return False
+    return True
+
+
 def clean_draft_copy(text: str, source: str) -> str:
     """Clean model-generated draft copy: fix quotes, drop registration boilerplate."""
 
@@ -31,4 +62,4 @@ def clean_draft_copy(text: str, source: str) -> str:
     ).strip()
 
 
-__all__ = ["Draft", "clean_draft_copy"]
+__all__ = ["Draft", "clean_draft_copy", "supported_details"]
