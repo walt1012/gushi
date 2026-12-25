@@ -44,7 +44,7 @@ EDITORIAL_PER_REQUEST_TOTAL_SECONDS = 600
 # ===== Provider-level configuration =====
 # Shared by all providers and business request paths.
 CONNECT_TIMEOUT = 5
-IDLE_TIMEOUT = 10
+IDLE_TIMEOUT = 300
 TIMEOUT_FAILURE_THRESHOLD = 3
 
 # Rate-limit backoff (seconds) for 429 / transient failures on free APIs
