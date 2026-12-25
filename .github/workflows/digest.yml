@@ -23,6 +23,7 @@ jobs:
       entries: ${{ steps.issue.outputs.entries }}
       history: ${{ steps.issue.outputs.history }}
       editorial_failed: ${{ steps.issue.outputs.editorial_failed }}
+      failure_reason: ${{ steps.issue.outputs.failure_reason }}
     steps:
       - uses: actions/checkout@v6
         with:
@@ -58,7 +59,22 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         shell: bash
         run: |
-          python scripts/digest.py --story-history story-history.json
+          set -euo pipefail
+          LOG="$RUNNER_TEMP/build-digest.log"
+          if ! python scripts/digest.py --story-history story-history.json 2>&1 | tee "$LOG"; then
+            {
+              echo "failure_reason=Digest build failed before outputs were written"
+            } >> "$GITHUB_OUTPUT"
+            {
+              echo "## Gushi Life - build failed"
+              echo ""
+              echo "The digest build failed before producing edition artifacts. Last log lines:"
+              echo '```'
+              tail -n 40 "$LOG"
+              echo '```'
+            } >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
           python - <<'PY'
           import json
           import os
@@ -71,6 +87,7 @@ jobs:
               print(f"entries={edition['entries']}", file=output)
               print(f"history={str(edition['history']).lower()}", file=output)
               print(f"editorial_failed={str(edition['editorial_failed']).lower()}", file=output)
+              print("failure_reason=", file=output)
           history = "ready" if edition["history"] else "missing"
           with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as summary:
               print(f"## Gushi Life - {edition['date']}\n", file=summary)
@@ -124,7 +141,9 @@ jobs:
       message: |
         The daily build did not produce a publishable edition. WeChat draft sync was blocked.
 
-        [Open the failed run](${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}) and check the Step Summary and review.md. Check API keys, quotas, and lead normalization before retrying.
+        Reason: ${{ needs.build.outputs.failure_reason || 'Editorial providers were exhausted or the build failed after digest generation.' }}
+
+        [Open the failed run](${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}) and check the Step Summary. Check API keys, quotas, and lead normalization before retrying.
 
   draft:
     name: Sync to WeChat draft box

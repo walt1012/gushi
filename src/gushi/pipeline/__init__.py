@@ -296,12 +296,7 @@ def build_edition(options, now) -> EditionResult:
     # Any failure here aborts the build (no silent fallback to raw leads).
     if leads:
         before = len(leads)
-        normalized = normalize_leads(leads)
-        if not normalized:
-            raise RuntimeError(
-                "Lead normalization failed: Cloudflare and Kilo returned no usable leads"
-            )
-        leads = normalized
+        leads = normalize_leads(leads)
         logger.info(
             "Normalize phase · %d leads in · %d leads out",
             before,

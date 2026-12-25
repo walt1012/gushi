@@ -1,0 +1,75 @@
+"""End-to-end pipeline output tests with mocked network phases."""
+
+import json
+import unittest
+from datetime import datetime
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from types import SimpleNamespace
+from unittest.mock import patch
+
+from gushi.infra.config import CHINA
+from gushi.pipeline import _write_outputs, build_edition
+from gushi.services.on_this_day import HistoryEvent
+
+DAY = datetime(2026, 12, 16, 7, 0, tzinfo=CHINA)
+LEAD = {
+    "title": "固始县总工会直播招聘",
+    "url": "https://example.org/news/1",
+    "published_on": "2026-12-15",
+    "text": "固始县总工会举行线上招聘会，54家企业提供1365个岗位，求职者可以在直播间咨询工资、工作地点和招聘要求，活动将持续三天。",
+    "host": "example.org",
+    "source": "Example",
+    "feed": "搜索 web",
+    "channel": "web",
+    "detail": "article_read",
+}
+DRAFT = {
+    "headline": "县总工会举办线上招聘会",
+    "paragraphs": ["固始县总工会举行线上招聘会，54家企业提供1365个岗位。"],
+    "evidence": "54家企业提供1365个岗位",
+    "provider": "Kilo",
+    "model": "test-model",
+}
+
+
+class PipelineOutputTests(unittest.TestCase):
+    def test_build_and_write_outputs_happy_path(self):
+        with TemporaryDirectory() as directory:
+            options = SimpleNamespace(out=Path(directory), redraft=None, story_history=None)
+            with (
+                patch("gushi.pipeline.load_sources", return_value=[]),
+                patch(
+                    "gushi.pipeline._run_search_phase",
+                    return_value=(
+                        [("Test feed", "Fetched · 1 links · 1 leads")],
+                        [LEAD],
+                        HistoryEvent(1978, "中美两国政府发表建交公报"),
+                        {"Kilo web": {"calls": 1, "hits": 1, "errors": 0}},
+                    ),
+                ),
+                patch("gushi.pipeline.normalize_leads", side_effect=lambda leads: leads),
+                patch(
+                    "gushi.pipeline.prepare_drafts",
+                    return_value=({0: DRAFT}, "ok"),
+                ),
+            ):
+                edition = build_edition(options, DAY)
+
+            self.assertEqual([item.title for item in edition.items], [DRAFT["headline"]])
+            self.assertFalse(edition.editorial_failed)
+
+            _write_outputs(edition, DAY)
+
+            out = options.out
+            for name in ("preview.html", "wechat.html", "review.md", "candidates.json"):
+                self.assertTrue((out / name).is_file(), name)
+            self.assertTrue((out / "cover.jpg").is_file())
+            edition_json = json.loads((out / "edition.json").read_text(encoding="utf-8"))
+            self.assertEqual(edition_json["entries"], 1)
+            self.assertIn("cover", edition_json)
+            self.assertIn(DRAFT["headline"], (out / "preview.html").read_text(encoding="utf-8"))
+
+
+if __name__ == "__main__":
+    unittest.main()

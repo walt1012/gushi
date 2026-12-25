@@ -19,11 +19,11 @@ from gushi.infra.config import (
 )
 from gushi.infra.utils import (
     ActivityTimeout,
-    RateLimiter,
     clean,
     post_with_activity,
     public_url,
 )
+from gushi.infra.utils.ratelimit import shared_rate_limiter
 
 
 class Provider(Protocol):
@@ -69,11 +69,15 @@ class BaseProvider:
         self.last_error = ""
         self.session = requests.Session()
         self.model_index = 0
-        # Per-endpoint rate limiter (free-tier RPM quotas)
-        self._rate_limiter = RateLimiter(
+        # Process-wide per-endpoint rate limiter (shared with editorial calls)
+        self._rate_limiter = shared_rate_limiter(
+            self._limiter_key(),
             max_rpm=int(self.RATE_LIMIT["max_rpm"]),
             min_interval=float(self.RATE_LIMIT["min_interval"]),
         )
+
+    def _limiter_key(self) -> str:
+        return self.ENDPOINT or self.__class__.__name__
 
     def _rate_limiter_acquire(self) -> None:
         """Sleep if needed to stay under the endpoint's RPM quota."""
@@ -238,20 +242,26 @@ class BaseProvider:
             "User-Agent": USER_AGENT,
         }
 
-        for attempt in range(self.MAX_RETRIES + 1):
+        total_attempts = self.MAX_RETRIES + 1
+        attempt_errors: list[str] = []
+        for attempt in range(total_attempts):
             started = monotonic()
             results = self._execute_post(channel, payload, headers, started, stats, parse_success)
             if results:
                 return results
+            if self.last_error:
+                attempt_errors.append(f"attempt {attempt + 1}/{total_attempts}: {self.last_error}")
             if self.stopped:
-                return []
+                break
             if attempt < self.MAX_RETRIES:
                 sleep(
                     RATE_LIMIT_BACKOFF[min(max(self.failures - 1, 0), len(RATE_LIMIT_BACKOFF) - 1)]
                 )
                 continue
             self._next_model()
-            return []
+            break
+        if attempt_errors:
+            self.last_error = " | ".join(attempt_errors)
         return []
 
     def _rate_limit_check(self, channel: str, stats: dict) -> bool:
@@ -298,11 +308,11 @@ class BaseProvider:
                 return []
             response.raise_for_status()
             return parse_success(response, channel, started, stats)
-        except ActivityTimeout:
-            self._handle_timeout(channel, started, stats)
+        except ActivityTimeout as error:
+            self._handle_timeout(channel, started, stats, str(error) or "activity timeout")
             return []
-        except requests.Timeout:
-            self._handle_timeout(channel, started, stats)
+        except requests.Timeout as error:
+            self._handle_timeout(channel, started, stats, f"HTTP timeout: {error}")
             return []
         except (
             requests.RequestException,
@@ -338,8 +348,10 @@ class BaseProvider:
         stats["errors"] = stats.get("errors", 0) + 1
         self._rate_limiter_record(success=False)
 
-    def _handle_timeout(self, channel: str, started: float, stats: dict) -> None:
-        self.last_error = f"timed out (idle {IDLE_TIMEOUT:g}s, total {self.max_total:g}s)"
+    def _handle_timeout(
+        self, channel: str, started: float, stats: dict, reason: str = "timeout"
+    ) -> None:
+        self.last_error = f"timeout: {reason}"
         self.failures += 1
         stats["errors"] = stats.get("errors", 0) + 1
         self._rate_limiter_record(success=False)

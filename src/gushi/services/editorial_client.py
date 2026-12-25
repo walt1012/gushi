@@ -28,28 +28,23 @@ from gushi.infra.utils import (
     post_with_activity,
     story_title_key,
 )
+from gushi.infra.utils.ratelimit import reset_shared_rate_limiters, shared_rate_limiter
 from gushi.models.drafts import clean_draft_copy, supported_details
-
-# Per-endpoint rate limiter cache for editorial (draft) API calls.
-_EDITORIAL_RATE_LIMITERS: dict[str, RateLimiter] = {}
 
 
 def reset_rate_limiters() -> None:
     """Reset all per-endpoint rate limiters (for testing)."""
-    _EDITORIAL_RATE_LIMITERS.clear()
+    reset_shared_rate_limiters()
 
 
 def _get_rate_limiter(endpoint: str) -> RateLimiter:
-    """Return (creating if needed) a per-endpoint rate limiter."""
-    limiter = _EDITORIAL_RATE_LIMITERS.get(endpoint)
-    if limiter is None:
-        cfg = rate_limit_for(endpoint)
-        limiter = RateLimiter(
-            max_rpm=int(cfg["max_rpm"]),
-            min_interval=float(cfg["min_interval"]),
-        )
-        _EDITORIAL_RATE_LIMITERS[endpoint] = limiter
-    return limiter
+    """Return the process-wide rate limiter for an endpoint."""
+    cfg = rate_limit_for(endpoint)
+    return shared_rate_limiter(
+        endpoint,
+        max_rpm=int(cfg["max_rpm"]),
+        min_interval=float(cfg["min_interval"]),
+    )
 
 
 def _strip_code_fences(content: str | None) -> str:

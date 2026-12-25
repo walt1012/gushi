@@ -77,13 +77,12 @@ def post_with_activity(
     try:
         iterator = response.iter_content(chunk_size=8192)
         for chunk in iterator:
-            if chunk:
-                chunks.append(chunk)
-                last_activity = monotonic()
-
             now = monotonic()
-            if now - last_activity > idle_timeout:
-                raise ActivityTimeout(f"idle for {idle_timeout}s")
+            if chunk:
+                if now - last_activity > idle_timeout:
+                    raise ActivityTimeout(f"idle for {idle_timeout}s")
+                chunks.append(chunk)
+                last_activity = now
             if now - start > max_total:
                 raise ActivityTimeout(f"total limit {max_total}s")
     except ActivityTimeout:

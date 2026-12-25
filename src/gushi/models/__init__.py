@@ -1,7 +1,7 @@
 """Data models for Gushi Life."""
 
 from gushi.infra.utils import story_title_key
-from gushi.models.drafts import Draft, clean_draft_copy
+from gushi.models.drafts import clean_draft_copy
 from gushi.models.leads import candidate_text, editorial_pool, model_candidates
 from gushi.models.notices import (
     Notice,
@@ -24,7 +24,6 @@ __all__ = [
     "candidate_text",
     "model_candidates",
     "editorial_pool",
-    "Draft",
     "clean_draft_copy",
     "story_title_key",
 ]

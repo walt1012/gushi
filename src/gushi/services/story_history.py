@@ -107,22 +107,25 @@ def restore(day: date, branch: str) -> list[dict]:
     api = f"repos/{repository}/actions"
     by_date: dict[str, list[dict]] = {}
 
-    runs_raw = gh(
-        "run",
-        "list",
-        "--workflow",
-        "digest.yml",
-        "--branch",
-        branch,
-        "--status",
-        "success",
-        "--created",
-        f">={day - timedelta(days=HISTORY_WINDOW_DAYS + 1)}",
-        "--limit",
-        "100",
-        "--json",
-        "databaseId,event,createdAt",
-    )
+    try:
+        runs_raw = gh(
+            "run",
+            "list",
+            "--workflow",
+            "digest.yml",
+            "--branch",
+            branch,
+            "--status",
+            "success",
+            "--created",
+            f">={day - timedelta(days=HISTORY_WINDOW_DAYS + 1)}",
+            "--limit",
+            "100",
+            "--json",
+            "databaseId,event,createdAt",
+        )
+    except (subprocess.CalledProcessError, subprocess.TimeoutExpired) as error:
+        raise DigestError(f"Failed to list workflow runs: {error}") from error
     try:
         runs = json.loads(runs_raw)
     except json.JSONDecodeError as error:
@@ -144,7 +147,13 @@ def restore(day: date, branch: str) -> list[dict]:
         try:
             artifacts_raw = gh("api", f"{api}/runs/{run_id}/artifacts?per_page=100")
             artifacts = json.loads(artifacts_raw).get("artifacts", [])
-        except (json.JSONDecodeError, KeyError, TypeError):
+        except (
+            json.JSONDecodeError,
+            KeyError,
+            TypeError,
+            subprocess.CalledProcessError,
+            subprocess.TimeoutExpired,
+        ):
             continue
         available = [a for a in artifacts if not a.get("expired")]
         for prefix in ("gushi-stories-", "gushi-digest-"):
@@ -176,7 +185,11 @@ def restore(day: date, branch: str) -> list[dict]:
                 ):
                     continue
                 by_date[date_str] = legacy_records(edition, members.get("candidates.json", []))
-            except DigestError:
+            except (
+                DigestError,
+                subprocess.CalledProcessError,
+                subprocess.TimeoutExpired,
+            ):
                 continue
 
     return [row for rows in by_date.values() for row in rows]

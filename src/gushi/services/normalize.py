@@ -41,9 +41,9 @@ def _try_normalize(provider, prompt: str) -> list[dict]:
         logger.warning("Normalize %s failed: %s: %s", name, type(error).__name__, error)
         return []
     if results:
-        logger.info("Normalize %s · %d leads", name, len(results))
+        logger.info("Normalize · %s · %d leads", name, len(results))
         return results
-    logger.warning("Normalize %s failed: %s", name, provider.last_error or "no usable leads")
+    logger.warning("Normalize · %s · failed: %s", name, provider.last_error or "no usable leads")
     return []
 
 
@@ -103,21 +103,26 @@ def normalize_leads(leads: list[dict]) -> list[dict]:
 
     prompt = NORMALIZE_PROMPT.format(leads_json=json.dumps(leads, ensure_ascii=False, indent=2))
 
-    results: list[dict] = []
+    providers: list[tuple[str, object]] = []
     if cloudflare_key:
-        results = _normalize_with(
-            CloudflareProvider(
-                cloudflare_key,
-                get_env("CLOUDFLARE_ACCOUNT_ID"),
-                max_total=NORMALIZE_MAX_TOTAL_SECONDS,
-            ),
-            prompt,
+        providers.append(
+            (
+                "Cloudflare",
+                CloudflareProvider(
+                    cloudflare_key,
+                    get_env("CLOUDFLARE_ACCOUNT_ID"),
+                    max_total=NORMALIZE_MAX_TOTAL_SECONDS,
+                ),
+            )
         )
-    if not results and kilo_key:
-        results = _normalize_with(
-            KiloProvider(kilo_key, max_total=NORMALIZE_MAX_TOTAL_SECONDS), prompt
-        )
-    if not results:
-        return []
+    if kilo_key:
+        providers.append(("Kilo", KiloProvider(kilo_key, max_total=NORMALIZE_MAX_TOTAL_SECONDS)))
 
-    return _merge_results(results, leads)
+    failures: list[str] = []
+    for name, provider in providers:
+        results = _normalize_with(provider, prompt)
+        if results:
+            return _merge_results(results, leads)
+        failures.append(f"{name}: {provider.last_error or 'no usable leads'}")
+
+    raise RuntimeError("Lead normalization failed: " + " | ".join(failures))

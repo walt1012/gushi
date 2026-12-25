@@ -16,9 +16,29 @@ Usage::
 
 from __future__ import annotations
 
+from threading import Lock
 from time import monotonic
 
 from gushi.infra.config import MAX_RETRY_AFTER_SECONDS, RATE_LIMIT_BACKOFF
+
+_SHARED_LIMITERS: dict[str, RateLimiter] = {}
+_SHARED_LOCK = Lock()
+
+
+def shared_rate_limiter(key: str, max_rpm: int, min_interval: float = 0.0) -> RateLimiter:
+    """Return a process-wide rate limiter for ``key`` (created on first use)."""
+    with _SHARED_LOCK:
+        limiter = _SHARED_LIMITERS.get(key)
+        if limiter is None:
+            limiter = RateLimiter(max_rpm=max_rpm, min_interval=min_interval)
+            _SHARED_LIMITERS[key] = limiter
+        return limiter
+
+
+def reset_shared_rate_limiters() -> None:
+    """Clear all shared rate limiters (for testing)."""
+    with _SHARED_LOCK:
+        _SHARED_LIMITERS.clear()
 
 
 class RateLimiter:

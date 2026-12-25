@@ -7,7 +7,7 @@ Gushi Life collects local news from Gushi County and assembles about seven short
 Gushi Life gathers Gushi County-related reports from multiple channels every day:
 
 - **Fixed sources**: Local news feeds configured in `assets/sources.json` (county news, finance, government procurement, national and provincial outlets), collecting reports from the past seven days with a publication date and article text.
-- **Baidu Qianfan Search**: Covers the open web, public WeChat articles on `mp.weixin.qq.com`, and public Douyin pages on `douyin.com`. Two rotating topics each day, with social leads triggering up to two follow-up web searches. When Qianfan is unavailable, failed queries are batched into a merged search call on Kilo or OpenRouter.
+- **Baidu Qianfan Search**: Covers the open web, public WeChat articles on `mp.weixin.qq.com`, and public Douyin pages on `douyin.com`. Two rotating topics each day, with social leads triggering up to two follow-up topics combined into one web search. When Qianfan is unavailable, failed queries are batched into a merged search call on Kilo or OpenRouter.
 - **On This Day**: Groq generates candidate events for the current month and day, with Kilo as a fallback. The pipeline randomly selects one candidate and displays its year and event.
 
 Each provider has its own free-tier rate limit and a cap of 16 calls / 180 seconds per build. A typical build sends about four news queries, one follow-up query, and one history query.
@@ -33,6 +33,10 @@ Each build produces the following files, downloadable from the Action run's Arti
 - **review.md**: Review notes listing source links, excerpts, and editorial decisions.
 - **candidates.json**: Candidate list recording the source and selected model for each candidate.
 - **cover.jpg** and **edition.json**: Used for WeChat draft sync.
+
+## Covers
+
+`assets/covers.json` contains `rotation` (the fixed cover pool), `weeks` (week start date to filenames), `weekly_photos` (metadata for the latest weekly batch), and `demo` (local sample metadata). `scripts/update_covers.py` downloads new covers atomically and replaces only weekly files; it keeps rotation files and never deletes existing covers when downloads fail.
 
 ## Workflows
 

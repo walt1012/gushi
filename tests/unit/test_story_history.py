@@ -1,6 +1,7 @@
 """Regression tests for the story archive and repeat filtering."""
 
 import json
+import subprocess
 import unittest
 from datetime import date, timedelta
 from io import BytesIO
@@ -122,3 +123,24 @@ class StoryTests(unittest.TestCase):
         self.assertEqual(restore(DAY, "main"), [ROW])
         self.assertIn("success", gh.call_args_list[0].args[0])
         self.assertIn("main", gh.call_args_list[0].args[0])
+
+    @patch.dict("os.environ", {"GITHUB_REPOSITORY": "example/news"})
+    @patch("gushi.services.story_history.subprocess.check_output")
+    def test_restore_continues_after_single_run_api_failure(self, gh):
+        def zipped(name, data):
+            stream = BytesIO()
+            with ZipFile(stream, "w") as archive:
+                archive.writestr(name, json.dumps(data))
+            return stream.getvalue()
+
+        runs = [
+            {"databaseId": 2, "event": "workflow_dispatch", "createdAt": "2026-12-12T01:00:00Z"},
+            {"databaseId": 1, "event": "workflow_dispatch", "createdAt": "2026-12-11T01:00:00Z"},
+        ]
+        gh.side_effect = [
+            json.dumps(runs),
+            subprocess.CalledProcessError(1, ["gh"]),
+            json.dumps({"artifacts": [{"id": 11, "name": "gushi-stories-1-1", "expired": False}]}),
+            zipped(FILENAME, [ROW]),
+        ]
+        self.assertEqual(restore(DAY, "main"), [ROW])

@@ -3,16 +3,6 @@
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass
-
-
-@dataclass
-class Draft:
-    headline: str
-    paragraphs: list[str]
-    evidence: str
-    provider: str
-    model: str
 
 
 def supported_details(headline: str, paragraphs: list[str], report: dict) -> bool:
@@ -62,4 +52,4 @@ def clean_draft_copy(text: str, source: str) -> str:
     ).strip()
 
 
-__all__ = ["Draft", "clean_draft_copy", "supported_details"]
+__all__ = ["clean_draft_copy", "supported_details"]
