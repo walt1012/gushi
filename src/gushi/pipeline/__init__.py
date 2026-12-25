@@ -66,7 +66,7 @@ class EditionResult:
     checks: list
     leads: list
     problems: list
-    history: any
+    history: HistoryEvent | None
     cover: dict
     headline: str
     article: str
@@ -80,6 +80,7 @@ class EditionResult:
     model_status: str
     audit: list
     out_dir: Path
+    redraft: Path | None = None
 
 
 def review_text(checks, leads, problems, model_status, drafts, selected, candidates, excluded):
@@ -146,7 +147,7 @@ def _close_sessions(providers):
             p.session.close()
 
 
-def _run_search_phase(options, now, seen_stories, problems, fixed_sources):
+def _run_search_phase(options, now, problems, fixed_sources):
     checks, leads = [], []
     history = DEMO_HISTORY
     search_stats = {}
@@ -185,11 +186,7 @@ def _run_search_phase(options, now, seen_stories, problems, fixed_sources):
                     fallback_on_empty=False,
                     merged_search_prompt=MERGED_SEARCH_PROMPT,
                 )
-                try:
-                    leads = find_news(news_search, now.date())
-                except Exception as error:
-                    problems.append(f"News search failed: {type(error).__name__}")
-                    leads = []
+                leads = find_news(news_search, now.date())
         finally:
             _close_sessions([qianfan_news, groq, kilo, openrouter])
 
@@ -238,7 +235,7 @@ def _collect_search_stats(qianfan_news, groq, kilo, openrouter):
     return search_stats
 
 
-def _run_editorial_phase(leads, items, now, seen_stories, options):
+def _run_editorial_phase(leads, items, now, seen_stories):
     indices = model_candidates(leads, items, seen_stories, today=now.date())
     candidates = list(indices)
     pool = editorial_pool(leads, indices)
@@ -258,9 +255,7 @@ def _run_editorial_phase(leads, items, now, seen_stories, options):
 def build_edition(options, now) -> EditionResult:
     fixed_sources = load_sources()
     items, problems, seen_stories, prior, skipped_notices, records = _load_confirmed(options, now)
-    checks, leads, history, search_stats = _run_search_phase(
-        options, now, seen_stories, problems, fixed_sources
-    )
+    checks, leads, history, search_stats = _run_search_phase(options, now, problems, fixed_sources)
     total_hits = sum(s.get("hits", 0) for s in search_stats.values())
     total_errors = sum(s.get("errors", 0) for s in search_stats.values())
     logger.info(
@@ -287,9 +282,7 @@ def build_edition(options, now) -> EditionResult:
     if not leads and not items:
         raise RuntimeError("No leads or confirmed notices available for editorial drafting")
 
-    drafts, model_status, pool, candidates = _run_editorial_phase(
-        leads, items, now, seen_stories, options
-    )
+    drafts, model_status, pool, candidates = _run_editorial_phase(leads, items, now, seen_stories)
     logger.info(
         "Editorial phase · %d candidates · %d pool · %d drafts",
         len(candidates),
@@ -359,6 +352,7 @@ def build_edition(options, now) -> EditionResult:
         model_status=model_status,
         audit=audit,
         out_dir=options.out,
+        redraft=options.redraft,
     )
 
 
@@ -511,7 +505,6 @@ def main():
         now = datetime.combine(day, time.min, CHINA)
 
     edition = build_edition(options, now)
-    edition.redraft = options.redraft
     _write_outputs(edition, now)
 
 

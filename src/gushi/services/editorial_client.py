@@ -25,13 +25,10 @@ from gushi.infra.utils import (
     ActivityTimeout,
     RateLimiter,
     clean,
-    get_logger,
     post_with_activity,
     story_title_key,
 )
 from gushi.models.drafts import clean_draft_copy
-
-logger = get_logger("editorial_client")
 
 # Per-endpoint rate limiter cache for editorial (draft) API calls.
 _EDITORIAL_RATE_LIMITERS: dict[str, RateLimiter] = {}
@@ -123,6 +120,7 @@ def _parse_draft_response(
         error_code = reply["error"].get("code")
         detail = f" ({error_code})" if type(error_code) is int else ""
         return {}, f"API error{detail}"
+    choice = {}
     try:
         choice = reply["choices"][0]
         message = choice["message"]
@@ -138,7 +136,6 @@ def _parse_draft_response(
     except (IndexError, KeyError, TypeError, ValueError, AttributeError, StopIteration) as error:
         if choice.get("finish_reason") == "length":
             return {}, "Output limit reached"
-        logger.warning("Draft response parse failed: %s", type(error).__name__)
         return {}, f"Response parse error: {type(error).__name__}"
     drafts = {}
     for row in returned:

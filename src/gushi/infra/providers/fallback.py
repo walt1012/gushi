@@ -84,7 +84,6 @@ class FallbackSearch:
             if results:
                 return results
 
-        self._log_all_failed(pending)
         return []
 
     def reports(self) -> list[tuple[str, str]]:
@@ -93,14 +92,3 @@ class FallbackSearch:
             if fallback is not None:
                 reports.extend(fallback.reports())
         return reports
-
-    def _log_all_failed(self, pending: list[tuple[str, str]]) -> None:
-        """Log when all fallbacks fail for merged search."""
-        import logging
-
-        logger = logging.getLogger("gushi.fallback")
-        logger.warning(
-            "fallback | merged | all_failed | pending_queries=%d | fallbacks=%d",
-            len(pending),
-            len(self.fallbacks),
-        )

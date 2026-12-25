@@ -33,7 +33,7 @@ def report(title, url, text, published="2026-12-15"):
     }
 
 
-@patch("gushi.models.drafts.requests.post")
+@patch("gushi.services.editorial_client.requests.post")
 class EditorialProviderTests(unittest.TestCase):
     def setUp(self):
         from gushi.models.drafts import reset_rate_limiters

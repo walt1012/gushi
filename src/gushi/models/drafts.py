@@ -12,10 +12,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 
-import requests
-
 from gushi.infra.config import DEFAULT_GEMINI_MODELS
-from gushi.infra.utils import post_with_activity
 
 
 @dataclass
@@ -66,6 +63,4 @@ __all__ = [
     "supported_details",
     "clean_draft_copy",
     "reset_rate_limiters",
-    "requests",
-    "post_with_activity",
 ]

@@ -24,7 +24,6 @@ from gushi.infra.utils import (
     ActivityTimeout,
     RateLimiter,
     clean,
-    get_logger,
     post_with_activity,
     public_url,
 )
@@ -51,7 +50,9 @@ class SearchProvider(Protocol):
     stats: dict[str, dict[str, int]]
     session: requests.Session
 
-    def query(self, channel: str, query: str) -> list[dict[str, Any]]: ...
+    def query(
+        self, channel: str, query: str, system_prompt: str | None = None
+    ) -> list[dict[str, Any]]: ...
     def reports(self) -> list[tuple[str, str]]: ...
 
 
@@ -87,7 +88,6 @@ class BaseSearch:
             max_rpm=int(rl_cfg["max_rpm"]),
             min_interval=float(rl_cfg["min_interval"]),
         )
-        self.logger = get_logger(self.PROVIDER_NAME or self.__class__.__name__)
 
     def _rate_limiter_acquire(self) -> None:
         """Sleep if needed to stay under the endpoint's RPM quota."""
@@ -126,18 +126,6 @@ class BaseSearch:
         """Extract content from response. Subclasses can override for non-OpenAI APIs."""
         data = response.json()
         return data.get("choices", [{}])[0].get("message", {}).get("content", "{}")
-
-    def _log_error(self, channel: str, error: Exception, elapsed: float, body: str) -> None:
-        """Unified error logging. Disabled here; pipeline layer owns all logging."""
-        return
-
-    def _log_info(self, channel: str, detail: str, elapsed: float) -> None:
-        """Unified info logging. Disabled here; pipeline layer owns all logging."""
-        return
-
-    def _log_timeout(self, channel: str, failures: int) -> None:
-        """Unified timeout logging. Disabled here; pipeline layer owns all logging."""
-        return
 
     def _parse_history_results(self, content: str | dict | Any) -> list[dict[str, Any]]:
         try:
@@ -330,7 +318,6 @@ class BaseSearch:
     def _handle_timeout(self, channel: str, started: float, stats: dict) -> None:
         self.failures += 1
         stats["errors"] = stats.get("errors", 0) + 1
-        self._log_timeout(channel, self.failures)
         self._rate_limiter_record(success=False)
         self.stopped |= self.failures >= self.TIMEOUT_FAILURE_THRESHOLD
 

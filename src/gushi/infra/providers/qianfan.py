@@ -87,8 +87,6 @@ class Search(BaseSearch):
             stats["hits"] = stats.get("hits", 0) + len(results)
             self.failures = 0
             self._rate_limiter_record(success=True)
-            elapsed = monotonic() - started
-            self._log_info(channel, f"{len(results)} hits", elapsed)
             return results
 
         headers = {"Authorization": f"Bearer {self.key}"}

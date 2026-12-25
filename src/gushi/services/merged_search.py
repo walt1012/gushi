@@ -5,15 +5,13 @@ request, saving free-tier API quota.  This is business logic (batching
 strategy, prompt selection, result parsing), not provider infrastructure.
 
 The provider passed in must expose: ``session``, ``ENDPOINT``, ``key``,
-``_rate_limiter``, ``_rate_limiter_acquire()``, ``_rate_limiter_record()``,
-``_log_info()``, ``_log_error()``.
+``_rate_limiter``, ``_rate_limiter_acquire()``, ``_rate_limiter_record()``.
 """
 
 from __future__ import annotations
 
 import json
 import re
-from time import monotonic
 from typing import Any
 from urllib.parse import urlsplit
 
@@ -82,7 +80,6 @@ class MergedSearchService:
             ],
         }
 
-        started = monotonic()
         try:
             response = post_with_activity(
                 self.provider.session,
@@ -97,44 +94,27 @@ class MergedSearchService:
                 idle_timeout=MERGED_SEARCH_IDLE_TIMEOUT_SECONDS,
                 connect_timeout=MERGED_SEARCH_CONNECT_TIMEOUT,
             )
-            should_continue, error = check_response_status(
-                response, self.provider._rate_limiter_record
-            )
+            should_continue, _ = check_response_status(response, self.provider._rate_limiter_record)
             if not should_continue:
                 self.stopped = True
                 self.failures += 1
                 stats["errors"] += 1
-                if "429" in (error or ""):
-                    pass  # 429 already implies stop
                 return []
             response.raise_for_status()
             content = self.provider._parse_response(response)
             results = self._parse_merged_results(content, queries)
             stats["hits"] += len(results)
             self.failures = 0
-            elapsed = monotonic() - started
-            self.provider._log_info("merged", f"{len(results)} hits", elapsed)
             return results
-        except ActivityTimeout as error:
+        except ActivityTimeout:
             self.failures += 1
             stats["errors"] += 1
             self.provider._rate_limiter_record(success=False)
-            elapsed = monotonic() - started
-            self.provider._log_error("merged", error, elapsed, "")
             return []
-        except (requests.RequestException, ValueError, KeyError, IndexError) as error:
+        except (requests.RequestException, ValueError, KeyError, IndexError):
             self.failures += 1
             stats["errors"] += 1
             self.provider._rate_limiter_record(success=False)
-            elapsed = monotonic() - started
-            response = getattr(error, "response", None)
-            body = ""
-            if response is not None:
-                try:
-                    body = response.text[:300]
-                except Exception:
-                    body = "<unreadable>"
-            self.provider._log_error("merged", error, elapsed, body)
             return []
 
     def reports(self) -> list[tuple[str, str]]:
