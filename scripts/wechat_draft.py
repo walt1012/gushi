@@ -96,6 +96,9 @@ def create_draft(
                 edition["title"],
                 edition["content"],
                 cover_media_id=cover_media_id,
+                author="walt1012",
+                need_open_comment=True,
+                only_fans_can_comment=False,
             )
             break
         except Exception as error:

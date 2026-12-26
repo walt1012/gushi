@@ -40,6 +40,27 @@ class WeChatProxyClientTests(unittest.TestCase):
             with self.assertRaises(RuntimeError):
                 client.upload_media(str(path))
 
+    @patch("gushi.infra.utils.wechat.requests.post")
+    def test_create_draft_sends_author_and_comment_fields(self, post):
+        response = Mock()
+        response.json.return_value = {"media_id": "draft-1"}
+        post.return_value = response
+        client = WeChatProxyClient("https://proxy.example", "secret-token")
+
+        client.create_draft(
+            "标题",
+            "<p>正文</p>",
+            cover_media_id="cover-1",
+            author="walt1012",
+            need_open_comment=True,
+            only_fans_can_comment=False,
+        )
+
+        payload = post.call_args.kwargs["json"]
+        self.assertEqual(payload["author"], "walt1012")
+        self.assertEqual(payload["need_open_comment"], 1)
+        self.assertEqual(payload["only_fans_can_comment"], 0)
+
 
 if __name__ == "__main__":
     unittest.main()

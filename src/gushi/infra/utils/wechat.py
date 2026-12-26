@@ -40,7 +40,13 @@ class WeChatProxyClient:
         return result.get("media_id") or None
 
     def create_draft(
-        self, title: str, content: str, cover_media_id: str | None = None
+        self,
+        title: str,
+        content: str,
+        cover_media_id: str | None = None,
+        author: str | None = None,
+        need_open_comment: bool | None = None,
+        only_fans_can_comment: bool | None = None,
     ) -> dict[str, Any]:
         """Create a WeChat draft via proxy."""
         payload: dict[str, Any] = {
@@ -49,6 +55,12 @@ class WeChatProxyClient:
         }
         if cover_media_id:
             payload["cover_media_id"] = cover_media_id
+        if author:
+            payload["author"] = author
+        if need_open_comment is not None:
+            payload["need_open_comment"] = 1 if need_open_comment else 0
+        if only_fans_can_comment is not None:
+            payload["only_fans_can_comment"] = 1 if only_fans_can_comment else 0
         headers = {"Content-Type": "application/json; charset=utf-8", **self._headers()}
         url = self._make_url("draft")
 
