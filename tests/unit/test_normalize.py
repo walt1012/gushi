@@ -44,6 +44,15 @@ class NormalizeMergeTests(unittest.TestCase):
         merged = _merge_results([], [lead])
         self.assertEqual(merged, [lead])
 
+    def test_missing_standard_fields_are_filled(self):
+        merged = _merge_results(
+            [{"url": "https://mp.weixin.qq.com/s/abc", "title": "标题", "text": "正文"}],
+            [],
+        )
+        self.assertEqual(merged[0]["channel"], "wechat")
+        self.assertEqual(merged[0]["host"], "mp.weixin.qq.com")
+        self.assertEqual(merged[0]["detail"], "search_snippet")
+
 
 if __name__ == "__main__":
     unittest.main()

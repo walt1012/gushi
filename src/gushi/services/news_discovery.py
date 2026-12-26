@@ -22,8 +22,9 @@ from gushi.services.fetch import article_page
 SEARCH_SYSTEM_PROMPT = """你是一个专注于河南省固始县本地新闻的中文搜索引擎。
 当前日期是 {current_date}。
 用户会给出一个查询词，请返回 JSON 格式的搜索结果数组。
-每个结果必须包含 url、title、snippet、published_on 四个字段。
-published_on 是文章发布日期，格式为 YYYY-MM-DD；无法确定时使用当前日期 {current_date}。
+每个结果必须包含 url、title、snippet、published_on、source 五个字段。
+published_on 是文章发布日期，格式为 YYYY-MM-DD；无法确定时留空，不要编造。
+source 是发布网站或公众号名称，无法确定时留空。
 url 必须是真实可访问的 HTTPS 链接，不要编造不存在的网址。
 title 和 snippet 必须是中文，与固始县相关。
 {site_hint}
@@ -52,23 +53,31 @@ def read_report(row: dict[str, Any], session: requests.Session | None = None) ->
     text, metadata = article_page(row["url"], session)
     if metadata.get("account") and row["channel"] == "wechat":
         row["source"] = metadata["account"]
+    if metadata.get("published_on") and not row.get("published_on"):
+        row["published_on"] = metadata["published_on"]
     if len(text) < 70 or not LOCAL.search(text + row["title"]):
         return
     if len(grams(text) & grams(row["text"] + row["title"])) < 10:
         return
     start = max(0, text.find("固始") - 450) if "固始" not in row["title"] else 0
-    row["text"] = text[start : start + 2200]
+    # Capture the full article body here; downstream phases decide how much to show.
+    row["text"] = text[start:]
     row["detail"] = "article_read"
 
 
 def _add_result(results: dict, row: dict[str, Any], day: date) -> None:
-    """Validate and register a single search result into ``results`` keyed by URL."""
-    try:
-        posted = date.fromisoformat(row["published_on"])
-    except ValueError:
+    """Register a search result; keep incomplete dates for normalization to fill."""
+    posted = None
+    if row.get("published_on"):
+        try:
+            posted = date.fromisoformat(row["published_on"])
+        except (TypeError, ValueError):
+            posted = None
+    if posted and not day - timedelta(days=6) <= posted <= day:
         return
+    row["published_on"] = posted.isoformat() if posted else ""
     title, text, host = row["title"], row["text"], row["host"]
-    if not day - timedelta(days=6) <= posted <= day or not title or not LOCAL.search(title + text):
+    if not title or not LOCAL.search(title + text):
         return
     if (
         NOISE.search(title)

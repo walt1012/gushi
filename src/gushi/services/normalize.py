@@ -6,24 +6,27 @@ This keeps the pipeline free of hand-coded field normalization logic.
 """
 
 import json
+from urllib.parse import urlsplit
 
 from gushi.infra.config import NORMALIZE_MAX_TOTAL_SECONDS
 from gushi.infra.providers import CloudflareProvider, KiloProvider
-from gushi.infra.utils import canonical_url
+from gushi.infra.utils import canonical_url, channel_for
 from gushi.infra.utils.env import get_env
 
-NORMALIZE_PROMPT = """你是一个新闻线索整理助手。用户会给你一些原始的新闻线索（可能包含标题、正文片段、来源、发布时间等，但格式不统一，有些字段可能缺失）。
+NORMALIZE_PROMPT = """你是一个新闻线索整理助手。用户会给你一些原始的新闻线索（可能包含标题、完整正文、片段、来源、发布时间、域名等，但格式不统一，有些字段可能缺失）。
 
-请将每条线索整理为结构化JSON数组，每项包含以下字段，所有字段都必须保留，不能丢弃：
-- url: 原始链接
-- title: 标题（简洁，中文）
-- text: 正文摘要（100-300字）
-- published_on: 发布日期（YYYY-MM-DD，如果无法确定则留空字符串）
-- source: 来源名称（原样保留）
-- feed: 来源栏目/频道（原样保留）
-- detail: 详情类型（article_read / search_snippet，原样保留）
+上游搜索阶段的目标是尽量完整地捕捉信息；你的职责是理解这些信息，把它标准化为下游统一字段，并在有依据时补全缺失字段：
+- url: 规范化的唯一原文链接
+- title: 简洁准确的中文标题
+- text: 保留完整正文或充分的内容摘要，不要缩写原文
+- published_on: 发布日期 YYYY-MM-DD；根据正文、标题或来源信息推断，无法确定才留空
+- source: 发布网站、媒体或公众号名称；根据域名、正文或页面信息补全
+- feed: 来源栏目/频道
+- detail: 原文读取状态，article_read 或 search_snippet
+- channel: 渠道，web / wechat / douyin；根据域名和来源判断
+- host: 链接域名
 
-只输出JSON数组，不要Markdown代码块。如果某条线索无法整理，跳过它。
+要求：不要编造不存在的事实；不要丢弃线索，只有完全无法整理的才跳过。只输出JSON数组，不要Markdown代码块。
 
 请整理以下线索：
 {leads_json}"""
@@ -66,6 +69,12 @@ def _merge_results(results: list[dict], leads: list[dict]) -> list[dict]:
                 row["text"] = original["text"]
             if not row.get("title"):
                 row["title"] = original.get("title", "")
+        host = row.get("host") or (urlsplit(row["url"]).hostname or "")
+        row["host"] = host
+        row["channel"] = row.get("channel") or channel_for(host)
+        row["source"] = row.get("source") or host
+        row["feed"] = row.get("feed") or f"搜索 {row['channel']}"
+        row["detail"] = row.get("detail") or "search_snippet"
         merged.append(row)
     for key, original in originals.items():
         if key not in seen:

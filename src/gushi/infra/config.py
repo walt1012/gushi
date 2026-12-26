@@ -32,6 +32,8 @@ MERGED_SEARCH_TOTAL_SECONDS = 300
 
 # History events (On This Day)
 HISTORY_MAX_TOTAL_SECONDS = 60
+
+# Story deduplication across recent editions
 HISTORY_WINDOW_DAYS = 30
 
 # Lead normalization

@@ -41,6 +41,38 @@ def _wechat_account(page: BeautifulSoup) -> str:
     return clean(match.group(1)) if match else ""
 
 
+def _first_date(value: str) -> str:
+    match = re.search(r"(\d{4})[-/年](\d{1,2})[-/月](\d{1,2})", value or "")
+    if not match:
+        return ""
+    year, month, day = (int(part) for part in match.groups())
+    if not (1990 <= year <= 2100 and 1 <= month <= 12 and 1 <= day <= 31):
+        return ""
+    return f"{year:04d}-{month:02d}-{day:02d}"
+
+
+def _published_date(page: BeautifulSoup) -> str:
+    for attributes in (
+        {"property": "article:published_time"},
+        {"property": "og:article:published_time"},
+        {"name": "publishdate"},
+        {"name": "PubDate"},
+        {"name": "date"},
+    ):
+        tag = page.find("meta", attrs=attributes)
+        if tag and (date_text := _first_date(str(tag.get("content", "")))):
+            return date_text
+    for selector in ("#publish_time", ".publish_time", ".rich_media_meta_text"):
+        node = page.select_one(selector)
+        if node and (date_text := _first_date(node.get_text(" ", strip=True))):
+            return date_text
+    raw = str(page)
+    match = re.search(r'publish_time\s*[:=]\s*["\']([^"\']+)["\']', raw)
+    if match and (date_text := _first_date(match.group(1))):
+        return date_text
+    return ""
+
+
 def article_page(url: str, session: requests.Session | None = None) -> tuple[str, dict[str, str]]:
     """Fetch public HTML and return (body text, metadata)."""
     if not public_url(url):
@@ -80,6 +112,8 @@ def article_page(url: str, session: requests.Session | None = None) -> tuple[str
             account = _wechat_account(page)
             if account:
                 metadata["account"] = account
+        if published_on := _published_date(page):
+            metadata["published_on"] = published_on
         for node in page.select("script, style, nav, footer, aside, noscript, form"):
             node.decompose()
         content = page.select_one(
