@@ -12,12 +12,13 @@ from __future__ import annotations
 
 import json
 import re
+from datetime import datetime
 from typing import Any
 from urllib.parse import urlsplit
 
 import requests
 
-from gushi.infra.config import CONNECT_TIMEOUT, MERGED_SEARCH_TOTAL_SECONDS
+from gushi.infra.config import CHINA, CONNECT_TIMEOUT, MERGED_SEARCH_TOTAL_SECONDS
 from gushi.infra.providers.base import (
     USER_AGENT,
     check_response_status,
@@ -29,7 +30,8 @@ from gushi.infra.utils import ActivityTimeout, post_with_activity
 # Business prompt for merged multi-intent search.
 MERGED_SEARCH_PROMPT = """你是一个专注于河南省固始县本地新闻的中文搜索引擎。
 用户会给出多个查询方面，请每个方面返回 2-3 条搜索结果。
-每个结果必须包含 url、title、snippet、category 四个字段。
+每个结果必须包含 url、title、snippet、published_on、source、category 字段。
+published_on 是文章发布日期，格式为 YYYY-MM-DD；无法确定时请根据搜索上下文估算最近日期。
 url 必须是真实可访问的 HTTPS 链接，不要编造不存在的网址。
 title 和 snippet 必须是中文，与固始县相关。
 category 是查询所属的方面，如 招聘就业、教育学校、便民活动等。
@@ -81,45 +83,61 @@ class MergedSearchService:
             ],
         }
 
-        try:
-            response = post_with_activity(
-                self.provider.session,
-                self.provider.ENDPOINT,
-                json=payload,
-                headers={
-                    "Authorization": f"Bearer {self.provider.key}",
-                    "User-Agent": USER_AGENT,
-                },
-                allow_redirects=False,
-                max_total=MERGED_SEARCH_TOTAL_SECONDS,
-                connect_timeout=CONNECT_TIMEOUT,
-            )
-            should_continue, _ = check_response_status(response, self.provider._rate_limiter_record)
-            if not should_continue:
-                self.provider.stopped = True
+        total_attempts = getattr(self.provider, "MAX_RETRIES", 0) + 1
+        for attempt in range(total_attempts):
+            status_code = 0
+            try:
+                response = post_with_activity(
+                    self.provider.session,
+                    self.provider.ENDPOINT,
+                    json=payload,
+                    headers={
+                        "Authorization": f"Bearer {self.provider.key}",
+                        "User-Agent": USER_AGENT,
+                    },
+                    allow_redirects=False,
+                    max_total=MERGED_SEARCH_TOTAL_SECONDS,
+                    connect_timeout=CONNECT_TIMEOUT,
+                )
+                status_code = getattr(response, "status_code", 0)
+                should_continue, error = check_response_status(
+                    response, self.provider._rate_limiter_record
+                )
+                if not should_continue:
+                    self.provider.failures += 1
+                    self.failures += 1
+                    stats["errors"] += 1
+                    self.provider.last_error = error or f"HTTP {status_code}"
+                    if attempt < total_attempts - 1:
+                        self.provider._rate_limiter_acquire()
+                        continue
+                    if status_code == 429 or status_code in (401, 403):
+                        self.provider.stopped = True
+                    return []
+                response.raise_for_status()
+                content = self.provider._parse_response(response)
+                results = self._parse_merged_results(content, queries)
+                stats["hits"] += len(results)
+                self.provider.failures = 0
+                self.failures = 0
+                return results
+            except ActivityTimeout:
                 self.provider.failures += 1
                 self.failures += 1
                 stats["errors"] += 1
-                return []
-            response.raise_for_status()
-            content = self.provider._parse_response(response)
-            results = self._parse_merged_results(content, queries)
-            stats["hits"] += len(results)
-            self.provider.failures = 0
-            self.failures = 0
-            return results
-        except ActivityTimeout:
-            self.provider.failures += 1
-            self.failures += 1
-            stats["errors"] += 1
-            self.provider._rate_limiter_record(success=False)
+                self.provider._rate_limiter_record(success=False)
+            except (requests.RequestException, ValueError, KeyError, IndexError, TypeError):
+                self.provider.failures += 1
+                self.failures += 1
+                stats["errors"] += 1
+                self.provider._rate_limiter_record(success=False)
+            if attempt < total_attempts - 1:
+                self.provider._rate_limiter_acquire()
+                continue
+            if status_code == 429:
+                self.provider.stopped = True
             return []
-        except (requests.RequestException, ValueError, KeyError, IndexError, TypeError):
-            self.provider.failures += 1
-            self.failures += 1
-            stats["errors"] += 1
-            self.provider._rate_limiter_record(success=False)
-            return []
+        return []
 
     def reports(self) -> list[tuple[str, str]]:
         provider_name = self.provider.PROVIDER_NAME or self.provider.__class__.__name__
@@ -172,6 +190,9 @@ class MergedSearchService:
                     channel = c
                     break
 
+            published_on = clean(item.get("published_on"))[:10]
+            if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", published_on):
+                published_on = str(datetime.now(CHINA).date())
             results.append(
                 {
                     "url": url,
@@ -179,7 +200,7 @@ class MergedSearchService:
                     "source": clean(item.get("source")) or host,
                     "title": clean(item.get("title"))[:140],
                     "text": clean(item.get("snippet"))[:500],
-                    "published_on": clean(item.get("published_on"))[:10],
+                    "published_on": published_on,
                     "channel": channel,
                 }
             )

@@ -16,13 +16,14 @@ from gushi.infra.config import LOCAL_PATTERN as LOCAL
 from gushi.infra.config import NOISE_PATTERN as NOISE
 from gushi.infra.config import SITES
 from gushi.infra.utils import channel_for, grams
-from gushi.services.fetch import article_body
+from gushi.services.fetch import article_page
 
 # Business prompt for LLM-based search fallback providers.
 SEARCH_SYSTEM_PROMPT = """你是一个专注于河南省固始县本地新闻的中文搜索引擎。
 当前日期是 {current_date}。
 用户会给出一个查询词，请返回 JSON 格式的搜索结果数组。
-每个结果必须包含 url、title、snippet 三个字段。
+每个结果必须包含 url、title、snippet、published_on 四个字段。
+published_on 是文章发布日期，格式为 YYYY-MM-DD；无法确定时使用当前日期 {current_date}。
 url 必须是真实可访问的 HTTPS 链接，不要编造不存在的网址。
 title 和 snippet 必须是中文，与固始县相关。
 {site_hint}
@@ -48,7 +49,9 @@ def news_queries(day: date):
 def read_report(row: dict[str, Any], session: requests.Session | None = None) -> None:
     if row["channel"] == "douyin":
         return
-    text = article_body(row["url"], session)
+    text, metadata = article_page(row["url"], session)
+    if metadata.get("account") and row["channel"] == "wechat":
+        row["source"] = metadata["account"]
     if len(text) < 70 or not LOCAL.search(text + row["title"]):
         return
     if len(grams(text) & grams(row["text"] + row["title"])) < 10:
@@ -77,9 +80,11 @@ def _add_result(results: dict, row: dict[str, Any], day: date) -> None:
         return
     channel_name = channel_for(host)
     if channel_name == "wechat":
-        row["source"] = "微信公众号"
+        if not row.get("source") or row["source"] in {"无", "微信公众号"}:
+            row["source"] = "微信公众号"
     elif channel_name == "douyin":
-        row["source"] = "抖音"
+        if not row.get("source") or row["source"] in {"无", "抖音"}:
+            row["source"] = "抖音"
     elif row["source"] == "无":
         row["source"] = host
     row.update(channel=channel_name, feed="搜索 " + channel_name, detail="search_snippet")

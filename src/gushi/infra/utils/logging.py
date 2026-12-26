@@ -1,8 +1,8 @@
-"""统一日志入口，避免分散的 print 与 os.getenv 日志开关。
+"""Unified logging entry point.
 
-提供按环境变量 ``GUSHI_LOG_LEVEL`` 控制的结构化日志，默认 INFO。
-所有模块应通过本模块获取 logger，统一输出格式：
-``<level> <name> | <channel> | <event> | ...``
+All application logs go through this module. The format is
+``<time> <level> <name> | <message>`` and the pipeline emits one line per
+business stage. Log level is controlled by ``GUSHI_LOG_LEVEL`` (default INFO).
 """
 
 from __future__ import annotations
@@ -14,7 +14,7 @@ _DEFAULT_FORMAT = "%(asctime)s %(levelname)s %(name)s | %(message)s"
 
 
 def get_logger(name: str) -> logging.Logger:
-    """返回名为 ``gushi.<name>`` 的 logger，按环境变量设置级别。"""
+    """Return the ``gushi.<name>`` logger configured with the shared formatter."""
     logger = logging.getLogger(f"gushi.{name}")
     if not logger.handlers:
         level_name = os.getenv("GUSHI_LOG_LEVEL", "INFO").upper()

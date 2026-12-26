@@ -1,14 +1,11 @@
 """WeChat API client for draft and media operations."""
 
-import logging
 import mimetypes
 import os
 from typing import Any
 from urllib.parse import urlsplit
 
 import requests
-
-logger = logging.getLogger("wechat_client")
 
 
 class WeChatProxyClient:
@@ -40,12 +37,7 @@ class WeChatProxyClient:
             raise RuntimeError(
                 f"WeChat upload error {result.get('errcode')}: {result.get('errmsg')}"
             )
-        media_id = result.get("media_id")
-        if not media_id:
-            logger.warning("Cover upload returned no media_id: %s", result)
-            return None
-        logger.info("Cover uploaded: media_id=%s", media_id)
-        return media_id
+        return result.get("media_id") or None
 
     def create_draft(
         self, title: str, content: str, cover_media_id: str | None = None
@@ -68,7 +60,6 @@ class WeChatProxyClient:
         if result.get("errcode", 0) != 0:
             raise RuntimeError(f"WeChat API error {result.get('errcode')}: {result.get('errmsg')}")
 
-        logger.info("Proxy draft result: %s", result)
         return result
 
     def health_check(self) -> bool:
@@ -78,6 +69,5 @@ class WeChatProxyClient:
         try:
             resp = requests.get(health_url, timeout=30)
             return resp.status_code == 200
-        except requests.RequestException as exc:
-            logger.warning("Proxy health check failed: %s", exc)
+        except requests.RequestException:
             return False

@@ -11,9 +11,6 @@ from gushi.infra.config import NORMALIZE_MAX_TOTAL_SECONDS
 from gushi.infra.providers import CloudflareProvider, KiloProvider
 from gushi.infra.utils import canonical_url
 from gushi.infra.utils.env import get_env
-from gushi.infra.utils.logging import get_logger
-
-logger = get_logger("normalize")
 
 NORMALIZE_PROMPT = """你是一个新闻线索整理助手。用户会给你一些原始的新闻线索（可能包含标题、正文片段、来源、发布时间等，但格式不统一，有些字段可能缺失）。
 
@@ -34,11 +31,7 @@ NORMALIZE_PROMPT = """你是一个新闻线索整理助手。用户会给你一�
 
 def _try_normalize(provider, prompt: str) -> list[dict]:
     """Ask a single provider to normalize leads; return [] on any failure."""
-    name = provider.PROVIDER_NAME or provider.__class__.__name__
-    results = provider.query("web", prompt)
-    if results:
-        logger.info("Normalize · %s · %d leads", name, len(results))
-    return results
+    return provider.query("web", prompt)
 
 
 def _normalize_with(provider, prompt: str) -> list[dict]:
@@ -81,19 +74,19 @@ def _merge_results(results: list[dict], leads: list[dict]) -> list[dict]:
     return merged
 
 
-def normalize_leads(leads: list[dict]) -> list[dict]:
+def normalize_leads(leads: list[dict]) -> tuple[list[dict], str]:
     """Batch-normalize raw leads using Cloudflare LLM, with Kilo fallback.
 
     Tries Cloudflare first; if it fails or returns nothing, tries Kilo.
     Returns the normalized results merged with any original leads that the
-    model omitted, or [] if both providers fail.
+    model omitted, together with the provider that succeeded.
     """
     if not leads:
-        return leads
+        return leads, "skipped"
     cloudflare_key = get_env("CLOUDFLARE_API_KEY")
     kilo_key = get_env("KILO_API_KEY")
     if not cloudflare_key and not kilo_key:
-        return leads
+        return leads, "none"
 
     prompt = NORMALIZE_PROMPT.format(leads_json=json.dumps(leads, ensure_ascii=False, indent=2))
 
@@ -116,7 +109,7 @@ def normalize_leads(leads: list[dict]) -> list[dict]:
     for name, provider in providers:
         results = _normalize_with(provider, prompt)
         if results:
-            return _merge_results(results, leads)
+            return _merge_results(results, leads), name
         failures.append(f"{name}: {provider.last_error or 'no usable leads'}")
 
     raise RuntimeError("Lead normalization failed: " + " | ".join(failures))

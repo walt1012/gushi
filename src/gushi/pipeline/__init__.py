@@ -15,7 +15,6 @@ from bs4 import BeautifulSoup
 
 from gushi.infra.config import (
     CHINA,
-    HISTORY_MAX_TOKENS,
     HISTORY_MAX_TOTAL_SECONDS,
     ISSUE_STORY_TARGET,
     LEAD_DETAIL_LABELS,
@@ -173,10 +172,16 @@ def _run_search_phase(options, now, problems, fixed_sources):
         groq = (
             GroqProvider(
                 get_env("GROQ_API_KEY"),
-                max_tokens=HISTORY_MAX_TOKENS,
                 max_total=HISTORY_MAX_TOTAL_SECONDS,
             )
             if get_env("GROQ_API_KEY")
+            else None
+        )
+        # Keep history and news provider instances separate so a timeout/429
+        # during history search cannot stop the news fallback (and vice versa).
+        history_kilo = (
+            KiloProvider(get_env("KILO_API_KEY"), max_total=HISTORY_MAX_TOTAL_SECONDS)
+            if get_env("KILO_API_KEY")
             else None
         )
 
@@ -188,37 +193,37 @@ def _run_search_phase(options, now, problems, fixed_sources):
                     "No search API key configured (Qianfan, Groq, Kilo, or OpenRouter)."
                 )
             else:
-                if groq and kilo:
+                if groq and history_kilo:
                     history_search = FallbackSearch(
                         groq,
-                        kilo,
+                        history_kilo,
                         fallback_on_empty=True,
                         use_merged=False,
                     )
                 else:
-                    history_search = groq or kilo
+                    history_search = groq or history_kilo
                 if history_search:
                     history = history_event_for(now.date(), history_search)
                     if hasattr(history_search, "flush_merged"):
                         history_search.flush_merged()
 
-                # Qianfan 优先，失败才 fallback 到 kilo/openrouter
+                # Qianfan 优先，空结果或失败才 fallback 到 kilo/openrouter
                 news_search = FallbackSearch(
                     qianfan_news,
                     kilo,
                     openrouter,
-                    fallback_on_empty=False,
+                    fallback_on_empty=True,
                     merged_search_prompt=MERGED_SEARCH_PROMPT,
                 )
                 leads = find_news(news_search, now.date())
         finally:
-            _close_sessions([qianfan_news, groq, kilo, openrouter])
+            _close_sessions([qianfan_news, groq, kilo, openrouter, history_kilo])
 
         if history_search:
             checks.extend(history_search.reports())
         if news_search:
             checks.extend(news_search.reports())
-        search_stats = _collect_search_stats(qianfan_news, groq, kilo, openrouter)
+        search_stats = _collect_search_stats(qianfan_news, groq, kilo, openrouter, history_kilo)
 
         # Collect from fixed HTTP sources (sources.json) and merge with
         # LLM-search leads so both feed the same downstream editorial pipeline.
@@ -247,13 +252,14 @@ def _run_search_phase(options, now, problems, fixed_sources):
     return checks, leads, history, search_stats
 
 
-def _collect_search_stats(qianfan_news, groq, kilo, openrouter):
+def _collect_search_stats(qianfan_news, groq, kilo, openrouter, history_kilo=None):
     search_stats = {}
     for provider, label in (
         (qianfan_news, "Qianfan news"),
         (groq, "Groq"),
         (kilo, "Kilo"),
         (openrouter, "OpenRouter"),
+        (history_kilo, "Kilo history"),
     ):
         if provider is None:
             continue
@@ -279,17 +285,43 @@ def _run_editorial_phase(leads, items, now, seen_stories):
     return drafts, model_status, pool, candidates
 
 
+def _stage(name: str, func, *args, **kwargs):
+    """Run a pipeline stage, logging its traceback exactly once on failure."""
+    try:
+        return func(*args, **kwargs)
+    except Exception as error:
+        try:
+            error._stage_logged = True
+        except Exception:
+            pass
+        logger.exception("%s phase | failed", name)
+        raise
+
+
+def _search_summary(checks, search_stats) -> str:
+    parts = [
+        f"{label}(calls={stats.get('calls', 0)} hits={stats.get('hits', 0)} "
+        f"errors={stats.get('errors', 0)})"
+        for label, stats in search_stats.items()
+    ]
+    parts.extend(f"{name}({status})" for name, status in checks)
+    return "; ".join(parts) if parts else "no sources"
+
+
 def build_edition(options, now) -> EditionResult:
     fixed_sources = load_sources()
     items, problems, seen_stories, prior, skipped_notices, records = _load_confirmed(options, now)
-    checks, leads, history, search_stats = _run_search_phase(options, now, problems, fixed_sources)
+    checks, leads, history, search_stats = _stage(
+        "Search", _run_search_phase, options, now, problems, fixed_sources
+    )
     total_hits = sum(s.get("hits", 0) for s in search_stats.values())
     total_errors = sum(s.get("errors", 0) for s in search_stats.values())
     logger.info(
-        "Search phase · %d leads · %d hits · %d errors",
+        "Search phase | leads=%d hits=%d errors=%d | %s",
         len(leads),
         total_hits,
         total_errors,
+        _search_summary(checks, search_stats),
     )
 
     # Normalize all leads via Cloudflare LLM + Kilo fallback so downstream
@@ -297,11 +329,12 @@ def build_edition(options, now) -> EditionResult:
     # Any failure here aborts the build (no silent fallback to raw leads).
     if leads:
         before = len(leads)
-        leads = normalize_leads(leads)
+        leads, used_provider = _stage("Normalize", normalize_leads, leads)
         logger.info(
-            "Normalize phase · %d leads in · %d leads out",
+            "Normalize phase | leads_in=%d leads_out=%d provider=%s",
             before,
             len(leads),
+            used_provider,
         )
 
     # Require at least some input to the editorial phase; an empty edition
@@ -309,12 +342,19 @@ def build_edition(options, now) -> EditionResult:
     if not leads and not items:
         raise RuntimeError("No leads or confirmed notices available for editorial drafting")
 
-    drafts, model_status, pool, candidates = _run_editorial_phase(leads, items, now, seen_stories)
+    drafts, model_status, pool, candidates = _stage(
+        "Editorial", _run_editorial_phase, leads, items, now, seen_stories
+    )
+    provider_counts = Counter(draft["provider"] for draft in drafts.values())
+    draft_summary = " ".join(f"{p}={c}" for p, c in provider_counts.items()) or "none"
+    if not drafts:
+        draft_summary += " | " + " ".join(model_status.split())
     logger.info(
-        "Editorial phase · %d candidates · %d pool · %d drafts",
+        "Editorial phase | candidates=%d pool=%d drafts=%d | %s",
         len(candidates),
         len(pool),
         len(drafts),
+        draft_summary,
     )
     model_items, selected = draft_stories(
         leads, drafts, items, seen_stories=seen_stories, day=now.date()
@@ -460,17 +500,13 @@ def _write_outputs(edition: EditionResult, now: datetime):
     )
 
     logger.info(
-        "Edition %s · %d stories (%d model drafts) · %d candidates · %d leads",
+        "Edition phase | date=%s stories=%d model_drafts=%d candidates=%d leads=%d",
         now.date(),
         len(edition.items),
         len(edition.model_items),
         len(edition.candidates),
         len(edition.leads),
     )
-    for provider, count in edition.providers.items():
-        logger.info("Drafts by %s · %d", provider, count)
-    for name, status in edition.checks:
-        logger.info("%s · %s", name, status)
 
 
 MIN_LEAD_TEXT_LEN = 45
@@ -544,8 +580,13 @@ def main():
         day = options.date
         now = datetime.combine(day, time.min, CHINA)
 
-    edition = build_edition(options, now)
-    _write_outputs(edition, now)
+    try:
+        edition = build_edition(options, now)
+        _stage("Write outputs", _write_outputs, edition, now)
+    except Exception as error:
+        if not getattr(error, "_stage_logged", False):
+            logger.exception("Pipeline phase | failed")
+        raise SystemExit(1) from None
 
 
 if __name__ == "__main__":

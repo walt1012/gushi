@@ -105,18 +105,18 @@ def download_image(url: str, dest: Path) -> bool:
     }
     tmp_path: Path | None = None
     try:
-        resp = requests.get(url, headers=headers, timeout=30, stream=True)
-        resp.raise_for_status()
-        content_type = resp.headers.get("Content-Type", "")
-        if content_type and not content_type.lower().startswith("image/"):
-            print(f"Download skipped (not an image, {content_type}): {url}")
-            return False
-        fd, tmp_name = tempfile.mkstemp(dir=str(dest.parent), prefix=".cover-", suffix=".part")
-        tmp_path = Path(tmp_name)
-        with os.fdopen(fd, "wb") as f:
-            for chunk in resp.iter_content(chunk_size=8192):
-                if chunk:
-                    f.write(chunk)
+        with requests.get(url, headers=headers, timeout=30, stream=True) as resp:
+            resp.raise_for_status()
+            content_type = resp.headers.get("Content-Type", "")
+            if content_type and not content_type.lower().startswith("image/"):
+                print(f"Download skipped (not an image, {content_type}): {url}")
+                return False
+            fd, tmp_name = tempfile.mkstemp(dir=str(dest.parent), prefix=".cover-", suffix=".part")
+            tmp_path = Path(tmp_name)
+            with os.fdopen(fd, "wb") as f:
+                for chunk in resp.iter_content(chunk_size=8192):
+                    if chunk:
+                        f.write(chunk)
         tmp_path.replace(dest)
         return True
     except Exception as e:

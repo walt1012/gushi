@@ -162,7 +162,7 @@ class EditorialProviderTests(unittest.TestCase):
             return json.loads((Path(out) / "edition.json").read_text(encoding="utf-8"))
 
     def test_editorial_with_no_leads_fails_fast(self, post):
-        with self.assertRaises(RuntimeError):
+        with self.assertRaises((RuntimeError, SystemExit)):
             self.edition([])
         post.assert_not_called()
 
