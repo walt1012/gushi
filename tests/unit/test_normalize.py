@@ -44,10 +44,29 @@ class NormalizeMergeTests(unittest.TestCase):
         merged = _merge_results([], [lead])
         self.assertEqual(merged, [lead])
 
+    def test_model_invented_urls_are_dropped(self):
+        lead = {
+            "url": "https://example.org/news?id=3",
+            "title": "原标题",
+            "text": "正文内容" * 10,
+            "detail": "search_snippet",
+        }
+        normalized = [
+            {"url": "https://example.org/news?id=3", "title": "标题", "text": "摘要"},
+            {"url": "https://example.org/fabricated", "title": "编造", "text": "编造内容"},
+        ]
+        merged = _merge_results(normalized, [lead])
+        self.assertEqual([row["url"] for row in merged], [lead["url"]])
+
     def test_missing_standard_fields_are_filled(self):
+        lead = {
+            "url": "https://mp.weixin.qq.com/s/abc",
+            "title": "标题",
+            "text": "正文",
+        }
         merged = _merge_results(
-            [{"url": "https://mp.weixin.qq.com/s/abc", "title": "标题", "text": "正文"}],
-            [],
+            [{"url": lead["url"], "title": "标题", "text": "正文"}],
+            [lead],
         )
         self.assertEqual(merged[0]["channel"], "wechat")
         self.assertEqual(merged[0]["host"], "mp.weixin.qq.com")

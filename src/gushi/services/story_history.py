@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import Any
 from zipfile import BadZipFile, ZipFile
 
-from gushi.infra.config import CHINA, HISTORY_WINDOW_DAYS
+from gushi.infra.config import CHINA, STORY_HISTORY_WINDOW_DAYS
 from gushi.infra.utils.exceptions import DigestError
 from gushi.models.story_index import StoryIndex
 
@@ -26,7 +26,7 @@ def previous(records: list[dict[str, Any]], day: Any) -> list[dict[str, Any]]:
         except (ValueError, KeyError, TypeError):
             # 归档数据损坏：跳过该条目，不中断整体重建。
             continue
-        if day - timedelta(days=HISTORY_WINDOW_DAYS) <= day_value < day:
+        if day - timedelta(days=STORY_HISTORY_WINDOW_DAYS) <= day_value < day:
             result.append(r)
     return result
 
@@ -118,7 +118,7 @@ def restore(day: date, branch: str) -> list[dict]:
             "--status",
             "success",
             "--created",
-            f">={day - timedelta(days=HISTORY_WINDOW_DAYS + 1)}",
+            f">={day - timedelta(days=STORY_HISTORY_WINDOW_DAYS + 1)}",
             "--limit",
             "100",
             "--json",

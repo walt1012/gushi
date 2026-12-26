@@ -15,11 +15,11 @@ from typing import Any
 import requests
 
 
-class ActivityTimeout(requests.Timeout):
+class RequestTimeout(requests.Timeout):
     """Raised when the request exceeds its total wall-clock limit."""
 
 
-def post_with_activity(
+def post_with_timeout(
     session: requests.Session,
     url: str,
     *,
@@ -72,8 +72,8 @@ def post_with_activity(
             if chunk:
                 chunks.append(chunk)
             if monotonic() - start > max_total:
-                raise ActivityTimeout(f"total limit {max_total}s")
-    except ActivityTimeout:
+                raise RequestTimeout(f"total limit {max_total}s")
+    except RequestTimeout:
         response.close()
         raise
     except (TypeError, AttributeError):

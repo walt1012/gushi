@@ -25,7 +25,7 @@ from gushi.infra.providers.base import (
     clean,
     public_url,
 )
-from gushi.infra.utils import ActivityTimeout, post_with_activity
+from gushi.infra.utils import RequestTimeout, post_with_timeout
 
 # Business prompt for merged multi-intent search.
 MERGED_SEARCH_PROMPT = """你是一个专注于河南省固始县本地新闻的中文搜索引擎。
@@ -87,7 +87,7 @@ class MergedSearchService:
         for attempt in range(total_attempts):
             status_code = 0
             try:
-                response = post_with_activity(
+                response = post_with_timeout(
                     self.provider.session,
                     self.provider.ENDPOINT,
                     json=payload,
@@ -121,7 +121,7 @@ class MergedSearchService:
                 self.provider.failures = 0
                 self.failures = 0
                 return results
-            except ActivityTimeout:
+            except RequestTimeout:
                 self.provider.failures += 1
                 self.failures += 1
                 stats["errors"] += 1

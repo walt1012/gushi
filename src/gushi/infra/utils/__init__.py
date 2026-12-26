@@ -21,7 +21,7 @@ from gushi.infra.utils.http import (
     story_title_key,
     title_key,
 )
-from gushi.infra.utils.httptimeout import ActivityTimeout, post_with_activity
+from gushi.infra.utils.httptimeout import RequestTimeout, post_with_timeout
 from gushi.infra.utils.logging import get_logger
 from gushi.infra.utils.ratelimit import RateLimiter
 
@@ -45,7 +45,7 @@ __all__ = [
     "grams",
     "local_headline",
     "RateLimiter",
-    "post_with_activity",
-    "ActivityTimeout",
+    "post_with_timeout",
+    "RequestTimeout",
     "get_logger",
 ]

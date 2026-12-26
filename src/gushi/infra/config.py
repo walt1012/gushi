@@ -30,18 +30,18 @@ MIN_PASSAGE_WORDS = 20
 SEARCH_MAX_TOTAL_SECONDS = 120
 MERGED_SEARCH_TOTAL_SECONDS = 300
 
-# History events (On This Day)
-HISTORY_MAX_TOTAL_SECONDS = 60
+# On This Day history event
+ON_THIS_DAY_MAX_TOTAL_SECONDS = 60
 
 # Story deduplication across recent editions
-HISTORY_WINDOW_DAYS = 30
+STORY_HISTORY_WINDOW_DAYS = 30
 
 # Lead normalization
-NORMALIZE_MAX_TOTAL_SECONDS = 600
+NORMALIZE_MAX_TOTAL_SECONDS = 900
 
 # Editorial drafting
 EDITORIAL_MAX_TOKENS = 40000
-EDITORIAL_PER_REQUEST_TOTAL_SECONDS = 600
+EDITORIAL_PER_REQUEST_TOTAL_SECONDS = 900
 
 # ===== Provider-level configuration =====
 # Shared by all providers and business request paths.

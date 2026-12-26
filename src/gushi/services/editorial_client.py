@@ -21,10 +21,10 @@ from gushi.infra.config import (
 from gushi.infra.providers import rate_limit_for
 from gushi.infra.providers.base import check_response_status
 from gushi.infra.utils import (
-    ActivityTimeout,
     RateLimiter,
+    RequestTimeout,
     clean,
-    post_with_activity,
+    post_with_timeout,
     story_title_key,
 )
 from gushi.infra.utils.ratelimit import reset_shared_rate_limiters, shared_rate_limiter
@@ -77,7 +77,7 @@ def _send_draft_request(
     if limiter_wait > 0:
         sleep(limiter_wait)
     try:
-        response = post_with_activity(
+        response = post_with_timeout(
             http_session,
             endpoint,
             headers={"Authorization": f"Bearer {key}"},
@@ -86,7 +86,7 @@ def _send_draft_request(
             max_total=EDITORIAL_PER_REQUEST_TOTAL_SECONDS,
             connect_timeout=CONNECT_TIMEOUT,
         )
-    except ActivityTimeout:
+    except RequestTimeout:
         limiter.record(success=False)
         return None, "Request timed out"
     except requests.RequestException as error:

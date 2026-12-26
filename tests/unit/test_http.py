@@ -1,11 +1,11 @@
-"""Tests for activity-aware HTTP timeouts."""
+"""Tests for HTTP total timeouts."""
 
 import time
 import unittest
 from unittest.mock import Mock
 
-from gushi.infra.utils import ActivityTimeout
-from gushi.infra.utils.httptimeout import post_with_activity
+from gushi.infra.utils import RequestTimeout
+from gushi.infra.utils.httptimeout import post_with_timeout
 
 
 class HttpTimeoutTests(unittest.TestCase):
@@ -22,8 +22,8 @@ class HttpTimeoutTests(unittest.TestCase):
         session = Mock()
         session.post.return_value = response
 
-        with self.assertRaises(ActivityTimeout):
-            post_with_activity(
+        with self.assertRaises(RequestTimeout):
+            post_with_timeout(
                 session,
                 "https://example.org",
                 json={},

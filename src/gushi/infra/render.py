@@ -1,7 +1,7 @@
 """Render a short local news edition for browsers and WeChat."""
 
 import json
-from datetime import date
+import random
 from html import escape
 from pathlib import Path
 from string import Template
@@ -15,31 +15,10 @@ def issue_date(day):
     return f"{day.year}年{day.month}月{day.day}日"
 
 
-def cover_for(day):
+def random_cover():
     catalog = json.loads((ASSETS / "covers.json").read_text(encoding="utf-8"))
-    photos = catalog["rotation"]
-    weeks = catalog.get("weeks", {})
-    latest = max((week for week in weeks if week <= day.isoformat()), default=None)
-    if latest is None:
-        return photos[day.toordinal() % len(photos)]
-
-    names = weeks[latest]
-    offset = (day - date.fromisoformat(latest)).days
-    by_file = {photo["file"]: photo for photo in photos + catalog.get("weekly_photos", [])}
-    batch = [by_file[name] for name in names if name in by_file]
-    if not batch:
-        return photos[day.toordinal() % len(photos)]
-    if 0 <= offset < len(batch):
-        return batch[offset]
-    last = -1
-    for name in reversed(names):
-        last = next(
-            (index for index, photo in enumerate(photos) if photo["file"] == name),
-            -1,
-        )
-        if last >= 0:
-            break
-    return photos[(last + offset - len(names) + 1) % len(photos)]
+    photos = catalog["rotation"] + catalog.get("weekly_photos", [])
+    return random.choice(photos)
 
 
 def cover_credit(cover):
@@ -85,15 +64,12 @@ def render_stories(stories):
             f"{escape(paragraph)}</p>"
             for paragraph in story.public_paragraphs()
         )
-        source_url = escape(story.url, quote=True)
         source = (
             '<p class="source" style="margin:0;font-size:14px;line-height:1.6">'
-            f'<a href="{source_url}" '
+            f'<a href="{escape(story.url, quote=True)}" '
             f'style="display:inline-block;padding:1px 0;color:{LINK};'
             'text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:3px">'
-            f"原文 · {escape(story.source)}</a>"
-            f'<span style="display:block;margin-top:2px;color:{MUTED};font-size:12px;'
-            f'word-break:break-all">{escape(story.url)}</span></p>'
+            f"原文 · {escape(story.source)}</a></p>"
         )
         spacing = (
             "margin:0"
@@ -135,14 +111,11 @@ def browser_section(story, anchor):
     )
 
     paragraphs = "\n".join(f"    <p>{escape(p)}</p>" for p in story.public_paragraphs())
-    source_url = escape(story.url, quote=True)
     return (
         f'  <article class="story" id="{anchor}" tabindex="-1">\n'
         f"    <h2>{escape(story.title)}</h2>\n{meta_html}\n{paragraphs}\n"
-        f'    <p class="source"><a class="link" href="{source_url}">'
-        f"原文 · {escape(story.source)}</a>"
-        f'<span class="source-url" style="display:block;margin-top:2px;color:{MUTED};'
-        f'font-size:12px;word-break:break-all">{escape(story.url)}</span></p>\n'
+        f'    <p class="source"><a class="link" href="{escape(story.url, quote=True)}">'
+        f"原文 · {escape(story.source)}</a></p>\n"
         "  </article>"
     )
 
@@ -246,7 +219,7 @@ __all__ = [
     "LINK",
     "RULE",
     "issue_date",
-    "cover_for",
+    "random_cover",
     "cover_credit",
     "render_stories",
     "history_date",

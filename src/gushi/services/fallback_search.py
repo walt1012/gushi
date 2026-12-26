@@ -54,6 +54,7 @@ class FallbackSearch:
         # Buffered (channel, query) pairs that the primary returned empty for.
         self._pending_queries: list[tuple[str, str]] = []
         self._merged_services: list[MergedSearchService] = []
+        self._primary_has_results = False
 
     def _should_fallback(self) -> bool:
         stopped = getattr(self.primary, "stopped", False) if self.primary is not None else True
@@ -68,8 +69,11 @@ class FallbackSearch:
             else []
         )
         if results:
+            self._primary_has_results = True
             return results
         if not self._should_fallback():
+            return []
+        if self._primary_has_results and not self.fallback_on_empty:
             return []
         if self.use_merged:
             # Empty results: buffer for later batch flush via flush_merged().

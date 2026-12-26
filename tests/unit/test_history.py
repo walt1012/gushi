@@ -9,12 +9,12 @@ from unittest.mock import Mock
 
 from gushi.infra.render import browser_history, render_history
 from gushi.pipeline import _replay
-from gushi.services.on_this_day import HistoryEvent, history_event_for
+from gushi.services.on_this_day import OnThisDayEvent, on_this_day_event
 
 DAY = date(2026, 12, 16)
 
 
-class HistoryEventTests(unittest.TestCase):
+class OnThisDayEventTests(unittest.TestCase):
     def test_history_selects_one_event_from_a_batch_without_sources(self):
         events = [
             {"year": 1978, "event": "中美两国政府发表建交公报"},
@@ -23,7 +23,7 @@ class HistoryEventTests(unittest.TestCase):
         search = Mock()
         search.query.return_value = events
 
-        history = history_event_for(DAY, search)
+        history = on_this_day_event(DAY, search)
 
         self.assertIn(
             (history.year, history.description),
@@ -31,8 +31,22 @@ class HistoryEventTests(unittest.TestCase):
         )
         self.assertEqual(search.query.call_count, 1)
 
+    def test_history_strips_model_notes(self):
+        search = Mock()
+        search.query.return_value = [
+            {
+                "year": 1893,
+                "event": "毛泽东诞辰（注：具体会晤日期需核实，常见12月26日大事件较少，以下为确凿事件）",
+            }
+        ]
+
+        history = on_this_day_event(DAY, search)
+
+        self.assertEqual(history.description, "毛泽东诞辰")
+        self.assertNotIn("注：", history.description)
+
     def test_history_rendering_omits_sources_and_links(self):
-        event = HistoryEvent(1978, "中美两国政府发表建交公报")
+        event = OnThisDayEvent(1978, "中美两国政府发表建交公报")
 
         for html in (render_history(DAY, event), browser_history(DAY, event)):
             self.assertIn("1978年12月16日", html)
@@ -60,7 +74,7 @@ class HistoryEventTests(unittest.TestCase):
 
             _, _, history = _replay(path, DAY)
 
-        self.assertEqual(history, HistoryEvent(1978, "中美两国政府发表建交公报。"))
+        self.assertEqual(history, OnThisDayEvent(1978, "中美两国政府发表建交公报。"))
 
     def test_redraft_restores_pre_common_era_history(self):
         with TemporaryDirectory() as directory:
@@ -82,7 +96,7 @@ class HistoryEventTests(unittest.TestCase):
 
             _, _, history = _replay(path, DAY)
 
-        self.assertEqual(history, HistoryEvent(-44, "凯撒在元老院遇刺。"))
+        self.assertEqual(history, OnThisDayEvent(-44, "凯撒在元老院遇刺。"))
 
 
 if __name__ == "__main__":

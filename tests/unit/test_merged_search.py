@@ -64,7 +64,7 @@ class MergedSearchTests(unittest.TestCase):
         self.assertEqual(len(results), 1)
         self.assertRegex(results[0]["published_on"], re.compile(r"^\d{4}-\d{2}-\d{2}$"))
 
-    @patch("gushi.services.merged_search.post_with_activity")
+    @patch("gushi.services.merged_search.post_with_timeout")
     def test_retries_after_429_then_succeeds(self, post):
         provider = FakeProvider()
         content = json.dumps(

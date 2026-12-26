@@ -8,7 +8,7 @@ from gushi.services.fallback_search import FallbackSearch
 
 
 class SearchTests(unittest.TestCase):
-    @patch("gushi.infra.providers.base.post_with_activity")
+    @patch("gushi.infra.providers.base.post_with_timeout")
     def test_groq_parses_batch_of_events_without_urls(self, post):
         provider = GroqProvider("test-key")
         self.addCleanup(provider.session.close)
@@ -93,7 +93,7 @@ class SearchTests(unittest.TestCase):
         primary.query.assert_called_once()
         fallback.query.assert_called_once_with("history", "12月16日", system_prompt="prompt")
 
-    @patch("gushi.infra.providers.base.post_with_activity")
+    @patch("gushi.infra.providers.base.post_with_timeout")
     def test_null_response_content_does_not_crash(self, post):
         provider = GroqProvider("test-key")
         self.addCleanup(provider.session.close)

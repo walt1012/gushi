@@ -16,9 +16,9 @@ from gushi.infra.config import (
     USER_AGENT,
 )
 from gushi.infra.utils import (
-    ActivityTimeout,
+    RequestTimeout,
     clean,
-    post_with_activity,
+    post_with_timeout,
     public_url,
 )
 from gushi.infra.utils.ratelimit import shared_rate_limiter
@@ -286,7 +286,7 @@ class BaseProvider:
     ) -> list[dict[str, Any]]:
         """POST with unified error handling. ``parse_success(response)`` extracts results."""
         try:
-            response = post_with_activity(
+            response = post_with_timeout(
                 self.session,
                 self._endpoint(),
                 json=payload,
@@ -308,7 +308,7 @@ class BaseProvider:
                 return []
             response.raise_for_status()
             return parse_success(response, channel, started, stats)
-        except ActivityTimeout as error:
+        except RequestTimeout as error:
             self._handle_timeout(channel, started, stats, str(error) or "activity timeout")
             return []
         except requests.Timeout as error:

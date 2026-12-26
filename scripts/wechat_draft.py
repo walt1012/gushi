@@ -80,7 +80,7 @@ def create_draft(
         )
         time.sleep(wait)
     if not healthy:
-        logger.warning("Proxy health check failed after 3 attempts, proceeding anyway")
+        raise RuntimeError("Proxy health check failed after 3 attempts")
 
     cover_media_id = client.upload_media(str(_cover_for(edition)))
     if not cover_media_id:

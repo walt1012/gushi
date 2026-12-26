@@ -10,15 +10,16 @@ from dataclasses import dataclass
 from datetime import date, datetime, time
 from html import escape
 from pathlib import Path
+from time import monotonic
 
 from bs4 import BeautifulSoup
 
 from gushi.infra.config import (
     CHINA,
-    HISTORY_MAX_TOTAL_SECONDS,
     ISSUE_STORY_TARGET,
     LEAD_DETAIL_LABELS,
     MASTHEAD,
+    ON_THIS_DAY_MAX_TOTAL_SECONDS,
     SEARCH_MAX_TOTAL_SECONDS,
 )
 from gushi.infra.providers import (
@@ -29,9 +30,9 @@ from gushi.infra.providers import (
 )
 from gushi.infra.render import (
     cover_credit,
-    cover_for,
     issue_date,
     preview_html,
+    random_cover,
     render_history,
     render_stories,
     wechat_html,
@@ -48,7 +49,7 @@ from gushi.services.fetch import article_body
 from gushi.services.merged_search import MERGED_SEARCH_PROMPT
 from gushi.services.news_discovery import find_news
 from gushi.services.normalize import normalize_leads
-from gushi.services.on_this_day import DEMO_HISTORY, HistoryEvent, history_event_for
+from gushi.services.on_this_day import DEMO_ON_THIS_DAY, OnThisDayEvent, on_this_day_event
 from gushi.services.story_history import FILENAME, StoryIndex, previous, record, write_history_file
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent.parent.parent
@@ -62,12 +63,12 @@ class EditionResult:
     model_items: list
     selected: set
     candidates: list
-    drafts: dict
+    story_drafts: dict
     search_stats: dict
     checks: list
     leads: list
     problems: list
-    history: HistoryEvent | None
+    history: OnThisDayEvent | None
     cover: dict
     headline: str
     article: str
@@ -84,7 +85,9 @@ class EditionResult:
     redraft: Path | None = None
 
 
-def review_text(checks, leads, problems, model_status, drafts, selected, candidates, excluded):
+def review_text(
+    checks, leads, problems, model_status, story_drafts, selected, candidates, excluded
+):
     lines = ["# 采集与核对", "", model_status, "", "## 栏目状态", ""]
     for name, status in checks:
         lines.extend([f"{name} · {status}", ""])
@@ -92,7 +95,7 @@ def review_text(checks, leads, problems, model_status, drafts, selected, candida
         lines.extend(["本次没有运行公开网页采集。", ""])
     lines.extend(["## 待核实线索", ""])
     for index, lead in enumerate(leads):
-        draft = drafts.get(index)
+        draft = story_drafts.get(index)
         title = draft["headline"] if draft else lead["title"]
         lines.extend([f"### {escape(title)}", ""])
         if draft:
@@ -150,7 +153,7 @@ def _close_sessions(providers):
 
 def _run_search_phase(options, now, problems, fixed_sources):
     checks, leads = [], []
-    history = DEMO_HISTORY
+    history = DEMO_ON_THIS_DAY
     search_stats = {}
 
     if options.redraft:
@@ -172,7 +175,7 @@ def _run_search_phase(options, now, problems, fixed_sources):
         groq = (
             GroqProvider(
                 get_env("GROQ_API_KEY"),
-                max_total=HISTORY_MAX_TOTAL_SECONDS,
+                max_total=ON_THIS_DAY_MAX_TOTAL_SECONDS,
             )
             if get_env("GROQ_API_KEY")
             else None
@@ -180,7 +183,7 @@ def _run_search_phase(options, now, problems, fixed_sources):
         # Keep history and news provider instances separate so a timeout/429
         # during history search cannot stop the news fallback (and vice versa).
         history_kilo = (
-            KiloProvider(get_env("KILO_API_KEY"), max_total=HISTORY_MAX_TOTAL_SECONDS)
+            KiloProvider(get_env("KILO_API_KEY"), max_total=ON_THIS_DAY_MAX_TOTAL_SECONDS)
             if get_env("KILO_API_KEY")
             else None
         )
@@ -203,7 +206,7 @@ def _run_search_phase(options, now, problems, fixed_sources):
                 else:
                     history_search = groq or history_kilo
                 if history_search:
-                    history = history_event_for(now.date(), history_search)
+                    history = on_this_day_event(now.date(), history_search)
                     if hasattr(history_search, "flush_merged"):
                         history_search.flush_merged()
 
@@ -212,17 +215,13 @@ def _run_search_phase(options, now, problems, fixed_sources):
                     qianfan_news,
                     kilo,
                     openrouter,
-                    fallback_on_empty=True,
+                    fallback_on_empty=False,
                     merged_search_prompt=MERGED_SEARCH_PROMPT,
                 )
                 leads = find_news(news_search, now.date())
         finally:
             _close_sessions([qianfan_news, groq, kilo, openrouter, history_kilo])
 
-        if history_search:
-            checks.extend(history_search.reports())
-        if news_search:
-            checks.extend(news_search.reports())
         search_stats = _collect_search_stats(qianfan_news, groq, kilo, openrouter, history_kilo)
 
         # Collect from fixed HTTP sources (sources.json) and merge with
@@ -268,7 +267,7 @@ def _collect_search_stats(qianfan_news, groq, kilo, openrouter, history_kilo=Non
     return search_stats
 
 
-def _run_editorial_phase(leads, items, now, seen_stories):
+def _run_render_phase(leads, items, now, seen_stories):
     indices = model_candidates(leads, items, seen_stories, today=now.date())
     candidates = list(indices)
     pool = editorial_pool(leads, indices)
@@ -287,6 +286,7 @@ def _run_editorial_phase(leads, items, now, seen_stories):
 
 def _stage(name: str, func, *args, **kwargs):
     """Run a pipeline stage, logging its traceback exactly once on failure."""
+    started = monotonic()
     try:
         return func(*args, **kwargs)
     except Exception as error:
@@ -294,30 +294,41 @@ def _stage(name: str, func, *args, **kwargs):
             error._stage_logged = True
         except Exception:
             pass
-        logger.exception("%s phase | failed", name)
+        logger.exception("%s phase | failed in %.2fs", name, monotonic() - started)
         raise
 
 
 def _search_summary(checks, search_stats) -> str:
-    parts = [
-        f"{label}(calls={stats.get('calls', 0)} hits={stats.get('hits', 0)} "
-        f"errors={stats.get('errors', 0)})"
-        for label, stats in search_stats.items()
-    ]
-    parts.extend(f"{name}({status})" for name, status in checks)
-    return "; ".join(parts) if parts else "no sources"
+    grouped: dict[str, list[str]] = {}
+    for label, stats in search_stats.items():
+        provider, _, channel = label.rpartition(" ")
+        if not provider:
+            provider, channel = label, ""
+        detail = (
+            f"{channel + ': ' if channel else ''}"
+            f"calls={stats.get('calls', 0)} hits={stats.get('hits', 0)} "
+            f"errors={stats.get('errors', 0)}"
+        )
+        grouped.setdefault(provider, []).append(detail)
+    parts = [f"{provider}({'; '.join(entries)})" for provider, entries in grouped.items()]
+    if checks:
+        parts.append("Sources(" + "; ".join(f"{name}: {status}" for name, status in checks) + ")")
+    return " | ".join(parts) if parts else "no sources"
 
 
 def build_edition(options, now) -> EditionResult:
     fixed_sources = load_sources()
     items, problems, seen_stories, prior, skipped_notices, records = _load_confirmed(options, now)
+    search_started = monotonic()
     checks, leads, history, search_stats = _stage(
         "Search", _run_search_phase, options, now, problems, fixed_sources
     )
+    search_elapsed = monotonic() - search_started
     total_hits = sum(s.get("hits", 0) for s in search_stats.values())
     total_errors = sum(s.get("errors", 0) for s in search_stats.values())
     logger.info(
-        "Search phase | leads=%d hits=%d errors=%d | %s",
+        "Search phase | duration=%.2fs leads=%d hits=%d errors=%d | %s",
+        search_elapsed,
         len(leads),
         total_hits,
         total_errors,
@@ -329,28 +340,34 @@ def build_edition(options, now) -> EditionResult:
     # Any failure here aborts the build (no silent fallback to raw leads).
     if leads:
         before = len(leads)
+        normalize_started = monotonic()
         leads, used_provider = _stage("Normalize", normalize_leads, leads)
+        normalize_elapsed = monotonic() - normalize_started
         logger.info(
-            "Normalize phase | leads_in=%d leads_out=%d provider=%s",
+            "Normalize phase | duration=%.2fs leads_in=%d leads_out=%d provider=%s",
+            normalize_elapsed,
             before,
             len(leads),
             used_provider,
         )
 
-    # Require at least some input to the editorial phase; an empty edition
+    # Require at least some input to the render phase; an empty edition
     # is a build failure, not a valid result.
     if not leads and not items:
         raise RuntimeError("No leads or confirmed notices available for editorial drafting")
 
+    editorial_started = monotonic()
     drafts, model_status, pool, candidates = _stage(
-        "Editorial", _run_editorial_phase, leads, items, now, seen_stories
+        "Render", _run_render_phase, leads, items, now, seen_stories
     )
+    editorial_elapsed = monotonic() - editorial_started
     provider_counts = Counter(draft["provider"] for draft in drafts.values())
     draft_summary = " ".join(f"{p}={c}" for p, c in provider_counts.items()) or "none"
     if not drafts:
         draft_summary += " | " + " ".join(model_status.split())
     logger.info(
-        "Editorial phase | candidates=%d pool=%d drafts=%d | %s",
+        "Render phase | duration=%.2fs candidates=%d pool=%d story_drafts=%d | %s",
+        editorial_elapsed,
         len(candidates),
         len(pool),
         len(drafts),
@@ -379,7 +396,7 @@ def build_edition(options, now) -> EditionResult:
     else:
         problems.append("No historical events were returned for On This Day.")
 
-    cover = cover_for(now.date())
+    cover = random_cover()
     article += f'\n<p style="margin:24px 0 0;color:#52646b;font-size:12px;line-height:1.6">{cover_credit(cover)}</p>'
 
     audit = [
@@ -402,7 +419,7 @@ def build_edition(options, now) -> EditionResult:
         model_items=model_items,
         selected=selected,
         candidates=candidates,
-        drafts=drafts,
+        story_drafts=drafts,
         search_stats=search_stats,
         checks=checks,
         leads=leads,
@@ -426,6 +443,7 @@ def build_edition(options, now) -> EditionResult:
 
 
 def _write_outputs(edition: EditionResult, now: datetime):
+    output_started = monotonic()
     out_dir = edition.out_dir
     out_dir.mkdir(parents=True, exist_ok=True)
 
@@ -443,7 +461,7 @@ def _write_outputs(edition: EditionResult, now: datetime):
             edition.leads,
             edition.problems,
             edition.model_status,
-            edition.drafts,
+            edition.story_drafts,
             edition.selected,
             edition.candidates,
             edition.seen_stories.excluded,
@@ -500,10 +518,10 @@ def _write_outputs(edition: EditionResult, now: datetime):
     )
 
     logger.info(
-        "Edition phase | date=%s stories=%d model_drafts=%d candidates=%d leads=%d",
+        "Export phase | duration=%.2fs date=%s stories=%d candidates=%d leads=%d",
+        monotonic() - output_started,
         now.date(),
         len(edition.items),
-        len(edition.model_items),
         len(edition.candidates),
         len(edition.leads),
     )
@@ -552,7 +570,7 @@ def _replay(path: Path, day):
             year = int(date_match[2]) * (-1 if date_match[1] else 1)
             month, day_of_month = int(date_match[3]), int(date_match[4])
             if (month, day_of_month) == (day.month, day.day) and year != 0 and year < day.year:
-                history = HistoryEvent(
+                history = OnThisDayEvent(
                     year,
                     str(stamp.next_sibling).lstrip("，"),
                 )
@@ -582,7 +600,7 @@ def main():
 
     try:
         edition = build_edition(options, now)
-        _stage("Write outputs", _write_outputs, edition, now)
+        _stage("Export", _write_outputs, edition, now)
     except Exception as error:
         if not getattr(error, "_stage_logged", False):
             logger.exception("Pipeline phase | failed")

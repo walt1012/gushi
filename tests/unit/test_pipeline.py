@@ -10,7 +10,7 @@ from unittest.mock import patch
 
 from gushi.infra.config import CHINA
 from gushi.pipeline import _write_outputs, build_edition
-from gushi.services.on_this_day import HistoryEvent
+from gushi.services.on_this_day import OnThisDayEvent
 
 DAY = datetime(2026, 12, 16, 7, 0, tzinfo=CHINA)
 LEAD = {
@@ -44,7 +44,7 @@ class PipelineOutputTests(unittest.TestCase):
                     return_value=(
                         [("Test feed", "Fetched · 1 links · 1 leads")],
                         [LEAD],
-                        HistoryEvent(1978, "中美两国政府发表建交公报"),
+                        OnThisDayEvent(1978, "中美两国政府发表建交公报"),
                         {"Kilo web": {"calls": 1, "hits": 1, "errors": 0}},
                     ),
                 ),

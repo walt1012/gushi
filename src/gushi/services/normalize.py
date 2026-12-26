@@ -59,16 +59,18 @@ def _merge_results(results: list[dict], leads: list[dict]) -> list[dict]:
         key = canonical_url(row["url"])
         if key in seen:
             continue
-        seen.add(key)
         original = originals.get(key)
-        if original:
-            for field in ("channel", "host", "feed", "source", "detail", "published_on"):
-                if not row.get(field) and original.get(field):
-                    row[field] = original[field]
-            if len(original.get("text", "")) > len(row.get("text", "")):
-                row["text"] = original["text"]
-            if not row.get("title"):
-                row["title"] = original.get("title", "")
+        if not original:
+            # Drop model-invented URLs that were not present in the input leads.
+            continue
+        seen.add(key)
+        for field in ("channel", "host", "feed", "source", "detail", "published_on"):
+            if not row.get(field) and original.get(field):
+                row[field] = original[field]
+        if len(original.get("text", "")) > len(row.get("text", "")):
+            row["text"] = original["text"]
+        if not row.get("title"):
+            row["title"] = original.get("title", "")
         host = row.get("host") or (urlsplit(row["url"]).hostname or "")
         row["host"] = host
         row["channel"] = row.get("channel") or channel_for(host)
