@@ -64,11 +64,15 @@ def render_stories(stories):
             f"{escape(paragraph)}</p>"
             for paragraph in story.public_paragraphs()
         )
+        source_url = escape(story.url, quote=True)
         source = (
             '<p class="source" style="margin:0;font-size:14px;line-height:1.6">'
-            f'<a href="{escape(story.url, quote=True)}" '
-            f'style="color:{LINK};text-decoration:underline">'
-            f"原文 · {escape(story.source)}</a></p>"
+            f'<a href="{source_url}" '
+            f'style="display:inline-block;padding:1px 0;color:{LINK};'
+            'text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:3px">'
+            f"原文 · {escape(story.source)}</a>"
+            f'<span style="display:block;margin-top:2px;color:{MUTED};font-size:12px;'
+            f'word-break:break-all">{escape(story.url)}</span></p>'
         )
         spacing = (
             "margin:0"
@@ -110,11 +114,14 @@ def browser_section(story, anchor):
     )
 
     paragraphs = "\n".join(f"    <p>{escape(p)}</p>" for p in story.public_paragraphs())
+    source_url = escape(story.url, quote=True)
     return (
         f'  <article class="story" id="{anchor}" tabindex="-1">\n'
         f"    <h2>{escape(story.title)}</h2>\n{meta_html}\n{paragraphs}\n"
-        f'    <p class="source"><a class="link" href="{escape(story.url, quote=True)}">'
-        f"原文 · {escape(story.source)}</a></p>\n"
+        f'    <p class="source"><a class="link" href="{source_url}">'
+        f"原文 · {escape(story.source)}</a>"
+        f'<span class="source-url" style="display:block;margin-top:2px;color:{MUTED};'
+        f'font-size:12px;word-break:break-all">{escape(story.url)}</span></p>\n'
         "  </article>"
     )
 
