@@ -26,12 +26,11 @@ class CloudflareProvider(BaseProvider):
         self.account_id = account_id or ""
 
     def _make_payload(self, model: str, system_prompt: str, query: str) -> dict[str, Any]:
-        return {
-            "messages": [
-                {"role": "system", "content": system_prompt},
-                {"role": "user", "content": f"查询：{query}"},
-            ],
-        }
+        messages: list[dict[str, str]] = []
+        if system_prompt:
+            messages.append({"role": "system", "content": system_prompt})
+        messages.append({"role": "user", "content": f"查询：{query}"})
+        return {"messages": messages}
 
     def _parse_response(self, response) -> str:
         data = response.json()

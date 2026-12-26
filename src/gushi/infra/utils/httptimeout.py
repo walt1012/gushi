@@ -1,9 +1,8 @@
-"""HTTP requests with activity-aware timeout for LLM APIs.
+"""HTTP requests with a total wall-clock timeout for streaming LLM APIs.
 
-Instead of a fixed read timeout, this tracks whether data is still flowing
-from the server.  If chunks keep arriving, the request is allowed to run up
-to ``max_total`` seconds.  If no chunk arrives for ``idle_timeout`` seconds,
-the request is considered hung and fails early.
+Streaming responses are read chunk by chunk; the whole request is allowed to
+run up to ``max_total`` seconds and then aborted. The same value is used as
+the socket read timeout so a stalled server cannot hang forever.
 
 Immediate error responses (4xx/5xx) are returned without waiting.
 """
@@ -17,7 +16,7 @@ import requests
 
 
 class ActivityTimeout(requests.Timeout):
-    """Raised when no data arrives within the idle window."""
+    """Raised when the request exceeds its total wall-clock limit."""
 
 
 def post_with_activity(
@@ -25,11 +24,10 @@ def post_with_activity(
     url: str,
     *,
     max_total: float = 120.0,
-    idle_timeout: float = 10.0,
     connect_timeout: float = 15.0,
     **kwargs: Any,
 ) -> requests.Response:
-    """POST with activity-aware read timeout.
+    """POST with a total wall-clock timeout.
 
     Parameters
     ----------
@@ -38,11 +36,8 @@ def post_with_activity(
     url:
         Target URL.
     max_total:
-        Maximum wall-clock time for the whole request, even if data keeps
+        Maximum wall-clock time for the whole request, even while data keeps
         flowing.  Default 120s (2 minutes).
-    idle_timeout:
-        Maximum seconds to wait for the next chunk after the previous one.
-        Default 10s.
     connect_timeout:
         Timeout for the initial TCP/TLS handshake.
     **kwargs:
@@ -50,12 +45,9 @@ def post_with_activity(
         forced to ``True``.
     """
     kwargs["stream"] = True
-    # Use the idle window as the socket read timeout so a stalled server is
-    # interrupted promptly; ``max_total`` is enforced by the loop below.
-    kwargs["timeout"] = (connect_timeout, idle_timeout)
+    kwargs["timeout"] = (connect_timeout, max_total)
 
     start = monotonic()
-    last_activity = start
 
     response = session.post(url, **kwargs)
 
@@ -77,13 +69,9 @@ def post_with_activity(
     try:
         iterator = response.iter_content(chunk_size=8192)
         for chunk in iterator:
-            now = monotonic()
             if chunk:
-                if now - last_activity > idle_timeout:
-                    raise ActivityTimeout(f"idle for {idle_timeout}s")
                 chunks.append(chunk)
-                last_activity = now
-            if now - start > max_total:
+            if monotonic() - start > max_total:
                 raise ActivityTimeout(f"total limit {max_total}s")
     except ActivityTimeout:
         response.close()

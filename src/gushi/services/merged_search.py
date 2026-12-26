@@ -17,7 +17,7 @@ from urllib.parse import urlsplit
 
 import requests
 
-from gushi.infra.config import CONNECT_TIMEOUT, IDLE_TIMEOUT, MERGED_SEARCH_TOTAL_SECONDS
+from gushi.infra.config import CONNECT_TIMEOUT, MERGED_SEARCH_TOTAL_SECONDS
 from gushi.infra.providers.base import (
     USER_AGENT,
     check_response_status,
@@ -92,7 +92,6 @@ class MergedSearchService:
                 },
                 allow_redirects=False,
                 max_total=MERGED_SEARCH_TOTAL_SECONDS,
-                idle_timeout=IDLE_TIMEOUT,
                 connect_timeout=CONNECT_TIMEOUT,
             )
             should_continue, _ = check_response_status(response, self.provider._rate_limiter_record)

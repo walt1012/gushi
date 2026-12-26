@@ -26,11 +26,12 @@ MIN_PASSAGE_WORDS = 20
 # ===== Business-level configuration =====
 # Each business owns its max processing time and output limits.
 
-# Search (news discovery, history, merged multi-intent search)
+# News search (Qianfan queries + fallback)
 SEARCH_MAX_TOTAL_SECONDS = 120
 MERGED_SEARCH_TOTAL_SECONDS = 300
 
-# History events
+# History events (On This Day)
+HISTORY_MAX_TOTAL_SECONDS = 60
 HISTORY_MAX_TOKENS = 768
 HISTORY_WINDOW_DAYS = 30
 
@@ -44,7 +45,6 @@ EDITORIAL_PER_REQUEST_TOTAL_SECONDS = 600
 # ===== Provider-level configuration =====
 # Shared by all providers and business request paths.
 CONNECT_TIMEOUT = 5
-IDLE_TIMEOUT = 300
 TIMEOUT_FAILURE_THRESHOLD = 3
 
 # Rate-limit backoff (seconds) for 429 / transient failures on free APIs

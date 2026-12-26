@@ -12,7 +12,6 @@ import requests
 
 from gushi.infra.config import (
     CONNECT_TIMEOUT,
-    IDLE_TIMEOUT,
     TIMEOUT_FAILURE_THRESHOLD,
     USER_AGENT,
 )
@@ -99,13 +98,11 @@ class BaseProvider:
 
     def _make_payload(self, model: str, system_prompt: str, query: str) -> dict[str, Any]:
         """Subclasses can override to customize request payload."""
-        return {
-            "model": model,
-            "messages": [
-                {"role": "system", "content": system_prompt},
-                {"role": "user", "content": f"查询：{query}"},
-            ],
-        }
+        messages: list[dict[str, str]] = []
+        if system_prompt:
+            messages.append({"role": "system", "content": system_prompt})
+        messages.append({"role": "user", "content": f"查询：{query}"})
+        return {"model": model, "messages": messages}
 
     def _endpoint(self) -> str:
         """Return the request URL. Subclasses may derive it per model."""
@@ -173,12 +170,12 @@ class BaseProvider:
         except json.JSONDecodeError as error:
             match = re.search(r"[\[{].*[\]}]", text, re.DOTALL)
             if not match:
-                self.last_error = f"invalid model JSON ({error}): {text[:200]!r}"
+                self.last_error = f"invalid model JSON ({error}): {text[:120]!r}"
                 return []
             try:
                 parsed = json.loads(match.group(0))
             except json.JSONDecodeError:
-                self.last_error = f"invalid model JSON ({error}): {text[:200]!r}"
+                self.last_error = f"invalid model JSON ({error}): {text[:120]!r}"
                 return []
 
         if isinstance(parsed, list):
@@ -296,7 +293,6 @@ class BaseProvider:
                 headers=headers,
                 allow_redirects=False,
                 max_total=self.max_total,
-                idle_timeout=IDLE_TIMEOUT,
                 connect_timeout=CONNECT_TIMEOUT,
             )
             status_code = getattr(response, "status_code", 0)

@@ -9,7 +9,7 @@ from gushi.infra.utils.httptimeout import post_with_activity
 
 
 class HttpTimeoutTests(unittest.TestCase):
-    def test_idle_window_is_used_as_socket_read_timeout(self):
+    def test_total_limit_is_used_as_socket_read_timeout(self):
         response = Mock()
         response.status_code = 200
 
@@ -27,8 +27,7 @@ class HttpTimeoutTests(unittest.TestCase):
                 session,
                 "https://example.org",
                 json={},
-                max_total=2,
-                idle_timeout=0.01,
+                max_total=0.01,
                 connect_timeout=1,
             )
 

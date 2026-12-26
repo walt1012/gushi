@@ -16,6 +16,7 @@ from bs4 import BeautifulSoup
 from gushi.infra.config import (
     CHINA,
     HISTORY_MAX_TOKENS,
+    HISTORY_MAX_TOTAL_SECONDS,
     ISSUE_STORY_TARGET,
     LEAD_DETAIL_LABELS,
     MASTHEAD,
@@ -173,7 +174,7 @@ def _run_search_phase(options, now, problems, fixed_sources):
             GroqProvider(
                 get_env("GROQ_API_KEY"),
                 max_tokens=HISTORY_MAX_TOKENS,
-                max_total=SEARCH_MAX_TOTAL_SECONDS,
+                max_total=HISTORY_MAX_TOTAL_SECONDS,
             )
             if get_env("GROQ_API_KEY")
             else None
