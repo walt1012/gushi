@@ -67,8 +67,7 @@ def render_stories(stories):
         source = (
             '<p class="source" style="margin:0;font-size:14px;line-height:1.6">'
             f'<a href="{escape(story.url, quote=True)}" '
-            f'style="display:inline-block;padding:1px 0;color:{LINK};'
-            'text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:3px">'
+            f'style="color:{LINK};text-decoration:underline">'
             f"原文 · {escape(story.source)}</a></p>"
         )
         spacing = (

@@ -41,7 +41,7 @@ NORMALIZE_MAX_TOTAL_SECONDS = 900
 
 # Editorial drafting
 EDITORIAL_MAX_TOKENS = 40000
-EDITORIAL_PER_REQUEST_TOTAL_SECONDS = 900
+EDITORIAL_PER_REQUEST_TOTAL_SECONDS = 1200
 
 # ===== Provider-level configuration =====
 # Shared by all providers and business request paths.

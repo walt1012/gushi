@@ -47,7 +47,7 @@ def _editorial_provider_order() -> list[str]:
     raw = get_env("EDITORIAL_PROVIDER_ORDER", "")
     if raw:
         return [provider.strip() for provider in re.split(r"[\s,，;；]+", raw) if provider.strip()]
-    return ["Kilo", "Google AI Studio", "OpenRouter"]
+    return ["Google AI Studio", "OpenRouter", "Kilo"]
 
 
 def editorial_models(gemini_key: str, openrouter_key: str, kilo_key: str):

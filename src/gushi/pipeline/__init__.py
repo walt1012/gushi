@@ -210,11 +210,11 @@ def _run_search_phase(options, now, problems, fixed_sources):
                     if hasattr(history_search, "flush_merged"):
                         history_search.flush_merged()
 
-                # Qianfan 优先，空结果或失败才 fallback 到 kilo/openrouter
+                # Qianfan 优先，失败才 fallback：OpenRouter 在前，Kilo 在后
                 news_search = FallbackSearch(
                     qianfan_news,
-                    kilo,
                     openrouter,
+                    kilo,
                     fallback_on_empty=False,
                     merged_search_prompt=MERGED_SEARCH_PROMPT,
                 )
@@ -267,7 +267,7 @@ def _collect_search_stats(qianfan_news, groq, kilo, openrouter, history_kilo=Non
     return search_stats
 
 
-def _run_render_phase(leads, items, now, seen_stories):
+def _run_editorial_phase(leads, items, now, seen_stories):
     indices = model_candidates(leads, items, seen_stories, today=now.date())
     candidates = list(indices)
     pool = editorial_pool(leads, indices)
@@ -351,14 +351,14 @@ def build_edition(options, now) -> EditionResult:
             used_provider,
         )
 
-    # Require at least some input to the render phase; an empty edition
+    # Require at least some input to the editorial phase; an empty edition
     # is a build failure, not a valid result.
     if not leads and not items:
         raise RuntimeError("No leads or confirmed notices available for editorial drafting")
 
     editorial_started = monotonic()
     drafts, model_status, pool, candidates = _stage(
-        "Render", _run_render_phase, leads, items, now, seen_stories
+        "Editorial", _run_editorial_phase, leads, items, now, seen_stories
     )
     editorial_elapsed = monotonic() - editorial_started
     provider_counts = Counter(draft["provider"] for draft in drafts.values())
@@ -366,7 +366,7 @@ def build_edition(options, now) -> EditionResult:
     if not drafts:
         draft_summary += " | " + " ".join(model_status.split())
     logger.info(
-        "Render phase | duration=%.2fs candidates=%d pool=%d story_drafts=%d | %s",
+        "Editorial phase | duration=%.2fs candidates=%d pool=%d story_drafts=%d | %s",
         editorial_elapsed,
         len(candidates),
         len(pool),

@@ -7,6 +7,25 @@ from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
 from gushi.infra import render
+from gushi.infra.render import browser_section, render_stories
+from gushi.models.notices import Notice
+
+
+class SourceLinkTests(unittest.TestCase):
+    def test_source_link_wraps_exact_source_text(self):
+        story = Notice.from_input(
+            {
+                "title": "固始举行招聘会",
+                "source": "河南县域经济网信阳频道",
+                "url": "https://xy.henance.com/show-91094.html",
+                "text": "固始举行招聘会。",
+                "posted_on": "2026-12-25",
+            }
+        )
+
+        for html in (render_stories([story]), browser_section(story, "news-1")):
+            self.assertIn('href="https://xy.henance.com/show-91094.html"', html)
+            self.assertIn("原文 · 河南县域经济网信阳频道</a>", html)
 
 
 class CoverTests(unittest.TestCase):

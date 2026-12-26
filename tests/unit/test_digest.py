@@ -95,9 +95,9 @@ class EditorialProviderTests(unittest.TestCase):
         drafts, _ = self.generate(kilo="kilo-test-key")
         self.assertEqual(
             [call.args[0] for call in post.call_args_list],
-            [KILO_ENDPOINT] + [GEMINI_ENDPOINT] + [OPENROUTER_ENDPOINT],
+            [GEMINI_ENDPOINT, OPENROUTER_ENDPOINT, KILO_ENDPOINT],
         )
-        self.assertEqual([d["model"] for d in drafts.values()], ["openrouter/free"] * 3)
+        self.assertEqual([d["model"] for d in drafts.values()], ["kilo-auto/free"] * 3)
 
     def test_default_order_before_openrouter(self, post):
         post.side_effect = [requests.Timeout(), requests.Timeout()]

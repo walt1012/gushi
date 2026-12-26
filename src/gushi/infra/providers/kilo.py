@@ -19,7 +19,7 @@ KILO_RATE_LIMIT = {"max_rpm": 10, "min_interval": 6.0}
 
 KILO_SEARCH_MODELS = ("kilo-auto/free",)
 # Editorial model specs: (model id, reasoning effort).
-KILO_MODELS = (("nvidia/nemotron-3.5-super-vl:free", None),)
+KILO_MODELS = (("kilo-auto/free", None),)
 
 
 class KiloProvider(BaseProvider):
