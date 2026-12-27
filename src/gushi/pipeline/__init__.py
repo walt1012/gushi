@@ -324,7 +324,6 @@ def _search_summary(checks, search_stats) -> str:
 
 
 def build_edition(options, now) -> EditionResult:
-    wake_proxy()
     fixed_sources = load_sources()
     items, problems, seen_stories, prior, skipped_notices, records = _load_confirmed(options, now)
     search_started = monotonic()
@@ -451,6 +450,7 @@ def build_edition(options, now) -> EditionResult:
 
 
 def _write_outputs(edition: EditionResult, now: datetime):
+    wake_proxy()
     output_started = monotonic()
     out_dir = edition.out_dir
     out_dir.mkdir(parents=True, exist_ok=True)
