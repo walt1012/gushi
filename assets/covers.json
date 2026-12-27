@@ -202,268 +202,53 @@
     }
   ],
   "weeks": {
-    "2026-12-21": [
-      "covers/commons-82401743.jpg",
-      "covers/commons-60242135.jpg",
-      "covers/commons-60241911.jpg",
-      "covers/commons-60241907.jpg",
-      "covers/commons-58050471.jpg",
-      "covers/commons-54508710.jpg",
-      "covers/commons-54508695.jpg"
-    ],
-    "2026-12-23": [
-      "covers/commons-10774548.jpg",
-      "covers/commons-121282280.jpg",
-      "covers/commons-17657040.jpg",
-      "covers/commons-16071118.jpg",
-      "covers/commons-17657031.jpg",
-      "covers/commons-17407000.jpg",
-      "covers/commons-10619991.jpg",
-      "covers/commons-10269254.jpg",
-      "covers/commons-10008896.jpg",
-      "covers/commons-7447877.JPG"
+    "2026-12-27": [
+      "covers/commons-10269464.jpg",
+      "covers/commons-10269316.jpg",
+      "covers/commons-17866120.png",
+      "covers/commons-121282279.jpg"
     ]
   },
   "weekly_photos": [
     {
-      "file": "covers/commons-82401743.jpg",
-      "title": "Gushi Yihe Avenue Street View",
-      "artist": "Sinopitt",
-      "year": 2018,
-      "source_url": "https://commons.wikimedia.org/wiki/File:Gushi_Yihe_Avenue_Street_View.jpg",
-      "license": "CC BY-SA 4.0",
-      "license_url": "https://creativecommons.org/licenses/by-sa/4.0",
-      "focus_y": 55
-    },
-    {
-      "file": "covers/commons-60242135.jpg",
-      "title": "乡村气息日落",
-      "artist": "飞帆陈",
-      "year": null,
-      "source_url": "https://commons.wikimedia.org/wiki/File:%E4%B9%A1%E6%9D%91%E6%B0%94%E6%81%AF%E6%97%A5%E8%90%BD_-_panoramio.jpg",
-      "license": "CC BY-SA 3.0",
-      "license_url": "https://creativecommons.org/licenses/by-sa/3.0",
-      "focus_y": 55
-    },
-    {
-      "file": "covers/commons-60241911.jpg",
-      "title": "秀水公园八卦亭夜景",
-      "artist": "飞帆陈",
-      "year": null,
-      "source_url": "https://commons.wikimedia.org/wiki/File:%E7%A7%80%E6%B0%B4%E5%85%AC%E5%9B%AD%E5%85%AB%E5%8D%A6%E4%BA%AD%E5%A4%9C%E6%99%AF_-_panoramio.jpg",
-      "license": "CC BY-SA 3.0",
-      "license_url": "https://creativecommons.org/licenses/by-sa/3.0",
-      "focus_y": 55
-    },
-    {
-      "file": "covers/commons-60241907.jpg",
-      "title": "秀水公园八卦亭",
-      "artist": "飞帆陈",
-      "year": null,
-      "source_url": "https://commons.wikimedia.org/wiki/File:%E7%A7%80%E6%B0%B4%E5%85%AC%E5%9B%AD%E5%85%AB%E5%8D%A6%E4%BA%AD_-_panoramio_(1).jpg",
-      "license": "CC BY-SA 3.0",
-      "license_url": "https://creativecommons.org/licenses/by-sa/3.0",
-      "focus_y": 55
-    },
-    {
-      "file": "covers/commons-58050471.jpg",
-      "title": "天福 公园首府",
-      "artist": "Sinopitt Xu",
-      "year": null,
-      "source_url": "https://commons.wikimedia.org/wiki/File:%E5%A4%A9%E7%A6%8F_%E5%85%AC%E5%9B%AD%E9%A6%96%E5%BA%9C_-_panoramio.jpg",
-      "license": "CC BY-SA 3.0",
-      "license_url": "https://creativecommons.org/licenses/by-sa/3.0",
-      "focus_y": 55
-    },
-    {
-      "file": "covers/commons-54508710.jpg",
-      "title": "史河七一大桥东桥头",
-      "artist": "Sinopitt Xu",
-      "year": null,
-      "source_url": "https://commons.wikimedia.org/wiki/File:%E5%8F%B2%E6%B2%B3%E4%B8%83%E4%B8%80%E5%A4%A7%E6%A1%A5%E4%B8%9C%E6%A1%A5%E5%A4%B4_-_panoramio.jpg",
-      "license": "CC BY-SA 3.0",
-      "license_url": "https://creativecommons.org/licenses/by-sa/3.0",
-      "focus_y": 55
-    },
-    {
-      "file": "covers/commons-54508695.jpg",
-      "title": "从七一大桥看史河",
-      "artist": "Sinopitt Xu",
-      "year": null,
-      "source_url": "https://commons.wikimedia.org/wiki/File:%E4%BB%8E%E4%B8%83%E4%B8%80%E5%A4%A7%E6%A1%A5%E7%9C%8B%E5%8F%B2%E6%B2%B3_-_panoramio.jpg",
-      "license": "CC BY-SA 3.0",
-      "license_url": "https://creativecommons.org/licenses/by-sa/3.0",
-      "focus_y": 55
-    },
-    {
-      "file": "covers/commons-6361688.jpg",
-      "title": "Gushi-Henan.jpg",
+      "file": "covers/commons-10269464.jpg",
+      "title": "Gushi-city-view-04.jpg",
       "artist": "Unknown",
       "year": null,
-      "source_url": "https://commons.wikimedia.org/wiki/File:Gushi-Henan.jpg",
+      "source_url": "https://commons.wikimedia.org/wiki/File:Gushi-city-view-04.jpg",
       "license": "CC BY-SA 4.0",
       "license_url": "https://creativecommons.org/licenses/by-sa/4.0/",
-      "focus_y": 46
+      "focus_y": 44
     },
     {
-      "file": "covers/commons-121282278.jpg",
-      "title": "Gushi Vocational College Entrance.jpg",
+      "file": "covers/commons-10269316.jpg",
+      "title": "Gushi-city-view-02.jpg",
       "artist": "Unknown",
       "year": null,
-      "source_url": "https://commons.wikimedia.org/wiki/File:Gushi Vocational College Entrance.jpg",
-      "license": "CC BY-SA 4.0",
-      "license_url": "https://creativecommons.org/licenses/by-sa/4.0/",
-      "focus_y": 49
-    },
-    {
-      "file": "covers/commons-16071118.jpg",
-      "title": "Huaihe Xingying Ferry.jpg",
-      "artist": "Unknown",
-      "year": null,
-      "source_url": "https://commons.wikimedia.org/wiki/File:Huaihe Xingying Ferry.jpg",
-      "license": "CC BY-SA 4.0",
-      "license_url": "https://creativecommons.org/licenses/by-sa/4.0/",
-      "focus_y": 58
-    },
-    {
-      "file": "covers/commons-160929419.jpg",
-      "title": "Gushi Railway Station Entrance, January 2025.jpg",
-      "artist": "Unknown",
-      "year": null,
-      "source_url": "https://commons.wikimedia.org/wiki/File:Gushi Railway Station Entrance, January 2025.jpg",
-      "license": "CC BY-SA 4.0",
-      "license_url": "https://creativecommons.org/licenses/by-sa/4.0/",
-      "focus_y": 54
-    },
-    {
-      "file": "covers/commons-54501429.jpg",
-      "title": "Gushi, Xinyang, Henan, China - panoramio.jpg",
-      "artist": "Unknown",
-      "year": null,
-      "source_url": "https://commons.wikimedia.org/wiki/File:Gushi, Xinyang, Henan, China - panoramio.jpg",
-      "license": "CC BY-SA 4.0",
-      "license_url": "https://creativecommons.org/licenses/by-sa/4.0/",
-      "focus_y": 60
-    },
-    {
-      "file": "covers/commons-121282281.jpg",
-      "title": "Gushi Hengtai Mall.jpg",
-      "artist": "Unknown",
-      "year": null,
-      "source_url": "https://commons.wikimedia.org/wiki/File:Gushi Hengtai Mall.jpg",
-      "license": "CC BY-SA 4.0",
-      "license_url": "https://creativecommons.org/licenses/by-sa/4.0/",
-      "focus_y": 67
-    },
-    {
-      "file": "covers/commons-16071117.jpg",
-      "title": "Gushi Catholic Church.jpg",
-      "artist": "Unknown",
-      "year": null,
-      "source_url": "https://commons.wikimedia.org/wiki/File:Gushi Catholic Church.jpg",
-      "license": "CC BY-SA 4.0",
-      "license_url": "https://creativecommons.org/licenses/by-sa/4.0/",
-      "focus_y": 63
-    },
-    {
-      "file": "covers/commons-6732440.jpg",
-      "title": "Gushi Railway Station.jpg",
-      "artist": "Unknown",
-      "year": null,
-      "source_url": "https://commons.wikimedia.org/wiki/File:Gushi Railway Station.jpg",
-      "license": "CC BY-SA 4.0",
-      "license_url": "https://creativecommons.org/licenses/by-sa/4.0/",
-      "focus_y": 60
-    },
-    {
-      "file": "covers/commons-10774548.jpg",
-      "title": "Gushi-city-view-01-cropped.jpg",
-      "artist": "Unknown",
-      "year": null,
-      "source_url": "https://commons.wikimedia.org/wiki/File:Gushi-city-view-01-cropped.jpg",
-      "license": "CC BY-SA 4.0",
-      "license_url": "https://creativecommons.org/licenses/by-sa/4.0/",
-      "focus_y": 40
-    },
-    {
-      "file": "covers/commons-121282280.jpg",
-      "title": "Gushi Science Museum Interior.jpg",
-      "artist": "Unknown",
-      "year": null,
-      "source_url": "https://commons.wikimedia.org/wiki/File:Gushi Science Museum Interior.jpg",
-      "license": "CC BY-SA 4.0",
-      "license_url": "https://creativecommons.org/licenses/by-sa/4.0/",
-      "focus_y": 58
-    },
-    {
-      "file": "covers/commons-17657040.jpg",
-      "title": "Gushi Chenggong Square.jpg",
-      "artist": "Unknown",
-      "year": null,
-      "source_url": "https://commons.wikimedia.org/wiki/File:Gushi Chenggong Square.jpg",
-      "license": "CC BY-SA 4.0",
-      "license_url": "https://creativecommons.org/licenses/by-sa/4.0/",
-      "focus_y": 47
-    },
-    {
-      "file": "covers/commons-17657031.jpg",
-      "title": "Gushi Chen Yuanguang Square Sunset.jpg",
-      "artist": "Unknown",
-      "year": null,
-      "source_url": "https://commons.wikimedia.org/wiki/File:Gushi Chen Yuanguang Square Sunset.jpg",
-      "license": "CC BY-SA 4.0",
-      "license_url": "https://creativecommons.org/licenses/by-sa/4.0/",
-      "focus_y": 48
-    },
-    {
-      "file": "covers/commons-17407000.jpg",
-      "title": "Gushi Dongguan Mosque.jpg",
-      "artist": "Unknown",
-      "year": null,
-      "source_url": "https://commons.wikimedia.org/wiki/File:Gushi Dongguan Mosque.jpg",
-      "license": "CC BY-SA 4.0",
-      "license_url": "https://creativecommons.org/licenses/by-sa/4.0/",
-      "focus_y": 56
-    },
-    {
-      "file": "covers/commons-10619991.jpg",
-      "title": "Gushi Liao Bei Lu.jpg",
-      "artist": "Unknown",
-      "year": null,
-      "source_url": "https://commons.wikimedia.org/wiki/File:Gushi Liao Bei Lu.jpg",
-      "license": "CC BY-SA 4.0",
-      "license_url": "https://creativecommons.org/licenses/by-sa/4.0/",
-      "focus_y": 64
-    },
-    {
-      "file": "covers/commons-10269254.jpg",
-      "title": "Gushi-city-view-01.jpg",
-      "artist": "Unknown",
-      "year": null,
-      "source_url": "https://commons.wikimedia.org/wiki/File:Gushi-city-view-01.jpg",
-      "license": "CC BY-SA 4.0",
-      "license_url": "https://creativecommons.org/licenses/by-sa/4.0/",
-      "focus_y": 53
-    },
-    {
-      "file": "covers/commons-10008896.jpg",
-      "title": "Gushi Museum.jpg",
-      "artist": "Unknown",
-      "year": null,
-      "source_url": "https://commons.wikimedia.org/wiki/File:Gushi Museum.jpg",
+      "source_url": "https://commons.wikimedia.org/wiki/File:Gushi-city-view-02.jpg",
       "license": "CC BY-SA 4.0",
       "license_url": "https://creativecommons.org/licenses/by-sa/4.0/",
       "focus_y": 70
     },
     {
-      "file": "covers/commons-7447877.JPG",
-      "title": "Gushi-bus.JPG",
+      "file": "covers/commons-17866120.png",
+      "title": "Gushi County Blank Map.png",
       "artist": "Unknown",
       "year": null,
-      "source_url": "https://commons.wikimedia.org/wiki/File:Gushi-bus.JPG",
+      "source_url": "https://commons.wikimedia.org/wiki/File:Gushi_County_Blank_Map.png",
       "license": "CC BY-SA 4.0",
       "license_url": "https://creativecommons.org/licenses/by-sa/4.0/",
-      "focus_y": 60
+      "focus_y": 53
+    },
+    {
+      "file": "covers/commons-121282279.jpg",
+      "title": "Gushi Science Museum Entrance.jpg",
+      "artist": "Unknown",
+      "year": null,
+      "source_url": "https://commons.wikimedia.org/wiki/File:Gushi_Science_Museum_Entrance.jpg",
+      "license": "CC BY-SA 4.0",
+      "license_url": "https://creativecommons.org/licenses/by-sa/4.0/",
+      "focus_y": 64
     }
   ]
 }
