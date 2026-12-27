@@ -58,6 +58,42 @@ USER_AGENT = "GushiLifeDigest/1.0 (https://github.com/walt1012/gushi)"
 # Site configuration
 SITES = {"wechat": "mp.weixin.qq.com", "douyin": "douyin.com"}
 
+# Chinese display names for common hosts that do not expose a publisher name
+SOURCE_NAMES = {
+    "yupao.com": "鱼泡网",
+    "zfcg.henan.gov.cn": "河南政府采购网",
+    "ccgp.gov.cn": "中国政府采购网",
+    "henan.gov.cn": "河南省人民政府",
+    "dahecube.com": "大河财立方",
+    "mp.weixin.qq.com": "微信公众号",
+    "douyin.com": "抖音",
+    "baijiahao.baidu.com": "百家号",
+    "toutiao.com": "今日头条",
+    "sohu.com": "搜狐网",
+    "163.com": "网易新闻",
+    "qq.com": "腾讯网",
+    "people.com.cn": "人民网",
+    "xinhuanet.com": "新华网",
+    "henandaily.cn": "河南日报",
+    "hnr.cn": "河南日报",
+    "zhihu.com": "知乎",
+    "weibo.com": "微博",
+    "ifeng.com": "凤凰网",
+    "sina.com.cn": "新浪网",
+    "cnr.cn": "央广网",
+    "cctv.com": "央视网",
+}
+
+# Generic platform labels that do not identify a real publisher
+WECHAT_GENERIC_SOURCES = {
+    "无",
+    "微信",
+    "微信公众号",
+    "微信公众平台",
+    "腾讯网",
+    "mp.weixin.qq.com",
+}
+
 # Provider endpoints, rate limits, and model IDs live in each provider module.
 
 # Rendering constants

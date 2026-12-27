@@ -22,7 +22,6 @@ class UpdateCoversTests(unittest.TestCase):
         (covers / "old.jpg").write_bytes(b"old")
         catalog = {
             "rotation": [{"file": "covers/keep.jpg", "title": "Keep"}],
-            "weeks": {"2026-12-01": ["covers/old.jpg"]},
             "weekly_photos": [
                 {"file": "covers/old.jpg", "title": "Old"},
             ],
@@ -89,7 +88,7 @@ class UpdateCoversTests(unittest.TestCase):
             self.assertFalse((covers / "old.jpg").exists())
             self.assertTrue((covers / "commons-7.jpg").is_file())
             catalog = json.loads(covers_json.read_text(encoding="utf-8"))
-            self.assertEqual(len(catalog["weeks"]), 1)
+            self.assertNotIn("weeks", catalog)
             self.assertEqual(catalog["rotation"][0]["file"], "covers/keep.jpg")
             photo = catalog["weekly_photos"][0]
             self.assertIn("commons.wikimedia.org/wiki/File:New.jpg", photo["source_url"])

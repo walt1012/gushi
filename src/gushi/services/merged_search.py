@@ -136,6 +136,9 @@ class MergedSearchService:
                 continue
             if status_code == 429:
                 self.provider.stopped = True
+            self.provider.stopped |= (
+                self.provider.failures >= self.provider.TIMEOUT_FAILURE_THRESHOLD
+            )
             return []
         return []
 

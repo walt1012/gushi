@@ -41,6 +41,7 @@ from gushi.infra.sources import collect, load_list, load_sources
 from gushi.infra.utils import canonical_url, grams, public_url
 from gushi.infra.utils.env import get_env
 from gushi.infra.utils.logging import get_logger
+from gushi.infra.utils.wechat import wake_proxy
 from gushi.models.leads import candidate_text, editorial_pool, model_candidates
 from gushi.models.notices import confirmed_notices
 from gushi.services.editorial import draft_stories, prepare_drafts
@@ -51,6 +52,16 @@ from gushi.services.news_discovery import find_news
 from gushi.services.normalize import normalize_leads
 from gushi.services.on_this_day import DEMO_ON_THIS_DAY, OnThisDayEvent, on_this_day_event
 from gushi.services.story_history import FILENAME, StoryIndex, previous, record, write_history_file
+
+
+class StageFailure(RuntimeError):
+    """Raised when a pipeline stage fails; carries the stage name."""
+
+    def __init__(self, stage: str, cause: BaseException) -> None:
+        self.stage = stage
+        self.cause = cause
+        super().__init__(f"{stage} phase failed: {cause}")
+
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent.parent.parent
 
@@ -290,12 +301,8 @@ def _stage(name: str, func, *args, **kwargs):
     try:
         return func(*args, **kwargs)
     except Exception as error:
-        try:
-            error._stage_logged = True
-        except Exception:
-            pass
         logger.exception("%s phase | failed in %.2fs", name, monotonic() - started)
-        raise
+        raise StageFailure(name, error) from error
 
 
 def _search_summary(checks, search_stats) -> str:
@@ -317,6 +324,7 @@ def _search_summary(checks, search_stats) -> str:
 
 
 def build_edition(options, now) -> EditionResult:
+    wake_proxy()
     fixed_sources = load_sources()
     items, problems, seen_stories, prior, skipped_notices, records = _load_confirmed(options, now)
     search_started = monotonic()
@@ -601,9 +609,10 @@ def main():
     try:
         edition = build_edition(options, now)
         _stage("Export", _write_outputs, edition, now)
-    except Exception as error:
-        if not getattr(error, "_stage_logged", False):
-            logger.exception("Pipeline phase | failed")
+    except StageFailure:
+        raise SystemExit(1) from None
+    except Exception:
+        logger.exception("Pipeline phase | failed")
         raise SystemExit(1) from None
 
 

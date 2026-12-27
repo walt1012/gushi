@@ -234,7 +234,6 @@ def main():
         return
 
     week_key = str(datetime.now(CHINA).date())
-    data["weeks"] = {week_key: week_files}
     data["weekly_photos"] = week_photos
     _write_json_atomic(COVERS_JSON, data)
 

@@ -3,7 +3,7 @@
 import ipaddress
 import re
 import socket
-from urllib.parse import urlsplit
+from urllib.parse import urljoin, urlsplit
 
 import requests
 from bs4 import BeautifulSoup
@@ -14,6 +14,9 @@ from gushi.infra.utils import clean, public_url
 MIN_PARAGRAPH_LEN = 14
 
 
+WECHAT_PLATFORM_NAMES = {"微信", "微信公众平台", "微信公众号", "腾讯网", "腾讯"}
+
+
 def _wechat_account(page: BeautifulSoup) -> str:
     """Extract the official account nickname from a WeChat article page."""
     selectors = (
@@ -21,24 +24,35 @@ def _wechat_account(page: BeautifulSoup) -> str:
         ".rich_media_meta_nickname",
         "#profileBt a",
         "a.rich_media_meta_nickname",
+        "#js_profile_qrcode .profile_nickname",
+        ".wx_follow_nickname",
+        ".profile_nickname",
     )
     for selector in selectors:
         node = page.select_one(selector)
         if node:
             account = clean(node.get_text(" ", strip=True))
-            if account:
+            if account and account not in WECHAT_PLATFORM_NAMES:
                 return account
     for attributes in (
         {"property": "og:article:author"},
         {"name": "author"},
-        {"property": "og:site_name"},
     ):
         tag = page.find("meta", attrs=attributes)
-        if tag and (account := clean(tag.get("content"))):
+        account = clean(tag.get("content")) if tag else ""
+        if account and account not in WECHAT_PLATFORM_NAMES:
             return account
     raw = str(page)
-    match = re.search(r'(?:var\s+nickname\s*=|nickname\s*:\s*)\s*["\']([^"\']+)["\']', raw)
-    return clean(match.group(1)) if match else ""
+    for pattern in (
+        r'var\s+nickname\s*=\s*htmlDecode\(\s*["\']([^"\']+)["\']\s*\)',
+        r'(?:var\s+nickname\s*=|nickname\s*:|nick_name\s*:)\s*["\']([^"\']+)["\']',
+    ):
+        match = re.search(pattern, raw)
+        if match:
+            account = clean(match.group(1))
+            if account and account not in WECHAT_PLATFORM_NAMES:
+                return account
+    return ""
 
 
 def _first_date(value: str) -> str:
@@ -73,6 +87,57 @@ def _published_date(page: BeautifulSoup) -> str:
     return ""
 
 
+WECHAT_UA = (
+    "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 "
+    "(KHTML, like Gecko) Mobile/15E148 MicroMessenger/8.0.47 NetType/WIFI Language/zh_CN"
+)
+
+
+def _download(url: str, http_session: requests.Session, user_agent: str) -> bytes:
+    """Download HTML, following only same-host HTTPS redirects (e.g. WeChat)."""
+    current = url
+    origin = urlsplit(url).hostname
+    for _ in range(3):
+        with http_session.get(
+            current,
+            headers={"User-Agent": user_agent},
+            allow_redirects=False,
+            stream=True,
+            timeout=(3, 5),
+        ) as response:
+            if response.status_code in {301, 302, 303, 307, 308} and (
+                location := response.headers.get("Location")
+            ):
+                target = urljoin(current, location)
+                if urlsplit(target).hostname != origin or not public_url(target):
+                    return b""
+                current = target
+                continue
+            if response.status_code != 200 or "html" not in response.headers.get("Content-Type", ""):
+                return b""
+            data = bytearray()
+            for chunk in response.iter_content(32768):
+                data.extend(chunk)
+                if len(data) > 1800000:
+                    break
+            return bytes(data)
+    return b""
+
+
+def _page_site(page: BeautifulSoup) -> str:
+    for attributes in (
+        {"property": "og:site_name"},
+        {"name": "SiteName"},
+        {"name": "site_name"},
+        {"name": "publisher"},
+    ):
+        tag = page.find("meta", attrs=attributes)
+        name = clean(tag.get("content")) if tag else ""
+        if name and re.search(r"[\u4e00-\u9fff]", name):
+            return name
+    return ""
+
+
 def article_page(url: str, session: requests.Session | None = None) -> tuple[str, dict[str, str]]:
     """Fetch public HTML and return (body text, metadata)."""
     if not public_url(url):
@@ -87,31 +152,25 @@ def article_page(url: str, session: requests.Session | None = None) -> tuple[str
             return "", {}
         http_session = session or requests.Session()
         try:
-            with http_session.get(
-                url,
-                headers={"User-Agent": USER_AGENT},
-                allow_redirects=False,
-                stream=True,
-                timeout=(3, 5),
-            ) as response:
-                if response.status_code != 200 or "html" not in response.headers.get(
-                    "Content-Type", ""
-                ):
-                    return "", {}
-                data = bytearray()
-                for chunk in response.iter_content(32768):
-                    data.extend(chunk)
-                    if len(data) > 1800000:
-                        return "", {}
+            data = _download(url, http_session, USER_AGENT)
+            page = BeautifulSoup(data, "html.parser") if data else None
+            metadata: dict[str, str] = {}
+            if host == "mp.weixin.qq.com":
+                account = _wechat_account(page) if page else ""
+                if not account:
+                    retry = _download(url, http_session, WECHAT_UA)
+                    if retry:
+                        page = BeautifulSoup(retry, "html.parser")
+                        account = _wechat_account(page)
+                if account:
+                    metadata["account"] = account
+            elif page and (site := _page_site(page)):
+                metadata["site"] = site
         finally:
             if session is None:
                 http_session.close()
-        page = BeautifulSoup(bytes(data), "html.parser")
-        metadata: dict[str, str] = {}
-        if host == "mp.weixin.qq.com":
-            account = _wechat_account(page)
-            if account:
-                metadata["account"] = account
+        if page is None:
+            return "", {}
         if published_on := _published_date(page):
             metadata["published_on"] = published_on
         for node in page.select("script, style, nav, footer, aside, noscript, form"):

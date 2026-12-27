@@ -4,8 +4,17 @@ import time
 import unittest
 from unittest.mock import Mock
 
-from gushi.infra.utils import RequestTimeout
+from gushi.infra.utils import RequestTimeout, site_name
 from gushi.infra.utils.httptimeout import post_with_timeout
+
+
+class SiteNameTests(unittest.TestCase):
+    def test_maps_known_hosts_to_chinese_names(self):
+        self.assertEqual(site_name("m.yupao.com"), "鱼泡网")
+        self.assertEqual(site_name("lysjlq.zfcg.henan.gov.cn"), "河南政府采购网")
+
+    def test_falls_back_to_host_for_unknown_domains(self):
+        self.assertEqual(site_name("example.org"), "example.org")
 
 
 class HttpTimeoutTests(unittest.TestCase):

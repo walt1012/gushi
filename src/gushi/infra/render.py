@@ -34,53 +34,58 @@ def cover_credit(cover):
     )
 
 
+def _meta_line(story):
+    parts = []
+    if story.posted_on:
+        parts.append(story.posted_on.isoformat())
+    if story.source:
+        parts.append(story.source)
+    return " · ".join(parts)
+
+
 def render_stories(stories):
     if not stories:
         return f'<p style="color:{MUTED}">本期暂无可入稿的消息。</p>'
 
     sections = []
-    for index, story in enumerate(stories):
-        meta_parts = []
-        if story.posted_on:
-            meta_parts.append(story.posted_on.isoformat())
-        if story.source:
-            meta_parts.append(story.source)
-        meta_line = " · ".join(meta_parts)
-        meta_html = (
-            (
-                f'<p class="meta" style="margin:0 0 8px;color:{MUTED};font-size:13px;line-height:1.5">'
-                f"{escape(meta_line)}</p>"
-            )
+    for index, story in enumerate(stories, 1):
+        meta_line = _meta_line(story)
+        meta_detail = (
+            f'<span style="margin:0 8px;color:{RULE}">/</span>{escape(meta_line)}'
             if meta_line
             else ""
         )
+        meta_html = (
+            '<p class="meta" style="margin:0 0 14px;font-size:12px;line-height:1.6;'
+            f'letter-spacing:.12em;color:#8b9aa0">'
+            f'<span style="color:{LINK};font-weight:600;font-variant-numeric:tabular-nums">'
+            f"{index:02d}</span>{meta_detail}</p>"
+        )
 
         heading = (
-            f'<h2 style="margin:0 0 4px;color:{INK};font-size:23px;line-height:1.45;'
-            f'font-weight:700">{escape(story.title)}</h2>'
+            f'<h2 style="margin:0 0 14px;color:{INK};font-family:{MASTHEAD_FONT};'
+            f'font-size:22px;line-height:1.5;font-weight:700;letter-spacing:.01em">'
+            f"{escape(story.title)}</h2>"
         )
         paragraphs = "".join(
-            f'<p style="margin:0 0 9px;color:{INK};font-size:17px;line-height:1.82">'
-            f"{escape(paragraph)}</p>"
+            f'<p style="margin:0 0 12px;color:#2d3c42;font-size:16px;line-height:1.9;'
+            f'letter-spacing:.01em">{escape(paragraph)}</p>'
             for paragraph in story.public_paragraphs()
         )
         source_url = escape(story.url, quote=True)
         source = (
-            '<p class="source" style="margin:0;font-size:14px;line-height:1.6">'
-            f'<a href="{source_url}" '
-            f'style="display:inline-block;padding:1px 0;color:{LINK};'
-            'text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:3px">'
-            f"原文 · {escape(story.source)}</a>"
-            f'<span style="display:block;margin-top:2px;color:{MUTED};font-size:12px;'
-            f'word-break:break-all">{escape(story.url)}</span></p>'
+            '<p class="source" style="margin:18px 0 0;line-height:1.6">'
+            f'<a href="{source_url}" style="color:{LINK};font-size:13px;letter-spacing:.08em;'
+            'text-decoration:none;border-bottom:1px solid rgba(23,101,109,.38);'
+            'padding-bottom:2px">原文链接 →</a></p>'
         )
         spacing = (
             "margin:0"
-            if index == 0
-            else f"margin:30px 0 0;padding:24px 0 0;border-top:1px solid {RULE}"
+            if index == 1
+            else "margin:38px 0 0;padding:32px 0 0;border-top:1px solid #e3eaec"
         )
         sections.append(
-            f'<section class="story" style="{spacing}">{heading}{meta_html}{paragraphs}{source}</section>'
+            f'<section class="story" style="{spacing}">{meta_html}{heading}{paragraphs}{source}</section>'
         )
 
     return "\n".join(sections)
@@ -93,23 +98,21 @@ def history_date(day, event):
 
 def render_history(day, event):
     return (
-        f'<section class="history" style="margin:38px 0 0;padding:18px 0 0;border-top:1px solid {RULE}">'
-        f'<h2 style="margin:0 0 8px;color:{INK};font-size:18px;line-height:1.5">历史上的今天</h2>'
-        f'<p style="margin:0 0 8px;color:{INK};font-size:17px;line-height:1.82">'
+        f'<section class="history" style="margin:44px 0 0;padding:32px 0 0;border-top:1px solid #e3eaec">'
+        f'<h2 style="margin:0 0 10px;color:{INK};font-family:{MASTHEAD_FONT};'
+        f'font-size:19px;line-height:1.5;letter-spacing:.02em">历史上的今天</h2>'
+        f'<p style="margin:0;color:#2d3c42;font-size:16px;line-height:1.9">'
         f"<strong>{escape(history_date(day, event))}</strong>，{escape(event.description)}</p></section>"
     )
 
 
-def browser_section(story, anchor):
-    meta_parts = []
-    if story.posted_on:
-        meta_parts.append(story.posted_on.isoformat())
-    if story.source:
-        meta_parts.append(story.source)
-    meta_line = " · ".join(meta_parts)
+def browser_section(story, anchor, number=None):
+    meta_line = _meta_line(story)
+    number_html = f'<span class="story-number">{number:02d}</span>' if number else ""
     meta_html = (
-        f'    <p class="meta" style="color:{MUTED};font-size:13px;line-height:1.5">{escape(meta_line)}</p>'
-        if meta_line
+        f'    <p class="story-meta">{number_html}'
+        f'<span class="story-meta-text">{escape(meta_line)}</span></p>'
+        if meta_line or number_html
         else ""
     )
 
@@ -117,11 +120,9 @@ def browser_section(story, anchor):
     source_url = escape(story.url, quote=True)
     return (
         f'  <article class="story" id="{anchor}" tabindex="-1">\n'
-        f"    <h2>{escape(story.title)}</h2>\n{meta_html}\n{paragraphs}\n"
-        f'    <p class="source"><a class="link" href="{source_url}">'
-        f"原文 · {escape(story.source)}</a>"
-        f'<span class="source-url" style="display:block;margin-top:2px;color:{MUTED};'
-        f'font-size:12px;word-break:break-all">{escape(story.url)}</span></p>\n'
+        f"{meta_html}\n"
+        f"    <h2>{escape(story.title)}</h2>\n{paragraphs}\n"
+        f'    <p class="source"><a class="link source-link" href="{source_url}">原文链接 →</a></p>\n'
         "  </article>"
     )
 
@@ -141,7 +142,7 @@ def preview_html(day, stories, history, cover):
     for number, story in enumerate(stories, 1):
         anchor = f"news-{number}"
         links.append((anchor, story.title))
-        sections.append(browser_section(story, anchor))
+        sections.append(browser_section(story, anchor, number))
     if not sections:
         sections.append("  <p>本期暂无可入稿的消息。</p>")
     if history:
@@ -190,16 +191,17 @@ def wechat_html(day, content):
 <style>
   :root {{ color-scheme:light; background:#fff; color:{INK}; }}
   body {{ margin:0; font-family:{TEXT_FONT}; }}
-  .paper {{ max-width:608px; margin:0 auto;
-    padding:clamp(34px,6vw,64px) clamp(23px,5vw,42px) 64px; }}
-  .masthead {{ padding-bottom:23px; border-bottom:1px solid {RULE}; }}
-  .name {{ margin:0; font:700 clamp(35px,8vw,50px)/1.18 {MASTHEAD_FONT};
-    letter-spacing:-.035em; }}
-  .date {{ display:block; margin-top:11px; color:{MUTED}; font-size:14px;
-    line-height:1.55; font-variant-numeric:tabular-nums; }}
-  .issue {{ padding-top:29px; }}
+  .paper {{ max-width:640px; margin:0 auto;
+    padding:clamp(38px,6.5vw,68px) clamp(24px,5.5vw,46px) 68px; }}
+  .masthead {{ padding-bottom:24px; border-bottom:2px solid {INK}; }}
+  .name {{ margin:0; font:700 clamp(34px,7.6vw,44px)/1.2 {MASTHEAD_FONT};
+    letter-spacing:-.02em; }}
+  .date {{ display:block; margin-top:12px; color:{MUTED}; font-size:13px;
+    line-height:1.6; letter-spacing:.1em; font-variant-numeric:tabular-nums; }}
+  .issue {{ padding-top:34px; }}
   .issue h2 {{ text-wrap:pretty; }}
   .story {{ overflow-wrap:anywhere; }}
+  .story p {{ text-wrap:pretty; }}
   a:focus-visible {{ outline:2px solid {INK}; outline-offset:3px; }}
 </style>
 </head>

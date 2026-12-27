@@ -4,7 +4,7 @@ import re
 import unicodedata
 from urllib.parse import parse_qsl, urlencode, urlsplit
 
-from gushi.infra.config import SITES
+from gushi.infra.config import SITES, SOURCE_NAMES
 
 
 def clean(value: str | None) -> str:
@@ -55,6 +55,23 @@ def channel_for(host: str) -> str:
         if host == site or host.endswith("." + site):
             return name
     return "web"
+
+
+def site_name(host: str) -> str:
+    """Resolve a Chinese display name for a host, falling back to the host itself."""
+    host = (host or "").lower().removeprefix("www.")
+    best = ""
+    label = ""
+    for domain, name in SOURCE_NAMES.items():
+        if (host == domain or host.endswith("." + domain)) and len(domain) > len(best):
+            best, label = domain, name
+    if label:
+        return label
+    if host.endswith(".gov.cn") or host == "gov.cn":
+        return "政府网站"
+    if host.endswith(".edu.cn"):
+        return "高校网站"
+    return host
 
 
 def normalized(text: str) -> str:

@@ -2,10 +2,28 @@
 
 import mimetypes
 import os
+import threading
 from typing import Any
 from urllib.parse import urlsplit
 
 import requests
+
+
+def _ping_health(health_url: str) -> None:
+    try:
+        requests.get(health_url, timeout=30)
+    except requests.RequestException:
+        pass
+
+
+def wake_proxy(proxy_url: str | None = None) -> None:
+    """Send a fire-and-forget health request to wake the proxy service."""
+    url = proxy_url or os.environ.get("WECHAT_PROXY_URL", "")
+    parsed = urlsplit(url)
+    if parsed.scheme not in {"http", "https"} or not parsed.netloc:
+        return
+    health_url = f"{parsed.scheme}://{parsed.netloc}/health"
+    threading.Thread(target=_ping_health, args=(health_url,), daemon=True).start()
 
 
 class WeChatProxyClient:

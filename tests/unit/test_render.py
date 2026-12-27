@@ -12,7 +12,7 @@ from gushi.models.notices import Notice
 
 
 class SourceLinkTests(unittest.TestCase):
-    def test_source_link_wraps_exact_source_text(self):
+    def test_source_footer_links_to_original_report(self):
         story = Notice.from_input(
             {
                 "title": "固始举行招聘会",
@@ -25,7 +25,10 @@ class SourceLinkTests(unittest.TestCase):
 
         for html in (render_stories([story]), browser_section(story, "news-1")):
             self.assertIn('href="https://xy.henance.com/show-91094.html"', html)
-            self.assertIn("原文 · 河南县域经济网信阳频道</a>", html)
+            self.assertIn("原文链接 →</a>", html)
+            self.assertNotIn("xy.henance.com/show-91094.html</span>", html)
+            self.assertIn("河南县域经济网信阳频道", html)
+            self.assertIn("2026-12-25", html)
 
 
 class CoverTests(unittest.TestCase):

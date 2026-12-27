@@ -8,9 +8,9 @@ This keeps the pipeline free of hand-coded field normalization logic.
 import json
 from urllib.parse import urlsplit
 
-from gushi.infra.config import NORMALIZE_MAX_TOTAL_SECONDS
+from gushi.infra.config import NORMALIZE_MAX_TOTAL_SECONDS, WECHAT_GENERIC_SOURCES
 from gushi.infra.providers import CloudflareProvider, KiloProvider
-from gushi.infra.utils import canonical_url, channel_for
+from gushi.infra.utils import canonical_url, channel_for, clean, site_name
 from gushi.infra.utils.env import get_env
 
 NORMALIZE_PROMPT = """你是一个新闻线索整理助手。用户会给你一些原始的新闻线索（可能包含标题、完整正文、片段、来源、发布时间、域名等，但格式不统一，有些字段可能缺失）。
@@ -32,14 +32,9 @@ NORMALIZE_PROMPT = """你是一个新闻线索整理助手。用户会给你一�
 {leads_json}"""
 
 
-def _try_normalize(provider, prompt: str) -> list[dict]:
-    """Ask a single provider to normalize leads; return [] on any failure."""
-    return provider.query("web", prompt)
-
-
 def _normalize_with(provider, prompt: str) -> list[dict]:
     try:
-        return _try_normalize(provider, prompt)
+        return provider.query("web", prompt)
     finally:
         provider.session.close()
 
@@ -74,7 +69,15 @@ def _merge_results(results: list[dict], leads: list[dict]) -> list[dict]:
         host = row.get("host") or (urlsplit(row["url"]).hostname or "")
         row["host"] = host
         row["channel"] = row.get("channel") or channel_for(host)
-        row["source"] = row.get("source") or host
+        source = clean(row.get("source"))
+        if source == host or source in WECHAT_GENERIC_SOURCES:
+            source = ""
+        if row["channel"] == "wechat":
+            row["source"] = source
+        elif row["channel"] == "douyin":
+            row["source"] = source or "抖音"
+        else:
+            row["source"] = source or site_name(host)
         row["feed"] = row.get("feed") or f"搜索 {row['channel']}"
         row["detail"] = row.get("detail") or "search_snippet"
         merged.append(row)

@@ -5,7 +5,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import Mock, patch
 
-from gushi.infra.utils.wechat import WeChatProxyClient
+from gushi.infra.utils.wechat import WeChatProxyClient, wake_proxy
 
 
 class WeChatProxyClientTests(unittest.TestCase):
@@ -60,6 +60,34 @@ class WeChatProxyClientTests(unittest.TestCase):
         self.assertEqual(payload["author"], "walt1012")
         self.assertEqual(payload["need_open_comment"], 1)
         self.assertEqual(payload["only_fans_can_comment"], 0)
+
+
+class WakeProxyTests(unittest.TestCase):
+    @patch("gushi.infra.utils.wechat.requests.get")
+    def test_sends_health_request_in_daemon_thread(self, get):
+        created = []
+
+        def fake_thread(target, args=(), daemon=None):
+            thread = Mock()
+            thread.daemon = daemon
+            created.append((thread, target, args))
+            return thread
+
+        with patch("gushi.infra.utils.wechat.threading.Thread", side_effect=fake_thread):
+            wake_proxy("https://proxy.example/some/path")
+
+        thread, target, args = created[0]
+        self.assertTrue(thread.daemon)
+        thread.start.assert_called_once()
+        target(*args)
+        self.assertEqual(get.call_args.args[0], "https://proxy.example/health")
+
+    @patch("gushi.infra.utils.wechat.threading.Thread")
+    def test_skips_missing_or_invalid_url(self, thread):
+        with patch.dict("os.environ", {}, clear=True):
+            wake_proxy()
+        wake_proxy("not-a-url")
+        thread.assert_not_called()
 
 
 if __name__ == "__main__":

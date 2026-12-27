@@ -57,6 +57,7 @@ jobs:
           GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
           CLOUDFLARE_API_KEY: ${{ secrets.CLOUDFLARE_API_KEY }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          WECHAT_PROXY_URL: ${{ secrets.WECHAT_PROXY_URL }}
         shell: bash
         run: |
           set -euo pipefail
