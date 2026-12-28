@@ -32,10 +32,9 @@ class WeChatProxyClient:
     def __init__(self, proxy_url: str, proxy_token: str):
         self.proxy_url = proxy_url.rstrip("/")
         self.proxy_token = proxy_token
-        self.base_url = self.proxy_url
 
     def _make_url(self, endpoint: str) -> str:
-        return f"{self.base_url}/{endpoint}"
+        return f"{self.proxy_url}/{endpoint}"
 
     def _headers(self) -> dict[str, str]:
         return {"Authorization": f"Bearer {self.proxy_token}"}
