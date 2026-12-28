@@ -2,8 +2,8 @@ name: Daily Gushi Life
 
 on:
   schedule:
-    # UTC 07:00 is 15:00 the next day in China.
-    - cron: '0 7 * * *'
+    # UTC 02:00 is 10:00 the next day in China.
+    - cron: '0 2 * * *'
   workflow_dispatch:
 
 permissions:
