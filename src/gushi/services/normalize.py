@@ -6,7 +6,6 @@ This keeps the pipeline free of hand-coded field normalization logic.
 """
 
 import json
-from concurrent.futures import ThreadPoolExecutor
 from urllib.parse import urlsplit
 
 from gushi.infra.config import (
@@ -16,9 +15,7 @@ from gushi.infra.config import (
 from gushi.infra.providers import CloudflareProvider, KiloProvider
 from gushi.infra.utils import canonical_url, channel_for, clean, site_name
 from gushi.infra.utils.env import get_env
-from gushi.services.fetch import article_page
 
-ENRICHED_TEXT_LIMIT = 2200
 REQUIRED_FIELDS = ("url", "title", "text", "published_on", "source")
 
 NORMALIZE_PROMPT = """你是一个新闻线索整理助手。用户会给你一些原始的新闻线索（可能包含标题、正文或摘要、来源、发布时间、域名等，但格式不统一，有些字段可能缺失）。
@@ -47,10 +44,6 @@ def _complete(lead: dict) -> bool:
     return all(str(lead.get(field) or "").strip() for field in REQUIRED_FIELDS)
 
 
-def _needs_completion(lead: dict) -> bool:
-    return not _complete(lead)
-
-
 def _build_providers() -> list[tuple[str, object]]:
     return [
         (
@@ -74,34 +67,6 @@ def _normalize_batch(leads: list[dict]) -> tuple[list[dict], str, str]:
             return _merge_results(results, leads), name, " | ".join(failures)
         failures.append(f"{name}: {provider.last_error or 'no usable leads'}")
     raise RuntimeError("Lead normalization failed: " + " | ".join(failures))
-
-
-def _enrich_lead(lead: dict) -> dict:
-    """Return a copy of ``lead`` enriched from its source page when available."""
-    body, metadata = article_page(lead.get("url") or "")
-    enriched = dict(lead)
-    if not enriched.get("text") and body:
-        enriched["text"] = body[:ENRICHED_TEXT_LIMIT]
-        enriched["detail"] = "article_read"
-    if not enriched.get("published_on") and metadata.get("published_on"):
-        enriched["published_on"] = metadata["published_on"]
-    if not enriched.get("source"):
-        source = metadata.get("account") or metadata.get("site")
-        if source:
-            enriched["source"] = source
-    return enriched
-
-
-def _prepare_leads(leads: list[dict]) -> list[dict]:
-    """Fetch source pages only for leads with missing required fields."""
-
-    def prepare(lead: dict) -> dict:
-        if _needs_completion(lead):
-            return _enrich_lead(lead)
-        return dict(lead)
-
-    with ThreadPoolExecutor(max_workers=6) as pool:
-        return list(pool.map(prepare, leads))
 
 
 def _normalize_with(provider, prompt: str) -> list[dict]:
@@ -172,5 +137,4 @@ def normalize_leads(leads: list[dict]) -> tuple[list[dict], str, str]:
     if not leads:
         raise RuntimeError("No leads to normalize")
 
-    prepared = _prepare_leads(leads)
-    return _normalize_batch(prepared)
+    return _normalize_batch(leads)

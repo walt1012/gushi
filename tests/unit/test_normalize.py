@@ -1,9 +1,8 @@
 """Tests for normalization merge behavior."""
 
 import unittest
-from unittest.mock import patch
 
-from gushi.services.normalize import _enrich_lead, _merge_results
+from gushi.services.normalize import _merge_results
 
 
 class NormalizeMergeTests(unittest.TestCase):
@@ -105,24 +104,6 @@ class NormalizeMergeTests(unittest.TestCase):
         self.assertEqual(merged[0]["channel"], "wechat")
         self.assertEqual(merged[0]["host"], "mp.weixin.qq.com")
         self.assertEqual(merged[0]["detail"], "search_snippet")
-
-    @patch("gushi.services.normalize.article_page")
-    def test_enrich_lead_keeps_search_snippet_and_fills_metadata(self, article_page):
-        article_page.return_value = (
-            "这是抓取到的完整文章正文。" * 100,
-            {"published_on": "2026-12-20", "site": "Example"},
-        )
-        lead = {
-            "url": "https://example.org/news",
-            "title": "标题",
-            "text": "搜索摘要",
-            "source": "Example",
-        }
-
-        enriched = _enrich_lead(lead)
-
-        self.assertEqual(enriched["text"], "搜索摘要")
-        self.assertEqual(enriched["published_on"], "2026-12-20")
 
 
 if __name__ == "__main__":
