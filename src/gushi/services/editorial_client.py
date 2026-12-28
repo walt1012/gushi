@@ -25,6 +25,7 @@ from gushi.infra.utils import (
     clean,
     post_with_timeout,
     story_title_key,
+    strip_code_fences,
 )
 from gushi.infra.utils.ratelimit import reset_shared_rate_limiters, shared_rate_limiter
 from gushi.models.drafts import clean_draft_copy, supported_details
@@ -38,21 +39,6 @@ def reset_rate_limiters() -> None:
 def _get_rate_limiter(endpoint: str) -> RateLimiter:
     """Return the process-wide rate limiter for an endpoint."""
     return shared_rate_limiter(endpoint)
-
-
-def _strip_code_fences(content: str | None) -> str:
-    """Remove Markdown code block fences (```json ... ```) from model output."""
-    if content is None:
-        return ""
-    content = content.strip()
-    if content.startswith("```"):
-        lines = content.splitlines()
-        if lines and lines[0].startswith("```"):
-            lines = lines[1:]
-        if lines and lines[-1].strip() == "```":
-            lines = lines[:-1]
-        content = "\n".join(lines).strip()
-    return content
 
 
 def _send_draft_request(
@@ -94,7 +80,6 @@ def _send_draft_request(
 
 def _parse_draft_response(
     response: requests.Response,
-    request: dict,
     batch: dict[int, dict],
 ) -> tuple[dict[int, dict], str]:
     """Parse and validate a draft API response."""
@@ -111,16 +96,9 @@ def _parse_draft_response(
     try:
         choice = reply["choices"][0]
         message = choice["message"]
-        if "tool_choice" in request:
-            function = message["tool_calls"][0]["function"]
-            if function["name"] != request["tool_choice"]["function"]["name"]:
-                raise ValueError("Unexpected draft function")
-            content = function["arguments"]
-        else:
-            content = message["content"]
-            content = _strip_code_fences(content)
+        content = strip_code_fences(message["content"])
         returned = json.loads(content)["items"]
-    except (IndexError, KeyError, TypeError, ValueError, AttributeError, StopIteration) as error:
+    except (IndexError, KeyError, TypeError, ValueError, AttributeError) as error:
         if choice.get("finish_reason") == "length":
             return {}, "Output limit reached"
         return {}, f"Response parse error: {type(error).__name__}"
@@ -173,6 +151,4 @@ def drafts_from_chat(
     response, error = _send_draft_request(http_session, endpoint, key, request, limiter)
     if error:
         return {}, error
-    if response is None:
-        return {}, "Request timed out"
-    return _parse_draft_response(response, request, batch)
+    return _parse_draft_response(response, batch)

@@ -100,6 +100,21 @@ def normalize_lead_source(lead: dict) -> dict:
     return lead
 
 
+def strip_code_fences(content: str | None) -> str:
+    """Remove surrounding Markdown code fences from model output."""
+    if content is None:
+        return ""
+    text = content.strip()
+    if not text.startswith("```"):
+        return text
+    lines = text.splitlines()
+    if lines and lines[0].startswith("```"):
+        lines = lines[1:]
+    if lines and lines[-1].strip() == "```":
+        lines = lines[:-1]
+    return "\n".join(lines).strip()
+
+
 def normalized(text: str) -> str:
     """Normalize text for comparison."""
     return re.sub(r"\W+", "", unicodedata.normalize("NFKC", text)).casefold()

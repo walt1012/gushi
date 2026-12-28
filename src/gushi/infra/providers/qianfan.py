@@ -1,6 +1,5 @@
 """Qianfan web search provider using the official AI Search API."""
 
-from time import monotonic
 from typing import Any
 from urllib.parse import urlsplit
 
@@ -39,11 +38,7 @@ class QianfanProvider(BaseProvider):
         if channel in SITES:
             payload["search_filter"] = {"match": {"site": [SITES[channel]]}}
 
-        started = monotonic()
-
-        def parse_success(
-            response, channel: str, started: float, stats: dict
-        ) -> list[dict[str, Any]]:
+        def parse_success(response, channel: str, stats: dict) -> list[dict[str, Any]]:
             data = response.json()
             if (
                 not isinstance(data, dict)
@@ -74,7 +69,7 @@ class QianfanProvider(BaseProvider):
             return results
 
         headers = {"Authorization": f"Bearer {self.key}"}
-        return self._execute_post(channel, payload, headers, started, stats, parse_success)
+        return self._execute_post(channel, payload, headers, stats, parse_success)
 
 
 __all__ = [

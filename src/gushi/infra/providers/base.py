@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 import re
-from time import monotonic, sleep
+from time import sleep
 from typing import Any
 from urllib.parse import urlsplit
 
@@ -20,6 +20,7 @@ from gushi.infra.utils import (
     clean,
     post_with_timeout,
     public_url,
+    strip_code_fences,
 )
 from gushi.infra.utils.ratelimit import shared_rate_limiter
 
@@ -121,14 +122,7 @@ class BaseProvider:
             self.last_error = "model returned non-text content"
             return []
 
-        text = content.strip()
-        if text.startswith("```"):
-            lines = text.splitlines()
-            if lines and lines[0].startswith("```"):
-                lines = lines[1:]
-            if lines and lines[-1].strip() == "```":
-                lines = lines[:-1]
-            text = "\n".join(lines).strip()
+        text = strip_code_fences(content)
 
         try:
             parsed = json.loads(text)
@@ -184,9 +178,7 @@ class BaseProvider:
         resolved_prompt = system_prompt or ""
         payload = self._make_payload(self.MODEL, resolved_prompt, query)
 
-        def parse_success(
-            response, channel: str, started: float, stats: dict
-        ) -> list[dict[str, Any]]:
+        def parse_success(response, channel: str, stats: dict) -> list[dict[str, Any]]:
             content = self._parse_response(response)
             results = self._parse_results(content, channel)
             if results:
@@ -207,8 +199,7 @@ class BaseProvider:
         attempt_errors: list[str] = []
         self._rate_limited = False
         for attempt in range(total_attempts):
-            started = monotonic()
-            results = self._execute_post(channel, payload, headers, started, stats, parse_success)
+            results = self._execute_post(channel, payload, headers, stats, parse_success)
             if results:
                 return results
             if self.last_error:
@@ -243,7 +234,6 @@ class BaseProvider:
         channel: str,
         payload: dict,
         headers: dict,
-        started: float,
         stats: dict,
         parse_success,
     ) -> list[dict[str, Any]]:
@@ -264,18 +254,18 @@ class BaseProvider:
             except (TypeError, ValueError):
                 status_code = 0
             if status_code == 429:
-                self._handle_429(response, channel, started, stats)
+                self._handle_429(response, stats)
                 return []
             if status_code in (401, 403):
-                self._handle_auth_error(status_code, channel, started, stats)
+                self._handle_auth_error(status_code, stats)
                 return []
             response.raise_for_status()
-            return parse_success(response, channel, started, stats)
+            return parse_success(response, channel, stats)
         except RequestTimeout as error:
-            self._handle_timeout(channel, started, stats, str(error) or "activity timeout")
+            self._handle_timeout(stats, str(error) or "activity timeout")
             return []
         except requests.Timeout as error:
-            self._handle_timeout(channel, started, stats, f"HTTP timeout: {error}")
+            self._handle_timeout(stats, f"HTTP timeout: {error}")
             return []
         except (
             requests.RequestException,
@@ -285,10 +275,10 @@ class BaseProvider:
             TypeError,
             AttributeError,
         ) as error:
-            self._handle_request_error(error, channel, started, stats)
+            self._handle_request_error(error, stats)
             return []
 
-    def _handle_429(self, response, channel: str, started: float, stats: dict) -> None:
+    def _handle_429(self, response, stats: dict) -> None:
         retry_after = response.headers.get("Retry-After", "")
         self.last_error = "HTTP 429 rate limited"
         self._rate_limiter_record(success=False, retry_after=retry_after)
@@ -296,25 +286,21 @@ class BaseProvider:
         self.failures += 1
         stats["errors"] = stats.get("errors", 0) + 1
 
-    def _handle_auth_error(
-        self, status_code: int, channel: str, started: float, stats: dict
-    ) -> None:
+    def _handle_auth_error(self, status_code: int, stats: dict) -> None:
         self.last_error = f"HTTP {status_code} auth error"
         self.stopped = True
         self.failures += 1
         stats["errors"] = stats.get("errors", 0) + 1
         self._rate_limiter_record(success=False)
 
-    def _handle_timeout(
-        self, channel: str, started: float, stats: dict, reason: str = "timeout"
-    ) -> None:
+    def _handle_timeout(self, stats: dict, reason: str = "timeout") -> None:
         self.last_error = f"timeout: {reason}"
         self.failures += 1
         stats["errors"] = stats.get("errors", 0) + 1
         self._rate_limiter_record(success=False)
         self.stopped |= self.failures >= self.TIMEOUT_FAILURE_THRESHOLD
 
-    def _handle_request_error(self, error, channel: str, started: float, stats: dict) -> None:
+    def _handle_request_error(self, error, stats: dict) -> None:
         self.failures += 1
         stats["errors"] = stats.get("errors", 0) + 1
         response = getattr(error, "response", None)

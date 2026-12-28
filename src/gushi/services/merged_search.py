@@ -54,9 +54,6 @@ class MergedSearchService:
     def __init__(self, provider: Any, system_prompt: str) -> None:
         self.provider = provider
         self.system_prompt = system_prompt
-        self.calls = 0
-        self.failures = 0
-        self.stats: dict[str, dict[str, int]] = {}
 
     def query_merged(self, queries: list[tuple[str, str]]) -> list[dict[str, Any]]:
         """Batch multiple failed queries into one chat completion request."""
@@ -67,8 +64,6 @@ class MergedSearchService:
         self.provider._rate_limiter_acquire()
 
         stats = self.provider.stats.setdefault("merged", {"calls": 0, "hits": 0, "errors": 0})
-        self.stats["merged"] = stats
-        self.calls += 1
         stats["calls"] += 1
 
         lines = ["请同时搜索以下固始县新闻方面，每个方面返回 2-3 条结果："]
@@ -106,7 +101,6 @@ class MergedSearchService:
                 )
                 if not should_continue:
                     self.provider.failures += 1
-                    self.failures += 1
                     stats["errors"] += 1
                     self.provider.last_error = error or f"HTTP {status_code}"
                     if attempt < total_attempts - 1:
@@ -120,18 +114,15 @@ class MergedSearchService:
                 results = self._parse_merged_results(content, queries)
                 stats["hits"] += len(results)
                 self.provider.failures = 0
-                self.failures = 0
                 self.provider.last_error = "" if results else "merged search returned no results"
                 return results
             except RequestTimeout:
                 self.provider.failures += 1
-                self.failures += 1
                 stats["errors"] += 1
                 self.provider.last_error = "timeout: activity timeout"
                 self.provider._rate_limiter_record(success=False)
             except (requests.RequestException, ValueError, KeyError, IndexError, TypeError) as error:
                 self.provider.failures += 1
-                self.failures += 1
                 stats["errors"] += 1
                 self.provider.last_error = type(error).__name__
                 self.provider._rate_limiter_record(success=False)

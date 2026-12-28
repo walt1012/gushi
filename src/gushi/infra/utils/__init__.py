@@ -21,6 +21,7 @@ from gushi.infra.utils.http import (
     public_url,
     site_name,
     story_title_key,
+    strip_code_fences,
     title_key,
 )
 from gushi.infra.utils.httptimeout import RequestTimeout, post_with_timeout
@@ -42,6 +43,7 @@ __all__ = [
     "canonical_url",
     "channel_for",
     "normalize_lead_source",
+    "strip_code_fences",
     "normalized",
     "title_key",
     "story_title_key",
