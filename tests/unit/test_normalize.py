@@ -39,16 +39,29 @@ class NormalizeMergeTests(unittest.TestCase):
             "url": "https://example.org/news?id=2",
             "title": "原标题",
             "text": "正文内容" * 10,
+            "published_on": "2026-12-20",
+            "source": "Example",
             "detail": "search_snippet",
         }
         merged = _merge_results([], [lead])
         self.assertEqual(merged, [lead])
+
+    def test_incomplete_leads_are_dropped(self):
+        lead = {
+            "url": "https://example.org/news?id=4",
+            "title": "原标题",
+            "text": "正文内容" * 10,
+        }
+        merged = _merge_results([], [lead])
+        self.assertEqual(merged, [])
 
     def test_model_invented_urls_are_dropped(self):
         lead = {
             "url": "https://example.org/news?id=3",
             "title": "原标题",
             "text": "正文内容" * 10,
+            "published_on": "2026-12-20",
+            "source": "Example",
             "detail": "search_snippet",
         }
         normalized = [
@@ -67,6 +80,7 @@ class NormalizeMergeTests(unittest.TestCase):
                 "url": url,
                 "title": "标题",
                 "text": "正文内容" * 10,
+                "published_on": "2026-12-20",
             }
             merged = _merge_results(
                 [{"url": url, "title": "标题", "text": "正文", "source": raw}],
@@ -80,9 +94,11 @@ class NormalizeMergeTests(unittest.TestCase):
             "url": "https://mp.weixin.qq.com/s/abc",
             "title": "标题",
             "text": "正文",
+            "published_on": "2026-12-20",
+            "source": "测试公众号",
         }
         merged = _merge_results(
-            [{"url": lead["url"], "title": "标题", "text": "正文"}],
+            [{"url": lead["url"], "title": "标题", "text": "正文", "source": lead["source"]}],
             [lead],
         )
         self.assertEqual(merged[0]["channel"], "wechat")

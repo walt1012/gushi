@@ -1,4 +1,4 @@
-"""News discovery: query generation, report reading, and candidate collection."""
+"""News discovery: query generation and candidate collection."""
 
 from __future__ import annotations
 
@@ -10,13 +10,10 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
 
-import requests
-
 from gushi.infra.config import LOCAL_PATTERN as LOCAL
 from gushi.infra.config import NOISE_PATTERN as NOISE
 from gushi.infra.config import SITES, WECHAT_GENERIC_SOURCES
-from gushi.infra.utils import channel_for, clean, grams, site_name
-from gushi.services.fetch import article_page
+from gushi.infra.utils import channel_for, clean, site_name
 
 BARE_HOST = re.compile(r"[A-Za-z0-9.-]+\.[A-Za-z]{2,}")
 
@@ -24,10 +21,12 @@ BARE_HOST = re.compile(r"[A-Za-z0-9.-]+\.[A-Za-z]{2,}")
 SEARCH_SYSTEM_PROMPT = """你是一个专注于河南省固始县本地新闻的中文搜索引擎。
 当前日期是 {current_date}。
 用户会给出一个查询词，请返回 JSON 格式的搜索结果数组。
-每个结果必须包含 url、title、snippet、published_on、source 五个字段。
-published_on 是文章发布日期，格式为 YYYY-MM-DD；无法确定时留空，不要编造。
-source 是发布网站或公众号名称，用中文写，无法确定时留空。
-url 必须是真实可访问的 HTTPS 链接，不要编造不存在的网址。
+每个结果必须尽可能完整地包含以下字段：
+- url：真实可访问的 HTTPS 链接，不要编造不存在的网址
+- title：中文标题
+- snippet：80-200 字的原文摘要，保留关键事实、数字和日期，不要返回全文
+- published_on：文章发布日期，格式为 YYYY-MM-DD；无法确定时留空，不要编造
+- source：发布网站或公众号名称，用中文写，无法确定时留空
 title 和 snippet 必须是中文，与固始县相关。
 {site_hint}
 如果不确定或没有相关结果，返回空数组 []。
@@ -47,27 +46,6 @@ def news_queries(day: date):
     first = (day.toordinal() * 2) % len(rotation)
     second = (first + 1) % len(rotation)
     yield "web", " OR ".join(dict.fromkeys((rotation[first], rotation[second])))
-
-
-def read_report(row: dict[str, Any], session: requests.Session | None = None) -> None:
-    if row["channel"] == "douyin":
-        return
-    text, metadata = article_page(row["url"], session)
-    if row["channel"] == "wechat":
-        if metadata.get("account"):
-            row["source"] = metadata["account"]
-        elif row.get("source") in WECHAT_GENERIC_SOURCES:
-            row["source"] = ""
-    elif metadata.get("site"):
-        if not row.get("source") or row["source"] in {"无", row.get("host", "")}:
-            row["source"] = metadata["site"]
-    if metadata.get("published_on") and not row.get("published_on"):
-        row["published_on"] = metadata["published_on"]
-    if len(text) < 70 or not LOCAL.search(text + row["title"]):
-        return
-    if len(grams(text) & grams(row["text"] + row["title"])) < 10:
-        return
-    row["_body"] = text
 
 
 def _add_result(results: dict, row: dict[str, Any], day: date) -> None:
@@ -120,15 +98,20 @@ def _collect_followup_topics(records: dict[str, dict[str, Any]]) -> list[str]:
     return topics
 
 
-def _read_reports(rows: list[dict[str, Any]]) -> None:
-    """Concurrently fill page metadata for the top non-Douyin candidates."""
+def _run_queries(search: Any, routes: list[tuple[str, str]], day: date) -> list[dict[str, Any]]:
+    """Run all search routes concurrently and aggregate their results."""
+
+    def query(item: tuple[str, str]) -> list[dict[str, Any]]:
+        channel, question = item
+        site_hint = f" 只返回 {SITES[channel]} 域名下的页面。" if channel in SITES else ""
+        prompt = SEARCH_SYSTEM_PROMPT.format(current_date=day.isoformat(), site_hint=site_hint)
+        return search.query(channel, question, system_prompt=prompt)
+
     with ThreadPoolExecutor(max_workers=6) as pool:
-        list(
-            pool.map(
-                read_report,
-                [r for r in rows if r["channel"] != "douyin"][:54],
-            )
-        )
+        results: list[dict[str, Any]] = []
+        for batch in pool.map(query, routes):
+            results.extend(batch)
+        return results
 
 
 def find_news(search: Any, day: date) -> list[dict[str, Any]]:
@@ -138,23 +121,15 @@ def find_news(search: Any, day: date) -> list[dict[str, Any]]:
         for row in results:
             _add_result(records, row, day)
 
-    today = day.isoformat()
-    for channel, query in news_queries(day):
-        site_hint = f" 只返回 {SITES[channel]} 域名下的页面。" if channel in SITES else ""
-        prompt = SEARCH_SYSTEM_PROMPT.format(current_date=today, site_hint=site_hint)
-        add_results(search.query(channel, query, system_prompt=prompt))
-    if hasattr(search, "flush_merged"):
+    add_results(_run_queries(search, list(news_queries(day)), day))
+    if not records and hasattr(search, "flush_merged"):
         add_results(search.flush_merged())
 
     followup_topics = _collect_followup_topics(records)
     if followup_topics:
         combined = " 或 ".join(followup_topics)[:30]
-        site_hint = ""
-        prompt = SEARCH_SYSTEM_PROMPT.format(current_date=today, site_hint=site_hint)
-        add_results(search.query("web", f"固始 {combined}", system_prompt=prompt))
-        if hasattr(search, "flush_merged"):
+        add_results(_run_queries(search, [("web", f"固始 {combined}")], day))
+        if not records and hasattr(search, "flush_merged"):
             add_results(search.flush_merged())
 
-    rows = sorted(records.values(), key=lambda r: r["published_on"], reverse=True)
-    _read_reports(rows)
-    return rows
+    return sorted(records.values(), key=lambda r: r["published_on"], reverse=True)

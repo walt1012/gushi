@@ -19,30 +19,36 @@ from gushi.infra.utils.env import get_env
 from gushi.services.fetch import article_page
 
 ENRICHED_TEXT_LIMIT = 2200
+REQUIRED_FIELDS = ("url", "title", "text", "published_on", "source")
 
-NORMALIZE_PROMPT = """你是一个新闻线索整理助手。用户会给你一些原始的新闻线索（可能包含标题、完整正文、片段、来源、发布时间、域名等，但格式不统一，有些字段可能缺失）。
+NORMALIZE_PROMPT = """你是一个新闻线索整理助手。用户会给你一些原始的新闻线索（可能包含标题、正文或摘要、来源、发布时间、域名等，但格式不统一，有些字段可能缺失）。
 
-上游搜索阶段的目标是尽量完整地捕捉信息；你的职责是理解这些信息，把它标准化为下游统一字段，并在有依据时补全缺失字段：
-- url: 规范化的唯一原文链接
-- title: 简洁准确的中文标题
-- text: 保留完整正文或充分的内容摘要，不要缩写原文
-- published_on: 发布日期 YYYY-MM-DD；根据正文、标题或来源信息推断，无法确定才留空
-- source: 发布网站、媒体或公众号名称；根据域名、正文或页面信息补全
+请在一次回复中完成全部归一化与补全工作：
+- url: 规范化的唯一原文链接（必填）
+- title: 简洁准确的中文标题（必填）
+- text: 保留完整正文或充分的内容摘要，不要缩写原文（必填）
+- published_on: 发布日期 YYYY-MM-DD；根据正文、标题或来源信息推断，无法确定才留空（必填）
+- source: 发布网站、媒体或公众号名称；根据域名、正文或页面信息补全（必填）
 - feed: 来源栏目/频道
 - detail: 原文读取状态，article_read 或 search_snippet
 - channel: 渠道，web / wechat / douyin；根据域名和来源判断
 - host: 链接域名
 
-要求：不要编造不存在的事实；不要丢弃线索，只有完全无法整理的才跳过。只输出JSON数组，不要Markdown代码块。
+要求：
+- 不要编造不存在的事实。
+- 必填字段（url、title、text、published_on、source）无法补全的线索不要输出。
+- 只输出JSON数组，不要Markdown代码块。
 
 请整理以下线索：
 {leads_json}"""
 
 
+def _complete(lead: dict) -> bool:
+    return all(str(lead.get(field) or "").strip() for field in REQUIRED_FIELDS)
+
+
 def _needs_completion(lead: dict) -> bool:
-    return bool(
-        not lead.get("published_on") or not lead.get("source")
-    )
+    return not _complete(lead)
 
 
 def _build_providers() -> list[tuple[str, object]]:
@@ -70,11 +76,9 @@ def _normalize_batch(leads: list[dict]) -> tuple[list[dict], str, str]:
     raise RuntimeError("Lead normalization failed: " + " | ".join(failures))
 
 
-def _enrich_lead(lead: dict, body: str) -> dict:
-    """Return a copy of ``lead`` enriched with an article body when available."""
-    metadata: dict = {}
-    if not body:
-        body, metadata = article_page(lead.get("url") or "")
+def _enrich_lead(lead: dict) -> dict:
+    """Return a copy of ``lead`` enriched from its source page when available."""
+    body, metadata = article_page(lead.get("url") or "")
     enriched = dict(lead)
     if body and len(body) > len(enriched.get("text", "")):
         enriched["text"] = body[:ENRICHED_TEXT_LIMIT]
@@ -89,14 +93,12 @@ def _enrich_lead(lead: dict, body: str) -> dict:
 
 
 def _prepare_leads(leads: list[dict]) -> list[dict]:
-    """Read articles for incomplete leads so a single LLM pass can fill them."""
+    """Fetch source pages only for leads with missing required fields."""
 
     def prepare(lead: dict) -> dict:
-        body = lead.get("_body", "")
-        clean_lead = {key: value for key, value in lead.items() if key != "_body"}
-        if body or _needs_completion(clean_lead):
-            return _enrich_lead(clean_lead, body)
-        return clean_lead
+        if _needs_completion(lead):
+            return _enrich_lead(lead)
+        return dict(lead)
 
     with ThreadPoolExecutor(max_workers=6) as pool:
         return list(pool.map(prepare, leads))
@@ -157,16 +159,15 @@ def _merge_results(results: list[dict], leads: list[dict]) -> list[dict]:
         if key not in seen:
             seen.add(key)
             merged.append(original)
-    return merged
+    return [row for row in merged if _complete(row)]
 
 
 def normalize_leads(leads: list[dict]) -> tuple[list[dict], str, str]:
     """Batch-normalize raw leads using Cloudflare LLM, with Kilo fallback.
 
     Tries Cloudflare first; if it fails or returns nothing, tries Kilo.
-    Returns the normalized results merged with any original leads that the
-    model omitted, the provider that succeeded, and any earlier provider
-    failure reason when a fallback occurred.
+    Incomplete leads (missing any required field after normalization) are
+    dropped so they never enter the next pipeline stage.
     """
     if not leads:
         raise RuntimeError("No leads to normalize")

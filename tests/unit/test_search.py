@@ -1,10 +1,37 @@
 """Tests for LLM-backed search prompt routing and fallback behavior."""
 
 import unittest
+from datetime import date
 from unittest.mock import Mock, patch
 
 from gushi.infra.providers import GroqProvider
 from gushi.services.fallback_search import FallbackSearch
+from gushi.services.news_discovery import find_news, news_queries
+
+ROW = {
+    "url": "https://example.org/news/1",
+    "host": "example.org",
+    "source": "Example",
+    "title": "固始县举行线上招聘会",
+    "text": "固始县总工会举行线上招聘会，54家企业提供1365个岗位，活动持续三天。",
+    "published_on": "2026-12-16",
+}
+
+
+class _FakeSearch:
+    def __init__(self, results, merged=()):
+        self.results = list(results)
+        self.merged = list(merged)
+        self.queries = []
+        self.merged_calls = 0
+
+    def query(self, channel, query, system_prompt=None):
+        self.queries.append((channel, query))
+        return list(self.results)
+
+    def flush_merged(self):
+        self.merged_calls += 1
+        return list(self.merged)
 
 
 class SearchTests(unittest.TestCase):
@@ -140,6 +167,21 @@ class SearchTests(unittest.TestCase):
 
         self.assertEqual(provider.query("web", "固始"), [])
         self.assertTrue(provider.last_error)
+
+    def test_find_news_runs_all_routes_before_returning(self):
+        search = _FakeSearch([ROW])
+        rows = find_news(search, date(2026, 12, 16))
+
+        self.assertEqual(len(search.queries), len(list(news_queries(date(2026, 12, 16)))))
+        self.assertEqual(search.merged_calls, 0)
+        self.assertEqual([row["url"] for row in rows], [ROW["url"]])
+
+    def test_find_news_falls_back_to_merged_once_when_all_routes_empty(self):
+        search = _FakeSearch([], merged=[ROW])
+        rows = find_news(search, date(2026, 12, 16))
+
+        self.assertEqual(search.merged_calls, 1)
+        self.assertEqual([row["url"] for row in rows], [ROW["url"]])
 
 
 if __name__ == "__main__":

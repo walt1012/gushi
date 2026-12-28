@@ -195,12 +195,13 @@ def _run_search_phase(options, now, problems, fixed_sources):
             if hasattr(history_search, "flush_merged"):
                 history_search.flush_merged()
 
-            # Qianfan 优先，失败才 fallback：OpenRouter 在前，Kilo 在后
+            # Qianfan multi-route search first; if no route yields results,
+            # one merged LLM search fallback (OpenRouter first, then Kilo).
             news_search = FallbackSearch(
                 qianfan_news,
                 openrouter,
                 kilo,
-                fallback_on_empty=False,
+                fallback_on_empty=True,
                 merged_search_prompt=MERGED_SEARCH_PROMPT,
             )
             leads = find_news(news_search, now.date())
