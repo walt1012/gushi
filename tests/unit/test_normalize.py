@@ -1,8 +1,9 @@
 """Tests for normalization merge behavior."""
 
 import unittest
+from unittest.mock import patch
 
-from gushi.services.normalize import PROMPT_TEXT_LIMIT, _merge_results, _prompt_leads
+from gushi.services.normalize import _enrich_lead, _merge_results
 
 
 class NormalizeMergeTests(unittest.TestCase):
@@ -105,18 +106,23 @@ class NormalizeMergeTests(unittest.TestCase):
         self.assertEqual(merged[0]["host"], "mp.weixin.qq.com")
         self.assertEqual(merged[0]["detail"], "search_snippet")
 
-    def test_prompt_leads_trims_long_text(self):
+    @patch("gushi.services.normalize.article_page")
+    def test_enrich_lead_keeps_search_snippet_and_fills_metadata(self, article_page):
+        article_page.return_value = (
+            "这是抓取到的完整文章正文。" * 100,
+            {"published_on": "2026-12-20", "site": "Example"},
+        )
         lead = {
             "url": "https://example.org/news",
             "title": "标题",
-            "text": "长" * 1000,
-            "published_on": "2026-12-20",
+            "text": "搜索摘要",
             "source": "Example",
         }
-        prompt_leads = _prompt_leads([lead])
 
-        self.assertEqual(len(prompt_leads[0]["text"]), PROMPT_TEXT_LIMIT)
-        self.assertEqual(lead["text"], "长" * 1000)
+        enriched = _enrich_lead(lead)
+
+        self.assertEqual(enriched["text"], "搜索摘要")
+        self.assertEqual(enriched["published_on"], "2026-12-20")
 
 
 if __name__ == "__main__":

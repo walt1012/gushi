@@ -175,12 +175,7 @@ class BaseProvider:
         return results
 
     def query(
-        self,
-        channel: str,
-        query: str,
-        system_prompt: str | None = None,
-        *,
-        max_tokens: int | None = None,
+        self, channel: str, query: str, system_prompt: str | None = None
     ) -> list[dict[str, Any]]:
         stats = self.stats.setdefault(channel, {"calls": 0, "hits": 0, "errors": 0})
         if not self._rate_limit_check(channel, stats):
@@ -188,8 +183,6 @@ class BaseProvider:
 
         resolved_prompt = system_prompt or ""
         payload = self._make_payload(self.MODEL, resolved_prompt, query)
-        if max_tokens is not None:
-            payload["max_tokens"] = max_tokens
 
         def parse_success(
             response, channel: str, started: float, stats: dict

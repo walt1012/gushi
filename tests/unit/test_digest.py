@@ -142,14 +142,6 @@ class EditorialProviderTests(unittest.TestCase):
         self.assertEqual(post.call_args.args[0], GEMINI_ENDPOINT)
         self.assertEqual(post.call_args.kwargs["json"]["model"], GEMINI_MODEL)
 
-    @patch.dict("os.environ", {"GEMINI_MODELS": "gemini-a\ngemini-b"})
-    def test_gemini_models_env_is_ignored(self, post):
-        post.return_value = self.reply(self.rows)
-        drafts, _ = self.generate()
-        self.assertEqual(len(drafts), 7)
-        post.assert_called_once()
-        self.assertEqual(post.call_args.kwargs["json"]["model"], GEMINI_MODEL)
-
     def edition(self, leads, **settings):
         config = {
             "GEMINI_API_KEY": "primary",
