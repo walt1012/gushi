@@ -25,12 +25,29 @@ class SourceLinkTests(unittest.TestCase):
 
         for html in (render_stories([story]), browser_section(story, "news-1")):
             self.assertIn('href="https://xy.henance.com/show-91094.html"', html)
+            self.assertIn("原文链接：</span><br>", html)
             self.assertIn(
-                "原文链接 · https://xy.henance.com/show-91094.html</a>", html
+                ">https://xy.henance.com/show-91094.html</a>", html
             )
             self.assertNotIn("xy.henance.com/show-91094.html</span>", html)
             self.assertIn("河南县域经济网信阳频道", html)
             self.assertIn("2026-12-25", html)
+
+
+    def test_wechat_source_uses_short_link_label(self):
+        story = Notice.from_input(
+            {
+                "title": "固始新闻",
+                "source": "固始发布",
+                "url": "https://mp.weixin.qq.com/s?__biz=abc&mid=1",
+                "text": "固始新闻。",
+                "posted_on": "2026-12-25",
+            }
+        )
+        for html in (render_stories([story]), browser_section(story, "news-1")):
+            self.assertIn(">点击查看原文</a>", html)
+            self.assertNotIn("原文链接：", html)
+            self.assertNotIn("__biz=abc", html.split("</a>", 1)[1])
 
 
 class CoverCreditTests(unittest.TestCase):
@@ -45,8 +62,9 @@ class CoverCreditTests(unittest.TestCase):
             }
         )
         self.assertIn('href="https://commons.wikimedia.org/wiki/File:x.jpg"', credit)
+        self.assertIn("封面照片：<br>", credit)
         self.assertIn(
-            "封面照片 · https://commons.wikimedia.org/wiki/File:x.jpg</a>", credit
+            ">https://commons.wikimedia.org/wiki/File:x.jpg</a>", credit
         )
         self.assertNotIn("Unknown", credit)
         self.assertNotIn("裁切显示", credit)

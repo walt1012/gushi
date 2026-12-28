@@ -61,6 +61,7 @@ SITES = {"wechat": "mp.weixin.qq.com", "douyin": "douyin.com"}
 # Chinese display names for common hosts that do not expose a publisher name
 SOURCE_NAMES = {
     "yupao.com": "鱼泡网",
+    "qituowang.com": "企拓网",
     "zfcg.henan.gov.cn": "河南政府采购网",
     "ccgp.gov.cn": "中国政府采购网",
     "henan.gov.cn": "河南省人民政府",

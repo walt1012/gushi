@@ -5,6 +5,7 @@ import random
 from html import escape
 from pathlib import Path
 from string import Template
+from urllib.parse import urlsplit
 
 from gushi.infra.config import INK, LINK, MASTHEAD, MASTHEAD_FONT, MUTED, RULE, TEXT_FONT
 from gushi.infra.utils import clean
@@ -22,12 +23,22 @@ def random_cover():
     return random.choice(photos)
 
 
+def _is_wechat(url):
+    return (urlsplit(url).hostname or "").lower() == "mp.weixin.qq.com"
+
+
+def _link_text(url):
+    if _is_wechat(url):
+        return "点击查看原文"
+    return escape(url)
+
+
 def cover_credit(cover):
     original = clean(cover.get("source_url") or "")
     if not original:
         return ""
     url = escape(original, quote=True)
-    return f'<a class="link" href="{url}">封面照片 · {url}</a>'
+    return f'封面照片：<br><a class="link" href="{url}">{escape(original)}</a>'
 
 
 def _meta_line(story):
@@ -69,12 +80,17 @@ def render_stories(stories):
             for paragraph in story.public_paragraphs()
         )
         source_url = escape(story.url, quote=True)
-        source = (
-            '<p class="source" style="margin:18px 0 0;line-height:1.6">'
+        link = (
             f'<a href="{source_url}" style="color:{LINK};font-size:13px;letter-spacing:.08em;'
             'text-decoration:none;border-bottom:1px solid rgba(23,101,109,.38);'
-            f'padding-bottom:2px">原文链接 · {source_url}</a></p>'
+            f'padding-bottom:2px">{_link_text(story.url)}</a>'
         )
+        label = (
+            ""
+            if _is_wechat(story.url)
+            else f'<span style="color:{LINK};font-size:13px;letter-spacing:.08em">原文链接：</span><br>'
+        )
+        source = f'<p class="source" style="margin:18px 0 0;line-height:1.6">{label}{link}</p>'
         spacing = (
             "margin:0"
             if index == 1
@@ -114,11 +130,13 @@ def browser_section(story, anchor, number=None):
 
     paragraphs = "\n".join(f"    <p>{escape(p)}</p>" for p in story.public_paragraphs())
     source_url = escape(story.url, quote=True)
+    label = "" if _is_wechat(story.url) else "<span>原文链接：</span><br>"
     return (
         f'  <article class="story" id="{anchor}" tabindex="-1">\n'
         f"{meta_html}\n"
         f"    <h2>{escape(story.title)}</h2>\n{paragraphs}\n"
-        f'    <p class="source"><a class="link source-link" href="{source_url}">原文链接 · {source_url}</a></p>\n'
+        f'    <p class="source">{label}'
+        f'<a class="link source-link" href="{source_url}">{_link_text(story.url)}</a></p>\n'
         "  </article>"
     )
 
