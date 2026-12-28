@@ -124,7 +124,6 @@ class EditorialProviderTests(unittest.TestCase):
     def test_rate_limit_and_timeout_fail_over(self, post):
         limited = Mock(status_code=429)
         limited.raise_for_status.side_effect = requests.HTTPError(response=limited)
-        self.reply(self.rows)
         for failure in [limited, requests.Timeout()]:
             post.reset_mock()
             post.side_effect = [failure, self.reply(self.rows)]

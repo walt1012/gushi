@@ -57,11 +57,9 @@ def model_candidates(
         if not title or title in published_titles:
             continue
         words = grams(text[:1100], 7)
-        if len(words) > MAX_WORD_SET_SIZE and any(
-            len(words & other) > 0.54 * min(len(words), len(other)) for other in seen
-        ):
-            continue
         if len(words) > MAX_WORD_SET_SIZE:
+            if any(len(words & other) > 0.54 * min(len(words), len(other)) for other in seen):
+                continue
             seen.append(words)
         published_urls.add(canonical_url(lead["url"]))
         published_titles.add(title)
@@ -82,6 +80,7 @@ def editorial_pool(leads: list[dict], indices: list[int]) -> list[int]:
             len(row["text"]),
         )
 
+    limits = {"procurement": 2, "snow": 1, "douyin": 2, "recruit": 1, "routine": 2}
     pool = []
     topics = Counter()
     for i in sorted(indices, key=rank, reverse=True):
@@ -99,8 +98,7 @@ def editorial_pool(leads: list[dict], indices: list[int]) -> list[int]:
             group = "procurement"
         if group:
             topics[group] += 1
-            limit = {"procurement": 2, "snow": 1, "douyin": 2, "recruit": 1}.get(group, 2)
-            if topics[group] > limit:
+            if topics[group] > limits.get(group, 2):
                 continue
         pool.append(i)
     return pool

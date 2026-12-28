@@ -33,7 +33,6 @@ class SourceLinkTests(unittest.TestCase):
             self.assertIn("河南县域经济网信阳频道", html)
             self.assertIn("2026-12-25", html)
 
-
     def test_wechat_source_uses_short_link_label(self):
         story = Notice.from_input(
             {
