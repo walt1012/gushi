@@ -38,8 +38,7 @@ def model_candidates(
     seen = []
     for index, lead in enumerate(leads):
         if (
-            lead.get("channel") == "douyin"
-            or lead.get("detail", "search_snippet") not in ("article_read", "search_snippet")
+            lead.get("detail", "search_snippet") not in ("article_read", "search_snippet")
             or not lead.get("published_on")
             or len(lead["text"]) < MIN_LEAD_TEXT_LEN
             or canonical_url(lead["url"]) in published_urls
@@ -87,7 +86,9 @@ def editorial_pool(leads: list[dict], indices: list[int]) -> list[int]:
     for i in sorted(indices, key=rank, reverse=True):
         row = leads[i]
         group = ""
-        if ROUTINE_PATTERN.search(row["title"]):
+        if row.get("channel") == "douyin":
+            group = "douyin"
+        elif ROUTINE_PATTERN.search(row["title"]):
             group = "routine"
         elif SNOW_PATTERN.search(row["title"]):
             group = "snow"
@@ -95,7 +96,7 @@ def editorial_pool(leads: list[dict], indices: list[int]) -> list[int]:
             group = "procurement"
         if group:
             topics[group] += 1
-            limit = 2 if group == "procurement" else 1 if group == "snow" else 2
+            limit = {"procurement": 2, "snow": 1, "douyin": 2}.get(group, 2)
             if topics[group] > limit:
                 continue
         pool.append(i)

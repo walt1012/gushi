@@ -188,10 +188,27 @@ class SearchTests(unittest.TestCase):
         ]
         self.assertEqual(model_candidates(leads, []), [0])
 
-    def test_douyin_leads_are_excluded_from_candidates(self):
-        lead = report("固始现场视频", "https://www.douyin.com/video/1", "固始" + "x" * 60)
+    def test_douyin_leads_are_eligible_but_capped_in_pool(self):
+        lead = report(
+            "固始现场视频",
+            "https://www.douyin.com/video/1",
+            "固始县今天举行现场活动，市民参与积极，现场气氛热烈，活动持续四天，吸引众多当地居民前来参加。",
+        )
         lead["channel"] = "douyin"
-        self.assertEqual(model_candidates([lead], []), [])
+        self.assertEqual(model_candidates([lead], []), [0])
+
+        leads = [
+            report(
+                f"固始现场视频{i}",
+                f"https://www.douyin.com/video/{i}",
+                "固始县今天举行现场活动，市民参与积极，现场气氛热烈，活动持续三天，吸引众多当地居民前来参加。"
+                + "x" * (i * 20),
+            )
+            for i in range(3)
+        ]
+        for row in leads:
+            row["channel"] = "douyin"
+        self.assertEqual(len(editorial_pool(leads, [0, 1, 2])), 2)
 
     def test_editorial_pool_limits_topics(self):
         titles = ["道路除雪", "城管清雪", "雪天送热饭", "调研时强调", "直播招聘"]
