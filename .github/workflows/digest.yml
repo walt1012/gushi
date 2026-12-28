@@ -49,7 +49,6 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           QIANFAN_API_KEY: ${{ secrets.QIANFAN_API_KEY }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
-          GEMINI_MODELS: ${{ vars.GEMINI_MODELS }}
           OPENROUTER_MODELS: ${{ vars.OPENROUTER_MODELS }}
           OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
           KILO_API_KEY: ${{ secrets.KILO_API_KEY }}

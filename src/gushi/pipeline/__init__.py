@@ -303,6 +303,35 @@ def _search_summary(checks, search_stats) -> str:
     return " | ".join(parts) if parts else "no sources"
 
 
+def _editorial_summary(drafts, model_status) -> str:
+    counts = Counter(draft["provider"] for draft in drafts.values())
+    summary = (
+        "provider=" + " ".join(f"{name}({count})" for name, count in counts.items())
+        if counts
+        else "provider=none"
+    )
+    failures: dict[str, list[str]] = {}
+    for line in model_status.splitlines():
+        line = line.strip()
+        if not line.startswith("- "):
+            continue
+        parts = [part.strip() for part in line[2:].split("·")]
+        if len(parts) < 3:
+            continue
+        provider, status = parts[0], parts[2]
+        if status.startswith("Drafted "):
+            continue
+        failures.setdefault(provider, [])
+        if status not in failures[provider]:
+            failures[provider].append(status)
+    if failures:
+        details = "; ".join(
+            f"{provider} ({', '.join(statuses)})" for provider, statuses in failures.items()
+        )
+        summary += f" fallback={details}"
+    return summary
+
+
 def build_edition(options, now) -> EditionResult:
     fixed_sources = load_sources()
     items, problems, seen_stories, prior, skipped_notices, records = _load_confirmed(options, now)
@@ -348,11 +377,7 @@ def build_edition(options, now) -> EditionResult:
         "Editorial", _run_editorial_phase, leads, items, now, seen_stories
     )
     editorial_elapsed = monotonic() - editorial_started
-    provider_counts = Counter(draft["provider"] for draft in drafts.values())
-    draft_summary = " ".join(f"{p}={c}" for p, c in provider_counts.items()) or "none"
-    status_lines = [line.strip() for line in model_status.splitlines() if line.strip()]
-    if not drafts or len(status_lines) > 1:
-        draft_summary += " | " + " ; ".join(status_lines)
+    draft_summary = _editorial_summary(drafts, model_status)
     logger.info(
         "Editorial phase | duration=%.2fs candidates=%d pool=%d story_drafts=%d | %s",
         editorial_elapsed,

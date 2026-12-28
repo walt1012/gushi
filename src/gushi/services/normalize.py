@@ -19,6 +19,7 @@ from gushi.infra.utils.env import get_env
 from gushi.services.fetch import article_page
 
 ENRICHED_TEXT_LIMIT = 2200
+PROMPT_TEXT_LIMIT = 400
 REQUIRED_FIELDS = ("url", "title", "text", "published_on", "source")
 
 NORMALIZE_PROMPT = """你是一个新闻线索整理助手。用户会给你一些原始的新闻线索（可能包含标题、正文或摘要、来源、发布时间、域名等，但格式不统一，有些字段可能缺失）。
@@ -26,7 +27,7 @@ NORMALIZE_PROMPT = """你是一个新闻线索整理助手。用户会给你一�
 请在一次回复中完成全部归一化与补全工作：
 - url: 规范化的唯一原文链接（必填）
 - title: 简洁准确的中文标题（必填）
-- text: 保留完整正文或充分的内容摘要，不要缩写原文（必填）
+- text: 200字以内的原文摘要，保留关键事实、数字和日期，不要复制全文（必填）
 - published_on: 发布日期 YYYY-MM-DD；根据正文、标题或来源信息推断，无法确定才留空（必填）
 - source: 发布网站、媒体或公众号名称；根据域名、正文或页面信息补全（必填）
 - feed: 来源栏目/频道
@@ -65,11 +66,23 @@ def _build_providers() -> list[tuple[str, object]]:
     ]
 
 
+def _prompt_leads(leads: list[dict]) -> list[dict]:
+    """Keep the normalize request small: trim long article text sent to the LLM."""
+    return [
+        {**lead, "text": str(lead.get("text", ""))[:PROMPT_TEXT_LIMIT]}
+        for lead in leads
+    ]
+
+
 def _normalize_batch(leads: list[dict]) -> tuple[list[dict], str, str]:
-    prompt = NORMALIZE_PROMPT.format(leads_json=json.dumps(leads, ensure_ascii=False, indent=2))
+    leads_json = json.dumps(
+        _prompt_leads(leads), ensure_ascii=False, separators=(",", ":")
+    )
+    prompt = NORMALIZE_PROMPT.format(leads_json=leads_json)
+    max_tokens = 1500 + 350 * len(leads)
     failures: list[str] = []
     for name, provider in _build_providers():
-        results = _normalize_with(provider, prompt)
+        results = _normalize_with(provider, prompt, max_tokens)
         if results:
             return _merge_results(results, leads), name, " | ".join(failures)
         failures.append(f"{name}: {provider.last_error or 'no usable leads'}")
@@ -104,9 +117,9 @@ def _prepare_leads(leads: list[dict]) -> list[dict]:
         return list(pool.map(prepare, leads))
 
 
-def _normalize_with(provider, prompt: str) -> list[dict]:
+def _normalize_with(provider, prompt: str, max_tokens: int) -> list[dict]:
     try:
-        return provider.query("web", prompt)
+        return provider.query("web", prompt, max_tokens=max_tokens)
     finally:
         provider.session.close()
 

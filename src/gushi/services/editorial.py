@@ -54,7 +54,7 @@ def _editorial_provider_order() -> list[str]:
 def editorial_models(gemini_key: str, openrouter_key: str, kilo_key: str):
     providers = {
         "Kilo": (kilo_key, KILO_ENDPOINT, KILO_MODEL, "KILO_MODELS"),
-        "Google AI Studio": (gemini_key, GEMINI_ENDPOINT, GEMINI_MODEL, "GEMINI_MODELS"),
+        "Google AI Studio": (gemini_key, GEMINI_ENDPOINT, GEMINI_MODEL, None),
         "OpenRouter": (openrouter_key, OPENROUTER_ENDPOINT, OPENROUTER_MODEL, "OPENROUTER_MODELS"),
     }
     for name in _editorial_provider_order():
@@ -62,7 +62,8 @@ def editorial_models(gemini_key: str, openrouter_key: str, kilo_key: str):
         if entry is None:
             continue
         key, endpoint, model, env_name = entry
-        for chosen in configured_models(get_env(env_name), (model,)):
+        models = configured_models(get_env(env_name), (model,)) if env_name else (model,)
+        for chosen in models:
             yield name, endpoint, key, chosen
 
 

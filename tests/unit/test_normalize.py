@@ -2,7 +2,7 @@
 
 import unittest
 
-from gushi.services.normalize import _merge_results
+from gushi.services.normalize import PROMPT_TEXT_LIMIT, _merge_results, _prompt_leads
 
 
 class NormalizeMergeTests(unittest.TestCase):
@@ -104,6 +104,19 @@ class NormalizeMergeTests(unittest.TestCase):
         self.assertEqual(merged[0]["channel"], "wechat")
         self.assertEqual(merged[0]["host"], "mp.weixin.qq.com")
         self.assertEqual(merged[0]["detail"], "search_snippet")
+
+    def test_prompt_leads_trims_long_text(self):
+        lead = {
+            "url": "https://example.org/news",
+            "title": "标题",
+            "text": "长" * 1000,
+            "published_on": "2026-12-20",
+            "source": "Example",
+        }
+        prompt_leads = _prompt_leads([lead])
+
+        self.assertEqual(len(prompt_leads[0]["text"]), PROMPT_TEXT_LIMIT)
+        self.assertEqual(lead["text"], "长" * 1000)
 
 
 if __name__ == "__main__":

@@ -9,7 +9,7 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 from gushi.infra.config import CHINA
-from gushi.pipeline import _write_outputs, build_edition
+from gushi.pipeline import _editorial_summary, _write_outputs, build_edition
 from gushi.services.on_this_day import OnThisDayEvent
 
 DAY = datetime(2026, 12, 16, 7, 0, tzinfo=CHINA)
@@ -72,6 +72,21 @@ class PipelineOutputTests(unittest.TestCase):
             self.assertEqual(edition_json["entries"], 1)
             self.assertIn("cover", edition_json)
             self.assertIn(DRAFT["headline"], (out / "preview.html").read_text(encoding="utf-8"))
+
+
+class EditorialSummaryTests(unittest.TestCase):
+    def test_summary_lists_provider_and_fallback_errors(self):
+        drafts = {0: {"provider": "OpenRouter"}}
+        status = (
+            "- Google AI Studio · `gemini-3.8-flash` · HTTP 429 rate limited\n"
+            "- OpenRouter · `openrouter/free` · Drafted 1 stories with source excerpts "
+            "for review · Model used test-model"
+        )
+
+        self.assertEqual(
+            _editorial_summary(drafts, status),
+            "provider=OpenRouter(1) fallback=Google AI Studio (HTTP 429 rate limited)",
+        )
 
 
 if __name__ == "__main__":
