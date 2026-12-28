@@ -78,14 +78,10 @@ class SearchTests(unittest.TestCase):
         mock_service = Mock()
         mock_service.query_merged.return_value = [expected]
         mock_service_cls.return_value = mock_service
-        history = FallbackSearch(
-            groq, kilo, fallback_on_empty=True, merged_search_prompt="test prompt"
-        )
+        history = FallbackSearch(groq, kilo, merged_search_prompt="test prompt")
 
-        self.assertEqual(history.query("history", "历史上的今天"), [])
-        self.assertEqual(history.flush_merged(), [expected])
-        groq.query.assert_called_once()
-        mock_service.query_merged.assert_called_once()
+        self.assertEqual(history.fallback_queries([("history", "历史上的今天")]), [expected])
+        mock_service.query_merged.assert_called_once_with([("history", "历史上的今天")])
 
     def test_default_fallback_still_waits_for_stopped_primary(self):
         primary = Mock()
@@ -136,7 +132,7 @@ class SearchTests(unittest.TestCase):
         self.assertEqual(first, [{"url": "https://example.org/1"}])
         primary.stopped = True
         self.assertEqual(search.query("web", "固始 2"), [])
-        self.assertEqual(search.flush_merged(), expected)
+        self.assertEqual(search.fallback_queries([("web", "固始 2")]), expected)
         mock_service.query_merged.assert_called_once_with([("web", "固始 2")])
 
     def test_stopped_primary_uses_direct_fallbacks_in_order(self):

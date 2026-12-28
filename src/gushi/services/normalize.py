@@ -19,10 +19,10 @@ NORMALIZE_PROMPT = """你是一个新闻线索整理助手。用户会给你一�
 请在一次回复中完成全部归一化与补全工作：
 - url: 规范化的唯一原文链接（必填）
 - title: 简洁准确的中文标题（必填）
-- text: 保留或充分的内容摘要，不要缩写原文（必填）
+- text: 保留或充分的内容摘要（必填）
 - published_on: 发布日期 YYYY-MM-DD；根据正文、标题或来源信息推断，无法确定才留空（必填）
 - source: 发布网站、媒体或公众号名称；根据域名、正文或页面信息补全（必填）
-- feed: 来源栏目/频道
+- feed: 来源栏目/频道（必填）
 - detail: 原文读取状态，article_read 或 search_snippet
 - channel: 渠道，web / wechat / douyin；根据域名和来源判断
 - host: 链接域名

@@ -17,10 +17,9 @@ class FallbackSearch:
     is stopped (auth/quota failure), fallbacks are tried in order. Callers
     can also opt into trying fallbacks after an empty result.
 
-    When ``fallback_on_empty`` is True, failed queries are buffered instead
-    of being sent to the fallback one-by-one.  Call ``flush_merged()`` after
-    the query loop to submit all buffered queries to fallbacks that support
-    merged search (Kilo, OpenRouter), saving free-tier API quota.
+    When ``use_merged`` is True, callers replay empty/failed queries through
+    ``fallback_queries()`` so all of them are submitted in one merged LLM
+    request instead of one request per query.
 
     Parameters
     ----------
@@ -29,11 +28,12 @@ class FallbackSearch:
     *fallbacks:
         Additional providers tried when the primary is exhausted.
     fallback_on_empty:
-        If True, buffer empty results from the primary for merged-search
-        retry instead of returning immediately.
+        If True, allow fallback when the primary returns an empty result.
     merged_search_prompt:
         Business prompt for merged search.  Required when any fallback
         supports merged search (Kilo, OpenRouter).
+    use_merged:
+        Group fallback queries into one merged search request.
     """
 
     def __init__(
@@ -51,8 +51,6 @@ class FallbackSearch:
         self.use_merged = use_merged
         # Delegate session to primary for potential connection reuse
         self.session = getattr(primary, "session", None)
-        # Buffered (channel, query) pairs that the primary returned empty for.
-        self._pending_queries: list[tuple[str, str]] = []
 
     def _should_fallback(self) -> bool:
         stopped = getattr(self.primary, "stopped", False) if self.primary is not None else True
@@ -71,8 +69,6 @@ class FallbackSearch:
         if not self._should_fallback():
             return []
         if self.use_merged:
-            # Empty results: buffer for later batch flush via flush_merged().
-            self._pending_queries.append((channel, query))
             return []
         for fallback in self.fallbacks:
             if fallback is None:
@@ -82,23 +78,8 @@ class FallbackSearch:
                 return more
         return []
 
-    def flush_merged(self) -> list[dict[str, Any]]:
-        """Submit all buffered failed queries to fallbacks via merged search.
-
-        Wraps each fallback in a ``MergedSearchService`` and submits all
-        buffered queries in a single batched LLM call.  Stops at the first
-        fallback that returns results.
-        """
-        if not self._pending_queries:
-            return []
-
-        pending = self._pending_queries
-        self._pending_queries = []
-        return self._run_merged(pending)
-
     def fallback_queries(self, queries: list[tuple[str, str]]) -> list[dict[str, Any]]:
         """Send an explicit query set to fallbacks, bypassing the primary."""
-        self._pending_queries = []
         if not self.fallbacks:
             return []
         if self.use_merged:
