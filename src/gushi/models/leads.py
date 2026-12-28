@@ -10,6 +10,7 @@ from gushi.infra.config import (
     MIN_LEAD_TEXT_LEN,
     MODEL_CANDIDATE_LIMIT,
     PUBLIC_SERVICE_PATTERN,
+    RECRUIT_PATTERN,
     ROUTINE_PATTERN,
     SNOW_PATTERN,
 )
@@ -92,11 +93,13 @@ def editorial_pool(leads: list[dict], indices: list[int]) -> list[int]:
             group = "routine"
         elif SNOW_PATTERN.search(row["title"]):
             group = "snow"
+        elif RECRUIT_PATTERN.search(row["title"]):
+            group = "recruit"
         elif "采购" in row["feed"]:
             group = "procurement"
         if group:
             topics[group] += 1
-            limit = {"procurement": 2, "snow": 1, "douyin": 2}.get(group, 2)
+            limit = {"procurement": 2, "snow": 1, "douyin": 2, "recruit": 1}.get(group, 2)
             if topics[group] > limit:
                 continue
         pool.append(i)

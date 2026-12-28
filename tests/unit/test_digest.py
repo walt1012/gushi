@@ -216,6 +216,15 @@ class SearchTests(unittest.TestCase):
         selected = editorial_pool(rows, list(range(len(rows))))
         self.assertEqual(set(selected), {0, 2, 3, 4})
 
+    def test_editorial_pool_keeps_one_recruitment_story(self):
+        rows = [
+            report("固始举办招聘会", "https://example.org/1", "x" * 90),
+            report("某企业招工信息", "https://example.org/2", "x" * 90),
+            report("道路施工提醒", "https://example.org/3", "x" * 90),
+        ]
+        selected = editorial_pool(rows, [0, 1, 2])
+        self.assertEqual(len(selected), 2)
+
     def test_candidate_cap(self):
         leads = [report(f"Title {i}", f"https://example.org/{i}", str(i) * 55) for i in range(35)]
         self.assertEqual(len(model_candidates(leads, [])), 30)

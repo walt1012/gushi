@@ -297,7 +297,16 @@ def _search_summary(checks, search_stats) -> str:
         grouped.setdefault(provider, []).append(detail)
     parts = [f"{provider}({'; '.join(entries)})" for provider, entries in grouped.items()]
     if checks:
-        parts.append("Sources(" + "; ".join(f"{name}: {status}" for name, status in checks) + ")")
+        leads = sum(
+            int(match.group(1))
+            for _, status in checks
+            if (match := re.search(r"(\d+) leads", status))
+        )
+        failed = sum(1 for _, status in checks if status.startswith("Fetch failed"))
+        summary = f"{len(checks)} feeds, {leads} leads"
+        if failed:
+            summary += f", {failed} failed"
+        parts.append(f"Sources({summary})")
     return " | ".join(parts) if parts else "no sources"
 
 

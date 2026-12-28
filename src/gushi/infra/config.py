@@ -111,6 +111,7 @@ ROUTINE_PATTERN = re.compile(
     r"会议召开|会召开|召开.*会|研讨会|培训会|调研时|督导检查|党建|理论学习|梦想|随笔|评论[：:]"
 )
 SNOW_PATTERN = re.compile(r"清雪|除雪|扫雪|扫冰|闻雪而动|融雪|铲雪")
+RECRUIT_PATTERN = re.compile(r"招聘|招工|带岗")
 PUBLIC_SERVICE_PATTERN = re.compile(
     r"就业|招聘|带岗|停水|供水|供气|停电|通车|绕行|维修|招生|助学|义诊|补贴|救援|受困|送热饭|纠纷|地块|林地|排水|沟渠|农田"
 )
