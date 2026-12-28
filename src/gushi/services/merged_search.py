@@ -63,6 +63,7 @@ class MergedSearchService:
         if not queries or self.provider.stopped:
             return []
 
+        self.provider.last_error = ""
         self.provider._rate_limiter_acquire()
 
         stats = self.provider.stats.setdefault("merged", {"calls": 0, "hits": 0, "errors": 0})
@@ -76,7 +77,7 @@ class MergedSearchService:
         merged_query = "\n".join(lines)
 
         payload = {
-            "model": self.provider._current_model(),
+            "model": self.provider.MODEL,
             "messages": [
                 {"role": "system", "content": self.system_prompt},
                 {"role": "user", "content": merged_query},
@@ -120,16 +121,19 @@ class MergedSearchService:
                 stats["hits"] += len(results)
                 self.provider.failures = 0
                 self.failures = 0
+                self.provider.last_error = "" if results else "merged search returned no results"
                 return results
             except RequestTimeout:
                 self.provider.failures += 1
                 self.failures += 1
                 stats["errors"] += 1
+                self.provider.last_error = "timeout: activity timeout"
                 self.provider._rate_limiter_record(success=False)
-            except (requests.RequestException, ValueError, KeyError, IndexError, TypeError):
+            except (requests.RequestException, ValueError, KeyError, IndexError, TypeError) as error:
                 self.provider.failures += 1
                 self.failures += 1
                 stats["errors"] += 1
+                self.provider.last_error = type(error).__name__
                 self.provider._rate_limiter_record(success=False)
             if attempt < total_attempts - 1:
                 self.provider._rate_limiter_acquire()

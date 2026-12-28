@@ -6,12 +6,19 @@ This keeps the pipeline free of hand-coded field normalization logic.
 """
 
 import json
+from concurrent.futures import ThreadPoolExecutor
 from urllib.parse import urlsplit
 
-from gushi.infra.config import NORMALIZE_MAX_TOTAL_SECONDS, WECHAT_GENERIC_SOURCES
+from gushi.infra.config import (
+    NORMALIZE_MAX_TOTAL_SECONDS,
+    WECHAT_GENERIC_SOURCES,
+)
 from gushi.infra.providers import CloudflareProvider, KiloProvider
 from gushi.infra.utils import canonical_url, channel_for, clean, site_name
 from gushi.infra.utils.env import get_env
+from gushi.services.fetch import article_page
+
+ENRICHED_TEXT_LIMIT = 2200
 
 NORMALIZE_PROMPT = """你是一个新闻线索整理助手。用户会给你一些原始的新闻线索（可能包含标题、完整正文、片段、来源、发布时间、域名等，但格式不统一，有些字段可能缺失）。
 
@@ -30,6 +37,69 @@ NORMALIZE_PROMPT = """你是一个新闻线索整理助手。用户会给你一�
 
 请整理以下线索：
 {leads_json}"""
+
+
+def _needs_completion(lead: dict) -> bool:
+    return bool(
+        not lead.get("published_on") or not lead.get("source")
+    )
+
+
+def _build_providers() -> list[tuple[str, object]]:
+    return [
+        (
+            "Cloudflare",
+            CloudflareProvider(
+                get_env("CLOUDFLARE_API_KEY"),
+                get_env("CLOUDFLARE_ACCOUNT_ID"),
+                max_total=NORMALIZE_MAX_TOTAL_SECONDS,
+            ),
+        ),
+        ("Kilo", KiloProvider(get_env("KILO_API_KEY"), max_total=NORMALIZE_MAX_TOTAL_SECONDS)),
+    ]
+
+
+def _normalize_batch(leads: list[dict]) -> tuple[list[dict], str, str]:
+    prompt = NORMALIZE_PROMPT.format(leads_json=json.dumps(leads, ensure_ascii=False, indent=2))
+    failures: list[str] = []
+    for name, provider in _build_providers():
+        results = _normalize_with(provider, prompt)
+        if results:
+            return _merge_results(results, leads), name, " | ".join(failures)
+        failures.append(f"{name}: {provider.last_error or 'no usable leads'}")
+    raise RuntimeError("Lead normalization failed: " + " | ".join(failures))
+
+
+def _enrich_lead(lead: dict, body: str) -> dict:
+    """Return a copy of ``lead`` enriched with an article body when available."""
+    metadata: dict = {}
+    if not body:
+        body, metadata = article_page(lead.get("url") or "")
+    enriched = dict(lead)
+    if body and len(body) > len(enriched.get("text", "")):
+        enriched["text"] = body[:ENRICHED_TEXT_LIMIT]
+        enriched["detail"] = "article_read"
+    if not enriched.get("published_on") and metadata.get("published_on"):
+        enriched["published_on"] = metadata["published_on"]
+    if not enriched.get("source"):
+        source = metadata.get("account") or metadata.get("site")
+        if source:
+            enriched["source"] = source
+    return enriched
+
+
+def _prepare_leads(leads: list[dict]) -> list[dict]:
+    """Read articles for incomplete leads so a single LLM pass can fill them."""
+
+    def prepare(lead: dict) -> dict:
+        body = lead.get("_body", "")
+        clean_lead = {key: value for key, value in lead.items() if key != "_body"}
+        if body or _needs_completion(clean_lead):
+            return _enrich_lead(clean_lead, body)
+        return clean_lead
+
+    with ThreadPoolExecutor(max_workers=6) as pool:
+        return list(pool.map(prepare, leads))
 
 
 def _normalize_with(provider, prompt: str) -> list[dict]:
@@ -72,12 +142,14 @@ def _merge_results(results: list[dict], leads: list[dict]) -> list[dict]:
         source = clean(row.get("source"))
         if source == host or source in WECHAT_GENERIC_SOURCES:
             source = ""
+        mapped = site_name(host)
         if row["channel"] == "wechat":
             row["source"] = source
-        elif row["channel"] == "douyin":
-            row["source"] = source or "抖音"
         else:
-            row["source"] = source or site_name(host)
+            source = source or mapped
+            if mapped != host and source.startswith(mapped):
+                source = mapped
+            row["source"] = source or mapped
         row["feed"] = row.get("feed") or f"搜索 {row['channel']}"
         row["detail"] = row.get("detail") or "search_snippet"
         merged.append(row)
@@ -88,42 +160,16 @@ def _merge_results(results: list[dict], leads: list[dict]) -> list[dict]:
     return merged
 
 
-def normalize_leads(leads: list[dict]) -> tuple[list[dict], str]:
+def normalize_leads(leads: list[dict]) -> tuple[list[dict], str, str]:
     """Batch-normalize raw leads using Cloudflare LLM, with Kilo fallback.
 
     Tries Cloudflare first; if it fails or returns nothing, tries Kilo.
     Returns the normalized results merged with any original leads that the
-    model omitted, together with the provider that succeeded.
+    model omitted, the provider that succeeded, and any earlier provider
+    failure reason when a fallback occurred.
     """
     if not leads:
-        return leads, "skipped"
-    cloudflare_key = get_env("CLOUDFLARE_API_KEY")
-    kilo_key = get_env("KILO_API_KEY")
-    if not cloudflare_key and not kilo_key:
-        return leads, "none"
+        raise RuntimeError("No leads to normalize")
 
-    prompt = NORMALIZE_PROMPT.format(leads_json=json.dumps(leads, ensure_ascii=False, indent=2))
-
-    providers: list[tuple[str, object]] = []
-    if cloudflare_key:
-        providers.append(
-            (
-                "Cloudflare",
-                CloudflareProvider(
-                    cloudflare_key,
-                    get_env("CLOUDFLARE_ACCOUNT_ID"),
-                    max_total=NORMALIZE_MAX_TOTAL_SECONDS,
-                ),
-            )
-        )
-    if kilo_key:
-        providers.append(("Kilo", KiloProvider(kilo_key, max_total=NORMALIZE_MAX_TOTAL_SECONDS)))
-
-    failures: list[str] = []
-    for name, provider in providers:
-        results = _normalize_with(provider, prompt)
-        if results:
-            return _merge_results(results, leads), name
-        failures.append(f"{name}: {provider.last_error or 'no usable leads'}")
-
-    raise RuntimeError("Lead normalization failed: " + " | ".join(failures))
+    prepared = _prepare_leads(leads)
+    return _normalize_batch(prepared)

@@ -93,6 +93,41 @@ class SearchTests(unittest.TestCase):
         primary.query.assert_called_once()
         fallback.query.assert_called_once_with("history", "12月16日", system_prompt="prompt")
 
+    @patch("gushi.services.fallback_search.MergedSearchService")
+    def test_fallback_after_primary_stops_following_earlier_results(self, mock_service_cls):
+        primary = Mock()
+        primary.query.side_effect = [[{"url": "https://example.org/1"}], []]
+        primary.stopped = False
+        fallback = Mock()
+        expected = [{"url": "https://example.org/2"}]
+        mock_service = Mock()
+        mock_service.query_merged.return_value = expected
+        mock_service_cls.return_value = mock_service
+        search = FallbackSearch(primary, fallback, merged_search_prompt="prompt")
+
+        first = search.query("web", "固始")
+        self.assertEqual(first, [{"url": "https://example.org/1"}])
+        primary.stopped = True
+        self.assertEqual(search.query("web", "固始 2"), [])
+        self.assertEqual(search.flush_merged(), expected)
+        mock_service.query_merged.assert_called_once_with([("web", "固始 2")])
+
+    def test_stopped_primary_uses_direct_fallbacks_in_order(self):
+        primary = Mock()
+        primary.query.return_value = []
+        primary.stopped = True
+        first = Mock()
+        first.query.return_value = []
+        second = Mock()
+        second.query.return_value = [{"year": 1978, "event": "x"}]
+        search = FallbackSearch(primary, first, second, use_merged=False)
+
+        results = search.query("history", "12月16日")
+
+        self.assertEqual(results, [{"year": 1978, "event": "x"}])
+        first.query.assert_called_once()
+        second.query.assert_called_once()
+
     @patch("gushi.infra.providers.base.post_with_timeout")
     def test_null_response_content_does_not_crash(self, post):
         provider = GroqProvider("test-key")

@@ -18,7 +18,6 @@ from gushi.infra.config import (
     PARAGRAPHS_MAX,
     PARAGRAPHS_MIN,
 )
-from gushi.infra.providers import rate_limit_for
 from gushi.infra.providers.base import check_response_status
 from gushi.infra.utils import (
     RateLimiter,
@@ -38,12 +37,7 @@ def reset_rate_limiters() -> None:
 
 def _get_rate_limiter(endpoint: str) -> RateLimiter:
     """Return the process-wide rate limiter for an endpoint."""
-    cfg = rate_limit_for(endpoint)
-    return shared_rate_limiter(
-        endpoint,
-        max_rpm=int(cfg["max_rpm"]),
-        min_interval=float(cfg["min_interval"]),
-    )
+    return shared_rate_limiter(endpoint)
 
 
 def _strip_code_fences(content: str | None) -> str:

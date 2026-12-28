@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 import re
 from time import monotonic, sleep
-from typing import Any, Protocol
+from typing import Any
 from urllib.parse import urlsplit
 
 import requests
@@ -24,34 +24,12 @@ from gushi.infra.utils import (
 from gushi.infra.utils.ratelimit import shared_rate_limiter
 
 
-class Provider(Protocol):
-    """Abstract interface for a model provider.
-
-    All providers (Qianfan, Groq, Kilo, OpenRouter, Cloudflare) must satisfy
-    this contract so the pipeline can swap or add providers without change.
-    """
-
-    key: str
-    stopped: bool
-    calls: int
-    failures: int
-    stats: dict[str, dict[str, int]]
-    session: requests.Session
-
-    def query(
-        self, channel: str, query: str, system_prompt: str | None = None
-    ) -> list[dict[str, Any]]: ...
-    def reports(self) -> list[tuple[str, str]]: ...
-
-
 class BaseProvider:
     """Base class for an LLM-backed model provider."""
 
     ENDPOINT: str = ""
-    MODELS: tuple[str, ...] = ()
-    DEFAULT_MODEL: str = ""
+    MODEL: str = ""
     PROVIDER_NAME: str = ""
-    RATE_LIMIT: dict[str, float] = {"max_rpm": 10, "min_interval": 6.0}
     # Stop after N consecutive timeouts (default 3, matching other errors)
     TIMEOUT_FAILURE_THRESHOLD: int = TIMEOUT_FAILURE_THRESHOLD
     # Number of retries for transient errors (timeout / 5xx)
@@ -62,18 +40,13 @@ class BaseProvider:
         # Business-level cap on total time for one request.
         self.max_total = max_total
         self.failures = 0
-        self.stopped = not key
+        self.stopped = False
         self.stats: dict[str, dict[str, int]] = {}
         self.last_error = ""
         self._rate_limited = False
         self.session = requests.Session()
-        self.model_index = 0
         # Process-wide per-endpoint rate limiter (shared with editorial calls)
-        self._rate_limiter = shared_rate_limiter(
-            self._limiter_key(),
-            max_rpm=int(self.RATE_LIMIT["max_rpm"]),
-            min_interval=float(self.RATE_LIMIT["min_interval"]),
-        )
+        self._rate_limiter = shared_rate_limiter(self._limiter_key())
 
     def _limiter_key(self) -> str:
         return self.ENDPOINT or self.__class__.__name__
@@ -87,14 +60,6 @@ class BaseProvider:
     def _rate_limiter_record(self, success: bool, retry_after: str | None = None) -> None:
         """Record request outcome for rate-limit tracking."""
         self._rate_limiter.record(success=success, retry_after=retry_after)
-
-    def _current_model(self) -> str:
-        if not self.MODELS:
-            return self.DEFAULT_MODEL
-        return self.MODELS[self.model_index % len(self.MODELS)]
-
-    def _next_model(self) -> None:
-        self.model_index += 1
 
     def _make_payload(self, model: str, system_prompt: str, query: str) -> dict[str, Any]:
         """Subclasses can override to customize request payload."""
@@ -217,8 +182,7 @@ class BaseProvider:
             return []
 
         resolved_prompt = system_prompt or ""
-        model = self._current_model()
-        payload = self._make_payload(model, resolved_prompt, query)
+        payload = self._make_payload(self.MODEL, resolved_prompt, query)
 
         def parse_success(
             response, channel: str, started: float, stats: dict
@@ -255,7 +219,6 @@ class BaseProvider:
                 # Honour the cooldown / Retry-After from the rate limiter.
                 self._rate_limiter_acquire()
                 continue
-            self._next_model()
             break
         if self._rate_limited:
             # 429 remains retryable, but once retries are exhausted the
@@ -327,13 +290,7 @@ class BaseProvider:
 
     def _handle_429(self, response, channel: str, started: float, stats: dict) -> None:
         retry_after = response.headers.get("Retry-After", "")
-        try:
-            body = response.text[:200].strip()
-        except Exception:
-            body = ""
         self.last_error = "HTTP 429 rate limited"
-        if body:
-            self.last_error += f": {body}"
         self._rate_limiter_record(success=False, retry_after=retry_after)
         self._rate_limited = True
         self.failures += 1
@@ -362,13 +319,7 @@ class BaseProvider:
         stats["errors"] = stats.get("errors", 0) + 1
         response = getattr(error, "response", None)
         status = getattr(response, "status_code", None)
-        body = ""
-        if response is not None:
-            try:
-                body = response.text[:200]
-            except Exception:
-                body = "<unreadable>"
-        self.last_error = f"{type(error).__name__} (HTTP {status}) {body}"
+        self.last_error = f"{type(error).__name__} (HTTP {status})"
         self._rate_limiter_record(
             success=False,
             retry_after=getattr(response, "headers", {}).get("Retry-After", "")
@@ -409,10 +360,6 @@ def check_response_status(response, rate_limiter_record) -> tuple[bool, str | No
         return False, f"HTTP {status_code}"
     if status_code >= 400:
         rate_limiter_record(success=False)
-        try:
-            body = response.text[:200]
-        except Exception:
-            body = "<unreadable>"
-        return False, f"HTTP {status_code}: {body}"
+        return False, f"HTTP {status_code}"
     rate_limiter_record(success=True)
     return True, ""

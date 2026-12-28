@@ -48,7 +48,10 @@ class PipelineOutputTests(unittest.TestCase):
                         {"Kilo web": {"calls": 1, "hits": 1, "errors": 0}},
                     ),
                 ),
-                patch("gushi.pipeline.normalize_leads", side_effect=lambda leads: (leads, "Kilo")),
+                patch(
+                    "gushi.pipeline.normalize_leads",
+                    side_effect=lambda leads: (leads, "Kilo", ""),
+                ),
                 patch(
                     "gushi.pipeline.prepare_drafts",
                     return_value=({0: DRAFT}, "ok"),

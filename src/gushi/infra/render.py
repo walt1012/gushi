@@ -7,6 +7,7 @@ from pathlib import Path
 from string import Template
 
 from gushi.infra.config import INK, LINK, MASTHEAD, MASTHEAD_FONT, MUTED, RULE, TEXT_FONT
+from gushi.infra.utils import clean
 
 ASSETS = Path(__file__).resolve().parent.parent.parent.parent / "assets"
 
@@ -22,16 +23,11 @@ def random_cover():
 
 
 def cover_credit(cover):
-    year = f"，{cover['year']}年" if cover.get("year") else ""
-    title = escape(cover["title"])
-    author = escape(cover["artist"])
-    original = escape(cover["source_url"], quote=True)
-    license_url = escape(cover["license_url"], quote=True)
-    license_name = escape(cover["license"])
-    return (
-        f'封面照片 <a class="link" href="{original}">{title}</a> · {author}{year} · '
-        f'<a class="link" href="{license_url}">{license_name}</a> · 裁切显示'
-    )
+    original = clean(cover.get("source_url") or "")
+    if not original:
+        return ""
+    url = escape(original, quote=True)
+    return f'<a class="link" href="{url}">封面照片 · {url}</a>'
 
 
 def _meta_line(story):
@@ -77,7 +73,7 @@ def render_stories(stories):
             '<p class="source" style="margin:18px 0 0;line-height:1.6">'
             f'<a href="{source_url}" style="color:{LINK};font-size:13px;letter-spacing:.08em;'
             'text-decoration:none;border-bottom:1px solid rgba(23,101,109,.38);'
-            'padding-bottom:2px">原文链接 →</a></p>'
+            f'padding-bottom:2px">原文链接 · {source_url}</a></p>'
         )
         spacing = (
             "margin:0"
@@ -122,7 +118,7 @@ def browser_section(story, anchor, number=None):
         f'  <article class="story" id="{anchor}" tabindex="-1">\n'
         f"{meta_html}\n"
         f"    <h2>{escape(story.title)}</h2>\n{paragraphs}\n"
-        f'    <p class="source"><a class="link source-link" href="{source_url}">原文链接 →</a></p>\n'
+        f'    <p class="source"><a class="link source-link" href="{source_url}">原文链接 · {source_url}</a></p>\n'
         "  </article>"
     )
 

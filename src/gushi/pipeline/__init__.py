@@ -173,63 +173,37 @@ def _run_search_phase(options, now, problems, fixed_sources):
         qianfan_news = QianfanProvider(
             get_env("QIANFAN_API_KEY"), max_total=SEARCH_MAX_TOTAL_SECONDS
         )
-        kilo = (
-            KiloProvider(get_env("KILO_API_KEY"), max_total=SEARCH_MAX_TOTAL_SECONDS)
-            if get_env("KILO_API_KEY")
-            else None
+        kilo = KiloProvider(get_env("KILO_API_KEY"), max_total=SEARCH_MAX_TOTAL_SECONDS)
+        openrouter = OpenRouterProvider(
+            get_env("OPENROUTER_API_KEY"), max_total=SEARCH_MAX_TOTAL_SECONDS
         )
-        openrouter = (
-            OpenRouterProvider(get_env("OPENROUTER_API_KEY"), max_total=SEARCH_MAX_TOTAL_SECONDS)
-            if get_env("OPENROUTER_API_KEY")
-            else None
-        )
-        groq = (
-            GroqProvider(
-                get_env("GROQ_API_KEY"),
-                max_total=ON_THIS_DAY_MAX_TOTAL_SECONDS,
-            )
-            if get_env("GROQ_API_KEY")
-            else None
-        )
+        groq = GroqProvider(get_env("GROQ_API_KEY"), max_total=ON_THIS_DAY_MAX_TOTAL_SECONDS)
         # Keep history and news provider instances separate so a timeout/429
         # during history search cannot stop the news fallback (and vice versa).
-        history_kilo = (
-            KiloProvider(get_env("KILO_API_KEY"), max_total=ON_THIS_DAY_MAX_TOTAL_SECONDS)
-            if get_env("KILO_API_KEY")
-            else None
+        history_kilo = KiloProvider(
+            get_env("KILO_API_KEY"), max_total=ON_THIS_DAY_MAX_TOTAL_SECONDS
         )
 
         try:
-            history_search = None
-            news_search = None
-            if not qianfan_news.key and not kilo and not openrouter and not groq:
-                problems.append(
-                    "No search API key configured (Qianfan, Groq, Kilo, or OpenRouter)."
-                )
-            else:
-                if groq and history_kilo:
-                    history_search = FallbackSearch(
-                        groq,
-                        history_kilo,
-                        fallback_on_empty=True,
-                        use_merged=False,
-                    )
-                else:
-                    history_search = groq or history_kilo
-                if history_search:
-                    history = on_this_day_event(now.date(), history_search)
-                    if hasattr(history_search, "flush_merged"):
-                        history_search.flush_merged()
+            history_search = FallbackSearch(
+                groq,
+                history_kilo,
+                fallback_on_empty=True,
+                use_merged=False,
+            )
+            history = on_this_day_event(now.date(), history_search)
+            if hasattr(history_search, "flush_merged"):
+                history_search.flush_merged()
 
-                # Qianfan 优先，失败才 fallback：OpenRouter 在前，Kilo 在后
-                news_search = FallbackSearch(
-                    qianfan_news,
-                    openrouter,
-                    kilo,
-                    fallback_on_empty=False,
-                    merged_search_prompt=MERGED_SEARCH_PROMPT,
-                )
-                leads = find_news(news_search, now.date())
+            # Qianfan 优先，失败才 fallback：OpenRouter 在前，Kilo 在后
+            news_search = FallbackSearch(
+                qianfan_news,
+                openrouter,
+                kilo,
+                fallback_on_empty=False,
+                merged_search_prompt=MERGED_SEARCH_PROMPT,
+            )
+            leads = find_news(news_search, now.date())
         finally:
             _close_sessions([qianfan_news, groq, kilo, openrouter, history_kilo])
 
@@ -274,7 +248,10 @@ def _collect_search_stats(qianfan_news, groq, kilo, openrouter, history_kilo=Non
         if provider is None:
             continue
         for channel, stats in provider.stats.items():
-            search_stats[f"{label} {channel}"] = dict(stats)
+            entry = dict(stats)
+            if provider.last_error:
+                entry["error"] = provider.last_error
+            search_stats[f"{label} {channel}"] = entry
     return search_stats
 
 
@@ -316,6 +293,8 @@ def _search_summary(checks, search_stats) -> str:
             f"calls={stats.get('calls', 0)} hits={stats.get('hits', 0)} "
             f"errors={stats.get('errors', 0)}"
         )
+        if error := stats.get("error"):
+            detail += f" error={error}"
         grouped.setdefault(provider, []).append(detail)
     parts = [f"{provider}({'; '.join(entries)})" for provider, entries in grouped.items()]
     if checks:
@@ -342,26 +321,26 @@ def build_edition(options, now) -> EditionResult:
         _search_summary(checks, search_stats),
     )
 
+    if not leads:
+        raise RuntimeError("No leads available after search phase")
+
     # Normalize all leads via Cloudflare LLM + Kilo fallback so downstream
     # editorial processing always sees consistent structured records.
     # Any failure here aborts the build (no silent fallback to raw leads).
-    if leads:
-        before = len(leads)
-        normalize_started = monotonic()
-        leads, used_provider = _stage("Normalize", normalize_leads, leads)
-        normalize_elapsed = monotonic() - normalize_started
-        logger.info(
-            "Normalize phase | duration=%.2fs leads_in=%d leads_out=%d provider=%s",
-            normalize_elapsed,
-            before,
-            len(leads),
-            used_provider,
-        )
-
-    # Require at least some input to the editorial phase; an empty edition
-    # is a build failure, not a valid result.
-    if not leads and not items:
-        raise RuntimeError("No leads or confirmed notices available for editorial drafting")
+    before = len(leads)
+    normalize_started = monotonic()
+    leads, used_provider, normalize_fallback = _stage("Normalize", normalize_leads, leads)
+    normalize_elapsed = monotonic() - normalize_started
+    normalize_summary = f"provider={used_provider}"
+    if normalize_fallback:
+        normalize_summary += f" fallback={normalize_fallback}"
+    logger.info(
+        "Normalize phase | duration=%.2fs leads_in=%d leads_out=%d | %s",
+        normalize_elapsed,
+        before,
+        len(leads),
+        normalize_summary,
+    )
 
     editorial_started = monotonic()
     drafts, model_status, pool, candidates = _stage(
@@ -370,8 +349,9 @@ def build_edition(options, now) -> EditionResult:
     editorial_elapsed = monotonic() - editorial_started
     provider_counts = Counter(draft["provider"] for draft in drafts.values())
     draft_summary = " ".join(f"{p}={c}" for p, c in provider_counts.items()) or "none"
-    if not drafts:
-        draft_summary += " | " + " ".join(model_status.split())
+    status_lines = [line.strip() for line in model_status.splitlines() if line.strip()]
+    if not drafts or len(status_lines) > 1:
+        draft_summary += " | " + " ; ".join(status_lines)
     logger.info(
         "Editorial phase | duration=%.2fs candidates=%d pool=%d story_drafts=%d | %s",
         editorial_elapsed,
@@ -404,7 +384,8 @@ def build_edition(options, now) -> EditionResult:
         problems.append("No historical events were returned for On This Day.")
 
     cover = random_cover()
-    article += f'\n<p style="margin:24px 0 0;color:#52646b;font-size:12px;line-height:1.6">{cover_credit(cover)}</p>'
+    if credit := cover_credit(cover):
+        article += f'\n<p style="margin:24px 0 0;color:#52646b;font-size:12px;line-height:1.6">{credit}</p>'
 
     audit = [
         {

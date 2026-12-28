@@ -10,8 +10,8 @@ from unittest.mock import Mock, patch
 import requests
 
 from gushi.infra.providers import (
-    DEFAULT_GEMINI_MODELS,
     GEMINI_ENDPOINT,
+    GEMINI_MODEL,
     KILO_ENDPOINT,
     OPENROUTER_ENDPOINT,
     QianfanProvider,
@@ -83,7 +83,7 @@ class EditorialProviderTests(unittest.TestCase):
         self.assertEqual(len(drafts), 7)
         post.assert_called_once()
         self.assertEqual(post.call_args.args[0], GEMINI_ENDPOINT)
-        self.assertEqual(post.call_args.kwargs["json"]["model"], DEFAULT_GEMINI_MODELS[0])
+        self.assertEqual(post.call_args.kwargs["json"]["model"], GEMINI_MODEL)
         self.assertNotIn("OpenRouter", status)
 
     def test_configured_priority(self, post):
@@ -100,14 +100,17 @@ class EditorialProviderTests(unittest.TestCase):
         self.assertEqual([d["model"] for d in drafts.values()], ["kilo-auto/free"] * 3)
 
     def test_default_order_before_openrouter(self, post):
-        post.side_effect = [requests.Timeout(), requests.Timeout()]
-        drafts, _ = self.generate()
+        post.side_effect = [requests.Timeout(), requests.Timeout(), requests.Timeout()]
+        drafts, _ = self.generate(kilo="kilo-test-key")
         calls = post.call_args_list
         self.assertEqual(
             [c.kwargs["json"]["model"] for c in calls],
-            ["gemini-3.8-flash", "openrouter/free"],
+            ["gemini-3.8-flash", "openrouter/free", "kilo-auto/free"],
         )
-        self.assertEqual([c.args[0] for c in calls], [GEMINI_ENDPOINT, OPENROUTER_ENDPOINT])
+        self.assertEqual(
+            [c.args[0] for c in calls],
+            [GEMINI_ENDPOINT, OPENROUTER_ENDPOINT, KILO_ENDPOINT],
+        )
         self.assertEqual(len(drafts), 0)
 
     def test_invalid_evidence_only_resubmits_rejected_story(self, post):
@@ -132,14 +135,12 @@ class EditorialProviderTests(unittest.TestCase):
             self.assertEqual(len(drafts), 7)
             self.assertEqual(post.call_count, 2)
 
-    def test_single_provider_and_no_keys(self, post):
+    def test_default_model_used_regardless_of_keys(self, post):
         post.return_value = self.reply(self.rows)
-        self.assertEqual(len(self.generate(backup="")[0]), 7)
-        self.assertEqual(post.call_args.kwargs["json"]["model"], "gemini-3.8-flash")
-        self.assertEqual(len(self.generate(primary="")[0]), 7)
-        self.assertEqual(post.call_args.args[0], OPENROUTER_ENDPOINT)
-        self.assertEqual(self.generate("", "")[0], {})
-        self.assertEqual(post.call_count, 2)
+        drafts, _ = self.generate(primary="", backup="", kilo="")
+        self.assertEqual(len(drafts), 7)
+        self.assertEqual(post.call_args.args[0], GEMINI_ENDPOINT)
+        self.assertEqual(post.call_args.kwargs["json"]["model"], GEMINI_MODEL)
 
     def edition(self, leads, **settings):
         config = {
@@ -191,6 +192,11 @@ class SearchTests(unittest.TestCase):
             report("Reprint", "https://example.org/2", text),
         ]
         self.assertEqual(model_candidates(leads, []), [0])
+
+    def test_douyin_leads_are_excluded_from_candidates(self):
+        lead = report("固始现场视频", "https://www.douyin.com/video/1", "固始" + "x" * 60)
+        lead["channel"] = "douyin"
+        self.assertEqual(model_candidates([lead], []), [])
 
     def test_editorial_pool_limits_topics(self):
         titles = ["道路除雪", "城管清雪", "雪天送热饭", "调研时强调", "直播招聘"]

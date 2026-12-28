@@ -67,10 +67,7 @@ def read_report(row: dict[str, Any], session: requests.Session | None = None) ->
         return
     if len(grams(text) & grams(row["text"] + row["title"])) < 10:
         return
-    start = max(0, text.find("固始") - 450) if "固始" not in row["title"] else 0
-    # Capture the full article body here; downstream phases decide how much to show.
-    row["text"] = text[start:]
-    row["detail"] = "article_read"
+    row["_body"] = text
 
 
 def _add_result(results: dict, row: dict[str, Any], day: date) -> None:
@@ -124,7 +121,7 @@ def _collect_followup_topics(records: dict[str, dict[str, Any]]) -> list[str]:
 
 
 def _read_reports(rows: list[dict[str, Any]]) -> None:
-    """Concurrently read article bodies for the top non-Douyin candidates."""
+    """Concurrently fill page metadata for the top non-Douyin candidates."""
     with ThreadPoolExecutor(max_workers=6) as pool:
         list(
             pool.map(

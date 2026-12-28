@@ -9,17 +9,14 @@ from gushi.infra.providers.base import BaseProvider, clean, public_url
 from gushi.infra.utils import channel_for
 
 QIANFAN_ENDPOINT = "https://qianfan.baidubce.com/v2/ai_search/web_search"
-QIANFAN_RATE_LIMIT = {"max_rpm": 12, "min_interval": 5.0}
 
 
 class QianfanProvider(BaseProvider):
     """Qianfan web search provider using the official AI Search API."""
 
     ENDPOINT = QIANFAN_ENDPOINT
-    RATE_LIMIT = QIANFAN_RATE_LIMIT
+    MODEL = ""
     PROVIDER_NAME = "Qianfan"
-    MODELS = ()
-    CONNECT_TIMEOUT = 5
 
     def query(
         self, channel: str, query: str, system_prompt: str | None = None
@@ -83,5 +80,4 @@ class QianfanProvider(BaseProvider):
 __all__ = [
     "QianfanProvider",
     "QIANFAN_ENDPOINT",
-    "QIANFAN_RATE_LIMIT",
 ]

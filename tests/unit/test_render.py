@@ -25,10 +25,32 @@ class SourceLinkTests(unittest.TestCase):
 
         for html in (render_stories([story]), browser_section(story, "news-1")):
             self.assertIn('href="https://xy.henance.com/show-91094.html"', html)
-            self.assertIn("原文链接 →</a>", html)
+            self.assertIn(
+                "原文链接 · https://xy.henance.com/show-91094.html</a>", html
+            )
             self.assertNotIn("xy.henance.com/show-91094.html</span>", html)
             self.assertIn("河南县域经济网信阳频道", html)
             self.assertIn("2026-12-25", html)
+
+
+class CoverCreditTests(unittest.TestCase):
+    def test_credit_only_links_source_and_omits_missing_source(self):
+        credit = render.cover_credit(
+            {
+                "title": "固始街景",
+                "artist": "Unknown",
+                "license": "CC BY-SA 4.0",
+                "license_url": "https://creativecommons.org/licenses/by-sa/4.0/",
+                "source_url": "https://commons.wikimedia.org/wiki/File:x.jpg",
+            }
+        )
+        self.assertIn('href="https://commons.wikimedia.org/wiki/File:x.jpg"', credit)
+        self.assertIn(
+            "封面照片 · https://commons.wikimedia.org/wiki/File:x.jpg</a>", credit
+        )
+        self.assertNotIn("Unknown", credit)
+        self.assertNotIn("裁切显示", credit)
+        self.assertEqual(render.cover_credit({"title": "固始街景"}), "")
 
 
 class CoverTests(unittest.TestCase):

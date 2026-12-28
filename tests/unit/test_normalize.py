@@ -58,6 +58,23 @@ class NormalizeMergeTests(unittest.TestCase):
         merged = _merge_results(normalized, [lead])
         self.assertEqual([row["url"] for row in merged], [lead["url"]])
 
+    def test_platform_sources_use_host_mapping(self):
+        for url, raw, expected in (
+            ("https://weibo.com/status/1", "微博平台", "微博"),
+            ("https://www.douyin.com/video/2", "抖音-记录美好生活", "抖音"),
+        ):
+            lead = {
+                "url": url,
+                "title": "标题",
+                "text": "正文内容" * 10,
+            }
+            merged = _merge_results(
+                [{"url": url, "title": "标题", "text": "正文", "source": raw}],
+                [lead],
+            )
+            self.assertEqual(merged[0]["source"], expected)
+            self.assertEqual(merged[0]["channel"], "web" if "weibo" in url else "douyin")
+
     def test_missing_standard_fields_are_filled(self):
         lead = {
             "url": "https://mp.weixin.qq.com/s/abc",

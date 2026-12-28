@@ -38,7 +38,8 @@ def model_candidates(
     seen = []
     for index, lead in enumerate(leads):
         if (
-            lead.get("detail", "search_snippet") not in ("article_read", "search_snippet")
+            lead.get("channel") == "douyin"
+            or lead.get("detail", "search_snippet") not in ("article_read", "search_snippet")
             or not lead.get("published_on")
             or len(lead["text"]) < MIN_LEAD_TEXT_LEN
             or canonical_url(lead["url"]) in published_urls
@@ -64,7 +65,7 @@ def model_candidates(
             seen.append(words)
         published_urls.add(canonical_url(lead["url"]))
         published_titles.add(title)
-        feeds[lead["feed"]].append(index)
+        feeds[lead.get("channel") or lead["feed"]].append(index)
     mixed = [index for row in zip_longest(*feeds.values()) for index in row if index is not None]
     return mixed[:MODEL_CANDIDATE_LIMIT]
 

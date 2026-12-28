@@ -11,6 +11,7 @@ from gushi.services.merged_search import MERGED_SEARCH_PROMPT, MergedSearchServi
 class FakeProvider:
     PROVIDER_NAME = "Fake"
     ENDPOINT = "https://example.org/search"
+    MODEL = "model"
     MAX_RETRIES = 1
 
     def __init__(self):
@@ -20,9 +21,6 @@ class FakeProvider:
         self.failures = 0
         self.last_error = ""
         self.stats = {}
-
-    def _current_model(self):
-        return "model"
 
     def _parse_response(self, response):
         return response.text
