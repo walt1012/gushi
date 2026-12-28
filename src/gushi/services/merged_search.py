@@ -18,14 +18,14 @@ from urllib.parse import urlsplit
 
 import requests
 
-from gushi.infra.config import CHINA, CONNECT_TIMEOUT, MERGED_SEARCH_TOTAL_SECONDS
-from gushi.infra.providers.base import (
+from gushi.infra.config import (
+    CHINA,
+    CONNECT_TIMEOUT,
+    MERGED_SEARCH_TOTAL_SECONDS,
     USER_AGENT,
-    check_response_status,
-    clean,
-    public_url,
 )
-from gushi.infra.utils import RequestTimeout, post_with_timeout
+from gushi.infra.providers.base import check_response_status
+from gushi.infra.utils import RequestTimeout, clean, post_with_timeout, public_url
 
 # Business prompt for merged multi-intent search.
 MERGED_SEARCH_PROMPT = """你是一个专注于河南省固始县本地新闻的中文搜索引擎。
