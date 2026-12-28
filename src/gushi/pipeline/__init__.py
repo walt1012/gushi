@@ -19,6 +19,7 @@ from gushi.infra.config import (
     ISSUE_STORY_TARGET,
     LEAD_DETAIL_LABELS,
     MASTHEAD,
+    MIN_LEAD_TEXT_LEN,
     ON_THIS_DAY_MAX_TOTAL_SECONDS,
     SEARCH_MAX_TOTAL_SECONDS,
 )
@@ -162,7 +163,7 @@ def _close_sessions(providers):
             p.session.close()
 
 
-def _run_search_phase(options, now, problems, fixed_sources):
+def _run_search_phase(options, now, fixed_sources):
     checks, leads = [], []
     history = DEMO_ON_THIS_DAY
     search_stats = {}
@@ -344,7 +345,7 @@ def build_edition(options, now) -> EditionResult:
     items, problems, seen_stories, prior, skipped_notices, records = _load_confirmed(options, now)
     search_started = monotonic()
     checks, leads, history, search_stats = _stage(
-        "Search", _run_search_phase, options, now, problems, fixed_sources
+        "Search", _run_search_phase, options, now, fixed_sources
     )
     search_elapsed = monotonic() - search_started
     total_hits = sum(s.get("hits", 0) for s in search_stats.values())
@@ -549,7 +550,6 @@ def _write_outputs(edition: EditionResult, now: datetime):
     )
 
 
-MIN_LEAD_TEXT_LEN = 45
 MIN_GRAM_OVERLAP = 8
 
 
