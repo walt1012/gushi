@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
-"""Fetch weekly cover photos from Wikimedia Commons for Gushi."""
+"""Fetch weekly cover photos from multiple free image sources for Gushi."""
 
 import json
 import os
 import random
+import re
 import tempfile
 import urllib.parse
 from datetime import datetime, timedelta, timezone
@@ -16,8 +17,10 @@ COVERS_DIR = ASSETS_DIR / "covers"
 COVERS_JSON = ASSETS_DIR / "covers.json"
 
 COMMONS_API = "https://commons.wikimedia.org/w/api.php"
+OPENVERSE_API = "https://api.openverse.org/v1/images/"
 CHINA = timezone(timedelta(hours=8))
 USER_AGENT = "GushiLifeDigest/1.0 (https://github.com/walt1012/gushi)"
+PHOTO_LIMIT = 10
 EXCLUDED_EXTENSIONS = (
     ".pdf",
     ".svg",
@@ -33,11 +36,15 @@ EXCLUDED_EXTENSIONS = (
 SEARCH_TERMS = [
     "Gushi Henan",
     "固始",
+    "固始县",
     "Gushi County",
+    "Gushi Henan landscape",
+    "Gushi Henan street",
+    "Gushi Henan architecture",
     "Huaihe River Gushi",
     "Shihe River Gushi",
-    "Gushi landscape",
-    "Gushi architecture",
+    "Gushi Henan countryside",
+    "Gushi Henan food",
 ]
 
 
@@ -47,7 +54,7 @@ def _is_image_title(title: str) -> bool:
 
 
 def search_commons(query: str, limit: int = 20) -> list[dict]:
-    """Search Wikimedia Commons for images."""
+    """Search Wikimedia Commons for images, newest uploads first."""
     params = {
         "action": "query",
         "format": "json",
@@ -56,6 +63,7 @@ def search_commons(query: str, limit: int = 20) -> list[dict]:
         "srnamespace": 6,  # File namespace
         "srlimit": limit,
         "srinfo": "totalhits",
+        "srsort": "timestamp",
     }
     headers = {"User-Agent": USER_AGENT}
     try:
@@ -64,18 +72,37 @@ def search_commons(query: str, limit: int = 20) -> list[dict]:
         results = resp.json().get("query", {}).get("search", [])
         return [r for r in results if _is_image_title(r.get("title", "").replace("File:", ""))]
     except Exception as e:
-        print(f"Search failed for '{query}': {e}")
+        print(f"Commons search failed for '{query}': {e}")
+        return []
+
+
+def search_openverse(query: str, limit: int = 12) -> list[dict]:
+    """Search Openverse for freely licensed images, newest first."""
+    params = {
+        "q": query,
+        "page_size": limit,
+        "license_type": "commercial,modification",
+        "ordering": "-created_on",
+    }
+    headers = {"User-Agent": USER_AGENT}
+    try:
+        resp = requests.get(OPENVERSE_API, params=params, headers=headers, timeout=30)
+        resp.raise_for_status()
+        results = resp.json().get("results", [])
+        return [item for item in results if isinstance(item, dict)]
+    except Exception as e:
+        print(f"Openverse search failed for '{query}': {e}")
         return []
 
 
 def get_image_info(filename: str) -> dict | None:
-    """Get detailed info for a file."""
+    """Get detailed info for a Commons file."""
     params = {
         "action": "query",
         "format": "json",
         "titles": f"File:{filename}",
         "prop": "imageinfo|extmetadata",
-        "iiprop": "url|size|mime|thumbmime|thumburl|thumbwidth|thumbheight",
+        "iiprop": "url|size|mime|thumbmime|thumburl|thumbwidth|thumbheight|timestamp",
         "iiurlwidth": 1200,
         "extmetadata": True,
     }
@@ -148,6 +175,136 @@ def _write_json_atomic(path: Path, data: dict) -> None:
         raise
 
 
+def _meta_value(metadata: dict, key: str, default: str = "") -> str:
+    return metadata.get(key, {}).get("value", default)
+
+
+def _extension(url: str) -> str:
+    ext = os.path.splitext(urllib.parse.urlparse(url).path)[1]
+    return ext if ext else ".jpg"
+
+
+def _candidate_order(candidates: list[dict]):
+    """Yield candidates round-robin across sources and query terms."""
+    groups: dict[tuple[str, str], list[dict]] = {}
+    seen: set[str] = set()
+    for candidate in candidates:
+        key = f"{candidate['source']}:{candidate['id']}"
+        if key in seen:
+            continue
+        seen.add(key)
+        groups.setdefault((candidate["source"], candidate["query"]), []).append(candidate)
+
+    keys = list(groups)
+    random.shuffle(keys)
+    while any(groups[key] for key in keys):
+        for key in keys:
+            if groups[key]:
+                yield groups[key].pop(0)
+
+
+def _collect_candidates() -> list[dict]:
+    candidates: list[dict] = []
+    for term in SEARCH_TERMS:
+        for raw in search_commons(term, limit=15):
+            title = raw.get("title", "").replace("File:", "")
+            if title and _is_image_title(title):
+                candidates.append(
+                    {
+                        "source": "commons",
+                        "query": term,
+                        "id": raw.get("pageid", title),
+                        "pageid": raw.get("pageid"),
+                        "title": title,
+                    }
+                )
+        for raw in search_openverse(term, limit=12):
+            url = raw.get("url") or raw.get("thumbnail")
+            image_id = raw.get("id") or raw.get("title")
+            if not url or not image_id:
+                continue
+            candidates.append(
+                {
+                    "source": "openverse",
+                    "query": term,
+                    "id": image_id,
+                    "title": raw.get("title") or term,
+                    "url": url,
+                    "page_url": raw.get("foreign_landing_url")
+                    or raw.get("detail_url")
+                    or "",
+                    "artist": raw.get("creator") or "Unknown",
+                    "year": str(raw.get("created_on") or "")[:4] or None,
+                    "license": raw.get("license") or "",
+                    "license_version": raw.get("license_version") or "",
+                    "license_url": raw.get("license_url") or "",
+                }
+            )
+    return candidates
+
+
+def _fetch_commons_photo(candidate: dict, existing_files: set[str]) -> tuple[dict, str] | None:
+    info = get_image_info(candidate["title"])
+    if not info:
+        return None
+    imageinfo = info.get("imageinfo", [{}])[0]
+    thumb_url = imageinfo.get("thumburl") or imageinfo.get("url")
+    if not thumb_url:
+        return None
+    ext = _extension(imageinfo.get("url", ""))
+    if ext.lower() in EXCLUDED_EXTENSIONS:
+        return None
+    filename = f"covers/commons-{info.get('pageid', 'unknown')}{ext}"
+    if filename in existing_files or not download_image(thumb_url, ASSETS_DIR / filename):
+        return None
+
+    extmeta = info.get("extmetadata", {})
+    source_title = candidate["title"]
+    original_date = _meta_value(extmeta, "DateTimeOriginal")
+    return (
+        {
+            "file": filename,
+            "title": _meta_value(extmeta, "ImageDescription", source_title),
+            "artist": _meta_value(extmeta, "Artist", "Unknown"),
+            "year": original_date.split("-")[0] if original_date else None,
+            "source_url": _commons_file_url(source_title),
+            "license": _meta_value(extmeta, "LicenseShortName", "CC BY-SA 4.0"),
+            "license_url": _meta_value(
+                extmeta, "LicenseUrl", "https://creativecommons.org/licenses/by-sa/4.0/"
+            ),
+            "focus_y": random.randint(40, 70),
+        },
+        filename,
+    )
+
+
+def _fetch_openverse_photo(candidate: dict, existing_files: set[str]) -> tuple[dict, str] | None:
+    ext = _extension(candidate["url"])
+    if ext.lower() in EXCLUDED_EXTENSIONS:
+        return None
+    safe_id = re.sub(r"[^A-Za-z0-9_-]", "-", str(candidate["id"]))[:48]
+    filename = f"covers/openverse-{safe_id}{ext}"
+    if filename in existing_files or not download_image(candidate["url"], ASSETS_DIR / filename):
+        return None
+
+    code = candidate.get("license") or ""
+    version = candidate.get("license_version") or ""
+    license_label = f"CC {code.upper()} {version}".strip() if code else "Unknown"
+    return (
+        {
+            "file": filename,
+            "title": candidate["title"],
+            "artist": candidate["artist"],
+            "year": candidate["year"],
+            "source_url": candidate["page_url"],
+            "license": license_label,
+            "license_url": candidate["license_url"],
+            "focus_y": random.randint(40, 70),
+        },
+        filename,
+    )
+
+
 def main():
     COVERS_DIR.mkdir(parents=True, exist_ok=True)
 
@@ -158,75 +315,21 @@ def main():
     old_weekly_files = {item["file"] for item in data.get("weekly_photos", [])}
     existing_files = rotation_files | old_weekly_files
 
-    # Search for new images
-    all_results = []
-    for term in SEARCH_TERMS:
-        results = search_commons(term, limit=15)
-        for r in results:
-            title = r.get("title", "").replace("File:", "")
-            if _is_image_title(title):
-                all_results.append({"title": title, "pageid": r.get("pageid")})
-
-    seen = set()
-    unique_results = []
-    for r in all_results:
-        if r["title"] not in seen:
-            seen.add(r["title"])
-            unique_results.append(r)
-
-    random.shuffle(unique_results)
-    selected = unique_results[:10]
-
     week_photos = []
     week_files = []
 
-    for result in selected:
-        info = get_image_info(result["title"])
-        if not info:
+    for candidate in _candidate_order(_collect_candidates()):
+        if len(week_photos) >= PHOTO_LIMIT:
+            break
+        if candidate["source"] == "commons":
+            result = _fetch_commons_photo(candidate, existing_files)
+        else:
+            result = _fetch_openverse_photo(candidate, existing_files)
+        if not result:
             continue
-
-        imageinfo = info.get("imageinfo", [{}])[0]
-        thumb_url = imageinfo.get("thumburl") or imageinfo.get("url")
-        extmeta = info.get("extmetadata", {})
-        if not thumb_url:
-            continue
-
-        ext = ".jpg"
-        if "url" in imageinfo:
-            url_ext = os.path.splitext(urllib.parse.urlparse(imageinfo["url"]).path)[1]
-            if url_ext:
-                ext = url_ext
-        if ext.lower() in EXCLUDED_EXTENSIONS:
-            continue
-
-        filename = f"covers/commons-{info.get('pageid', 'unknown')}{ext}"
-        if filename in existing_files:
-            continue
-        dest = ASSETS_DIR / filename
-        if not download_image(thumb_url, dest):
-            continue
-
-        week_files.append(filename)
-
-        def get_meta(key, default="", meta=extmeta):
-            return meta.get(key, {}).get("value", default)
-
-        source_title = result["title"]
-        photo = {
-            "file": filename,
-            "title": get_meta("ImageDescription", source_title),
-            "artist": get_meta("Artist", "Unknown"),
-            "year": get_meta("DateTimeOriginal", "").split("-")[0]
-            if get_meta("DateTimeOriginal")
-            else None,
-            "source_url": _commons_file_url(source_title),
-            "license": get_meta("LicenseShortName", "CC BY-SA 4.0"),
-            "license_url": get_meta(
-                "LicenseUrl", "https://creativecommons.org/licenses/by-sa/4.0/"
-            ),
-            "focus_y": random.randint(40, 70),
-        }
+        photo, filename = result
         week_photos.append(photo)
+        week_files.append(filename)
         print(f"Added: {photo['title']} -> {filename}")
 
     if not week_photos:

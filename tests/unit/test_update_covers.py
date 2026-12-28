@@ -42,6 +42,7 @@ class UpdateCoversTests(unittest.TestCase):
                     "search_commons",
                     return_value=[{"title": "New.jpg", "pageid": 7}],
                 ),
+                patch.object(update_covers, "search_openverse", return_value=[]),
                 patch.object(update_covers, "get_image_info", return_value=None),
             ):
                 update_covers.main()
@@ -79,6 +80,7 @@ class UpdateCoversTests(unittest.TestCase):
                     "search_commons",
                     return_value=[{"title": "New.jpg", "pageid": 7}],
                 ),
+                patch.object(update_covers, "search_openverse", return_value=[]),
                 patch.object(update_covers, "get_image_info", return_value=info),
                 patch.object(update_covers, "download_image", side_effect=fake_download),
             ):
@@ -95,6 +97,45 @@ class UpdateCoversTests(unittest.TestCase):
             self.assertEqual(
                 photo["license_url"], "https://creativecommons.org/licenses/by-sa/4.0/"
             )
+
+    def test_openverse_candidates_are_used_and_metadata_is_kept(self):
+        openverse = [
+            {
+                "id": "ov-123",
+                "title": "Gushi street",
+                "url": "https://example.org/ov.jpg",
+                "foreign_landing_url": "https://example.org/photo/ov-123",
+                "creator": "Someone",
+                "created_on": "2025-01-02T00:00:00Z",
+                "license": "by-sa",
+                "license_version": "4.0",
+                "license_url": "https://creativecommons.org/licenses/by-sa/4.0/",
+            }
+        ]
+
+        def fake_download(url, dest):
+            dest.write_bytes(b"new")
+            return True
+
+        with TemporaryDirectory() as directory:
+            assets, covers, covers_json, _ = self.setup_assets(Path(directory))
+            with (
+                patch.object(update_covers, "ASSETS_DIR", assets),
+                patch.object(update_covers, "COVERS_DIR", covers),
+                patch.object(update_covers, "COVERS_JSON", covers_json),
+                patch.object(update_covers, "search_commons", return_value=[]),
+                patch.object(update_covers, "search_openverse", return_value=openverse),
+                patch.object(update_covers, "download_image", side_effect=fake_download),
+            ):
+                update_covers.main()
+
+            catalog = json.loads(covers_json.read_text(encoding="utf-8"))
+            photo = catalog["weekly_photos"][0]
+            self.assertEqual(photo["file"], "covers/openverse-ov-123.jpg")
+            self.assertEqual(photo["artist"], "Someone")
+            self.assertEqual(photo["year"], "2025")
+            self.assertEqual(photo["license_url"], "https://creativecommons.org/licenses/by-sa/4.0/")
+            self.assertTrue((covers / "openverse-ov-123.jpg").is_file())
 
 
 if __name__ == "__main__":
