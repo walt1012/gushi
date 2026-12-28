@@ -70,7 +70,3 @@ class RateLimiter:
                 if retry_after_str.isdecimal():
                     delay = min(int(retry_after_str), MAX_RETRY_AFTER_SECONDS)
             self._cooldown_until = now + delay
-
-    def in_cooldown(self) -> bool:
-        """True if the endpoint is currently cooling down after a failure."""
-        return monotonic() < self._cooldown_until
