@@ -37,6 +37,13 @@ def report(title, url, text):
     }
 
 
+def zipped(name, data):
+    stream = BytesIO()
+    with ZipFile(stream, "w") as archive:
+        archive.writestr(name, json.dumps(data))
+    return stream.getvalue()
+
+
 class StoryTests(unittest.TestCase):
     def test_normalized_links_titles_reprints_and_new_events(self):
         index = StoryIndex([ROW])
@@ -94,21 +101,9 @@ class StoryTests(unittest.TestCase):
             ROW["headline"], json.loads(payload["messages"][1]["content"])["already_covered"]
         )
 
-    @staticmethod
-    def load_files(notice):
-        from gushi.infra.sources import load_list
-
-        return lambda path: [notice] if path.name == "inbox.json" else load_list(path)
-
     @patch.dict("os.environ", {"GITHUB_REPOSITORY": "example/news"})
     @patch("gushi.services.story_history.subprocess.check_output")
     def test_restore_skips_demo_and_reads_latest_successful_archive(self, gh):
-        def zipped(name, data):
-            stream = BytesIO()
-            with ZipFile(stream, "w") as archive:
-                archive.writestr(name, json.dumps(data))
-            return stream.getvalue()
-
         runs = [
             {"databaseId": i, "event": "workflow_dispatch", "createdAt": f"2026-12-1{i}T01:00:00Z"}
             for i in (1, 2)
@@ -127,12 +122,6 @@ class StoryTests(unittest.TestCase):
     @patch.dict("os.environ", {"GITHUB_REPOSITORY": "example/news"})
     @patch("gushi.services.story_history.subprocess.check_output")
     def test_restore_continues_after_single_run_api_failure(self, gh):
-        def zipped(name, data):
-            stream = BytesIO()
-            with ZipFile(stream, "w") as archive:
-                archive.writestr(name, json.dumps(data))
-            return stream.getvalue()
-
         runs = [
             {"databaseId": 2, "event": "workflow_dispatch", "createdAt": "2026-12-12T01:00:00Z"},
             {"databaseId": 1, "event": "workflow_dispatch", "createdAt": "2026-12-11T01:00:00Z"},
