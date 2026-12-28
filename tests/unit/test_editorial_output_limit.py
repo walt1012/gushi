@@ -7,15 +7,7 @@ from gushi.services.editorial import prepare_drafts
 
 
 class EditorialOutputLimitTests(unittest.TestCase):
-    @patch.dict(
-        "os.environ",
-        {
-            "EDITORIAL_PROVIDER_ORDER": "",
-            "KILO_MODELS": "kilo-test",
-            "GEMINI_MODELS": "gemini-test",
-            "OPENROUTER_MODELS": "openrouter-test",
-        },
-    )
+    @patch.dict("os.environ", {"EDITORIAL_PROVIDER_ORDER": ""})
     @patch(
         "gushi.services.editorial_client.drafts_from_chat",
         return_value=({}, "No drafts passed the source excerpt check"),
@@ -28,15 +20,16 @@ class EditorialOutputLimitTests(unittest.TestCase):
             "text": "Verified source text about a local story.",
         }
 
-        prepare_drafts(
-            [lead],
-            [],
-            date(2026, 12, 20),
-            [0],
-            gemini_key="gemini-key",
-            openrouter_key="openrouter-key",
-            kilo_key="kilo-key",
-        )
+        with self.assertRaises(RuntimeError):
+            prepare_drafts(
+                [lead],
+                [],
+                date(2026, 12, 20),
+                [0],
+                gemini_key="gemini-key",
+                openrouter_key="openrouter-key",
+                kilo_key="kilo-key",
+            )
 
         requests = [
             (call.args[1], call.args[3]["max_tokens"]) for call in drafts_from_chat.call_args_list

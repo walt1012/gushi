@@ -20,11 +20,3 @@ def get_env(key: str, default: str = "", required: bool = False) -> str:
             raise RuntimeError(f"Required environment variable {key} is not set")
         raw = default
     return raw.strip()
-
-
-def parse_models(value: str, separator: str = r"[\s,，;；]+") -> list[str]:
-    """解析模型 ID 字符串，返回去重后的非空列表，保留原始顺序。"""
-    import re
-
-    models = [m for m in re.split(separator, value.strip()) if m]
-    return list(dict.fromkeys(models))

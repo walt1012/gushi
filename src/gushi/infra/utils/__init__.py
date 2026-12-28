@@ -1,6 +1,6 @@
 """Shared utilities."""
 
-from gushi.infra.utils.env import get_env, parse_models
+from gushi.infra.utils.env import get_env
 from gushi.infra.utils.exceptions import (
     DigestError,
     InvalidCancelled,
@@ -29,7 +29,6 @@ from gushi.infra.utils.ratelimit import RateLimiter
 
 __all__ = [
     "get_env",
-    "parse_models",
     "DigestError",
     "InvalidListFormat",
     "InvalidParagraphs",

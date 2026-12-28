@@ -15,7 +15,7 @@ from gushi.infra.providers import (
     OPENROUTER_ENDPOINT,
     OPENROUTER_MODEL,
 )
-from gushi.infra.utils import get_env, parse_models, story_title_key
+from gushi.infra.utils import get_env, story_title_key
 from gushi.models.leads import candidate_text
 from gushi.models.notices import Notice
 from gushi.models.story_index import StoryIndex
@@ -40,10 +40,6 @@ EDITORIAL_INSTRUCTION_PROMPT = (
 EDITORIAL_BODY_LIMIT = 350
 
 
-def configured_models(value: str, defaults: tuple) -> tuple[str, ...]:
-    return tuple(parse_models(value)) or defaults
-
-
 def _editorial_provider_order() -> list[str]:
     raw = get_env("EDITORIAL_PROVIDER_ORDER", "")
     if raw:
@@ -53,18 +49,16 @@ def _editorial_provider_order() -> list[str]:
 
 def editorial_models(gemini_key: str, openrouter_key: str, kilo_key: str):
     providers = {
-        "Kilo": (kilo_key, KILO_ENDPOINT, KILO_MODEL, "KILO_MODELS"),
-        "Google AI Studio": (gemini_key, GEMINI_ENDPOINT, GEMINI_MODEL, None),
-        "OpenRouter": (openrouter_key, OPENROUTER_ENDPOINT, OPENROUTER_MODEL, "OPENROUTER_MODELS"),
+        "Kilo": (kilo_key, KILO_ENDPOINT, KILO_MODEL),
+        "Google AI Studio": (gemini_key, GEMINI_ENDPOINT, GEMINI_MODEL),
+        "OpenRouter": (openrouter_key, OPENROUTER_ENDPOINT, OPENROUTER_MODEL),
     }
     for name in _editorial_provider_order():
         entry = providers.get(name)
         if entry is None:
             continue
-        key, endpoint, model, env_name = entry
-        models = configured_models(get_env(env_name), (model,)) if env_name else (model,)
-        for chosen in models:
-            yield name, endpoint, key, chosen
+        key, endpoint, model = entry
+        yield name, endpoint, key, model
 
 
 def _build_batch(
@@ -266,10 +260,13 @@ def prepare_drafts(
                 excluded,
                 repeated,
             )
-        if needed <= 0:
+        if best:
             break
     if not best:
-        attempts.insert(0, "No drafts passed review. The original reports are listed below.\n")
+        raise RuntimeError(
+            "Editorial drafting failed: no qualified drafts from any provider: "
+            + " | ".join(attempts)
+        )
     return best, "\n".join(attempts)
 
 

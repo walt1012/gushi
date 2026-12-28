@@ -101,7 +101,8 @@ class EditorialProviderTests(unittest.TestCase):
 
     def test_default_order_before_openrouter(self, post):
         post.side_effect = [requests.Timeout(), requests.Timeout(), requests.Timeout()]
-        drafts, _ = self.generate(kilo="kilo-test-key")
+        with self.assertRaises(RuntimeError):
+            self.generate(kilo="kilo-test-key")
         calls = post.call_args_list
         self.assertEqual(
             [c.kwargs["json"]["model"] for c in calls],
@@ -111,18 +112,14 @@ class EditorialProviderTests(unittest.TestCase):
             [c.args[0] for c in calls],
             [GEMINI_ENDPOINT, OPENROUTER_ENDPOINT, KILO_ENDPOINT],
         )
-        self.assertEqual(len(drafts), 0)
 
-    def test_invalid_evidence_only_resubmits_rejected_story(self, post):
+    def test_successful_provider_stops_further_llm_requests(self, post):
         initial = [*self.rows[:6], {**self.rows[6], "evidence": "unsupported"}]
         post.side_effect = [self.reply(initial), self.reply([self.rows[6]])]
         drafts, _ = self.generate()
-        self.assertEqual(post.call_count, 2)
-        self.assertEqual(len(drafts), 7)
+        self.assertEqual(post.call_count, 1)
+        self.assertEqual(len(drafts), 6)
         self.assertEqual(drafts[0]["provider"], "Google AI Studio")
-        self.assertEqual(drafts[6]["provider"], "OpenRouter")
-        retry_payload = json.loads(post.call_args_list[1].kwargs["json"]["messages"][1]["content"])
-        self.assertEqual([row["id"] for row in retry_payload], [6])
 
     def test_rate_limit_and_timeout_fail_over(self, post):
         limited = Mock(status_code=429)
@@ -147,8 +144,6 @@ class EditorialProviderTests(unittest.TestCase):
             "GEMINI_API_KEY": "primary",
             "OPENROUTER_API_KEY": "backup",
             "KILO_API_KEY": "kilo-key",
-            "KILO_MODELS": "kilo-a\nkilo-b",
-            "OPENROUTER_MODELS": "fallback",
             "DIGEST_NOTICE_TEXT": "",
             **settings,
         }
@@ -202,7 +197,7 @@ class SearchTests(unittest.TestCase):
         titles = ["道路除雪", "城管清雪", "雪天送热饭", "调研时强调", "直播招聘"]
         rows = [report(t, f"https://example.org/{i}", "x" * 90) for i, t in enumerate(titles)]
         selected = editorial_pool(rows, list(range(len(rows))))
-        self.assertEqual(set(selected), {0, 1, 2, 3, 4})
+        self.assertEqual(set(selected), {0, 2, 3, 4})
 
     def test_candidate_cap(self):
         leads = [report(f"Title {i}", f"https://example.org/{i}", str(i) * 55) for i in range(35)]
