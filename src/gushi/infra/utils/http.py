@@ -4,7 +4,9 @@ import re
 import unicodedata
 from urllib.parse import parse_qsl, urlencode, urlsplit
 
-from gushi.infra.config import SITES, SOURCE_NAMES
+from gushi.infra.config import SITES, SOURCE_NAMES, WECHAT_GENERIC_SOURCES
+
+BARE_HOST = re.compile(r"[A-Za-z0-9.-]+\.[A-Za-z]{2,}")
 
 
 def clean(value: str | None) -> str:
@@ -72,6 +74,30 @@ def site_name(host: str) -> str:
     if host.endswith(".edu.cn"):
         return "高校网站"
     return host
+
+
+def normalize_lead_source(lead: dict) -> dict:
+    """Derive consistent host/channel/source/feed/detail fields on a lead."""
+    host = lead.get("host") or (urlsplit(lead.get("url", "")).hostname or "")
+    channel = lead.get("channel") or channel_for(host)
+    source = clean(lead.get("source"))
+    if source == "无" or BARE_HOST.fullmatch(source):
+        source = ""
+    if source == host or source in WECHAT_GENERIC_SOURCES:
+        source = ""
+    mapped = site_name(host)
+    if channel == "wechat":
+        lead["source"] = source
+    else:
+        source = source or mapped
+        if mapped != host and source.startswith(mapped):
+            source = mapped
+        lead["source"] = source or mapped
+    lead["host"] = host
+    lead["channel"] = channel
+    lead["feed"] = lead.get("feed") or f"搜索 {channel}"
+    lead["detail"] = lead.get("detail") or "search_snippet"
+    return lead
 
 
 def normalized(text: str) -> str:

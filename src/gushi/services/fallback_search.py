@@ -53,7 +53,6 @@ class FallbackSearch:
         self.session = getattr(primary, "session", None)
         # Buffered (channel, query) pairs that the primary returned empty for.
         self._pending_queries: list[tuple[str, str]] = []
-        self._merged_services: list[MergedSearchService] = []
 
     def _should_fallback(self) -> bool:
         stopped = getattr(self.primary, "stopped", False) if self.primary is not None else True
@@ -95,23 +94,32 @@ class FallbackSearch:
 
         pending = self._pending_queries
         self._pending_queries = []
+        return self._run_merged(pending)
 
+    def fallback_queries(self, queries: list[tuple[str, str]]) -> list[dict[str, Any]]:
+        """Send an explicit query set to fallbacks, bypassing the primary."""
+        self._pending_queries = []
+        if not self.fallbacks:
+            return []
+        if self.use_merged:
+            return self._run_merged(queries)
+        results: list[dict[str, Any]] = []
+        for channel, query in queries:
+            for fallback in self.fallbacks:
+                if fallback is None:
+                    continue
+                more = fallback.query(channel, query)
+                if more:
+                    results.extend(more)
+                    break
+        return results
+
+    def _run_merged(self, queries: list[tuple[str, str]]) -> list[dict[str, Any]]:
         for fallback in self.fallbacks:
             if fallback is None:
                 continue
             service = MergedSearchService(fallback, self.merged_search_prompt or "")
-            self._merged_services.append(service)
-            results = service.query_merged(pending)
+            results = service.query_merged(queries)
             if results:
                 return results
-
         return []
-
-    def reports(self) -> list[tuple[str, str]]:
-        reports = self.primary.reports() if self.primary is not None else []
-        for fallback in self.fallbacks:
-            if fallback is not None:
-                reports.extend(fallback.reports())
-        for service in self._merged_services:
-            reports.extend(service.reports())
-        return reports

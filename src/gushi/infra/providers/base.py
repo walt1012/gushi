@@ -328,16 +328,6 @@ class BaseProvider:
         )
         self.stopped |= self.failures >= self.TIMEOUT_FAILURE_THRESHOLD
 
-    def reports(self) -> list[tuple[str, str]]:
-        provider = self.PROVIDER_NAME or self.__class__.__name__
-        return [
-            (
-                f"{provider} {k}",
-                f"{v.get('calls', 0)} queries · {v.get('hits', 0)} hits · {v.get('errors', 0)} errors",
-            )
-            for k, v in self.stats.items()
-        ]
-
 
 def check_response_status(response, rate_limiter_record) -> tuple[bool, str | None]:
     """Check HTTP response status code and record rate-limiter outcome.

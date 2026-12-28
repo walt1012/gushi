@@ -29,7 +29,7 @@ class _FakeSearch:
         self.queries.append((channel, query))
         return list(self.results)
 
-    def flush_merged(self):
+    def fallback_queries(self, queries):
         self.merged_calls += 1
         return list(self.merged)
 
@@ -178,6 +178,14 @@ class SearchTests(unittest.TestCase):
 
     def test_find_news_falls_back_to_merged_once_when_all_routes_empty(self):
         search = _FakeSearch([], merged=[ROW])
+        rows = find_news(search, date(2026, 12, 16))
+
+        self.assertEqual(search.merged_calls, 1)
+        self.assertEqual([row["url"] for row in rows], [ROW["url"]])
+
+    def test_find_news_falls_back_when_all_primary_results_are_filtered(self):
+        stale = {**ROW, "url": "https://example.org/news/old", "published_on": "2020-01-01"}
+        search = _FakeSearch([stale], merged=[ROW])
         rows = find_news(search, date(2026, 12, 16))
 
         self.assertEqual(search.merged_calls, 1)

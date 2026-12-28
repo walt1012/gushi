@@ -213,7 +213,6 @@ def prepare_drafts(
             "json_schema": {"name": "local_news_drafts", "schema": schema},
         },
     }
-    instruction = _build_instruction(day, remaining)
     attempts = []
     best: dict[int, dict] = {}
     titles = {story_title_key(item.title) for item in confirmed}
@@ -230,7 +229,7 @@ def prepare_drafts(
         pending = {i: row for i, row in batch.items() if i not in best and i not in repeated}
         if not pending:
             break
-        prompt = instruction.format(count=needed)
+        prompt = _build_instruction(day, needed)
         data = [{**row, "body": row["body"][:EDITORIAL_BODY_LIMIT]} for row in pending.values()]
         if seen_stories and seen_stories.headlines:
             prompt_batch = (

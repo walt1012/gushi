@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import json
-import re
 from datetime import date, timedelta
 from pathlib import Path
 from typing import Any
@@ -11,10 +10,8 @@ from urllib.parse import urlsplit
 
 from gushi.infra.config import LOCAL_PATTERN as LOCAL
 from gushi.infra.config import NOISE_PATTERN as NOISE
-from gushi.infra.config import SITES, WECHAT_GENERIC_SOURCES
-from gushi.infra.utils import channel_for, clean, site_name
-
-BARE_HOST = re.compile(r"[A-Za-z0-9.-]+\.[A-Za-z]{2,}")
+from gushi.infra.config import SITES
+from gushi.infra.utils import normalize_lead_source
 
 # Business prompt for LLM-based search fallback providers.
 SEARCH_SYSTEM_PROMPT = """你是一个专注于河南省固始县本地新闻的中文搜索引擎。
@@ -69,17 +66,7 @@ def _add_result(results: dict, row: dict[str, Any], day: date) -> None:
         or len(text) < 30
     ):
         return
-    channel_name = channel_for(host)
-    source = clean(row.get("source"))
-    if source == "无" or BARE_HOST.fullmatch(source):
-        source = ""
-    if channel_name == "wechat":
-        row["source"] = "" if source in WECHAT_GENERIC_SOURCES else source
-    elif channel_name == "douyin":
-        row["source"] = "抖音" if source in {"", "抖音"} else source
-    else:
-        row["source"] = source or site_name(host)
-    row.update(channel=channel_name, feed="搜索 " + channel_name, detail="search_snippet")
+    normalize_lead_source(row)
     results.setdefault(row["url"], row)
 
 
@@ -100,8 +87,9 @@ def find_news(search: Any, day: date) -> list[dict[str, Any]]:
         for row in results:
             _add_result(records, row, day)
 
-    add_results(_run_queries(search, list(news_queries(day)), day))
-    if not records and hasattr(search, "flush_merged"):
-        add_results(search.flush_merged())
+    routes = list(news_queries(day))
+    add_results(_run_queries(search, routes, day))
+    if not records and hasattr(search, "fallback_queries"):
+        add_results(search.fallback_queries(routes))
 
     return sorted(records.values(), key=lambda r: r["published_on"], reverse=True)

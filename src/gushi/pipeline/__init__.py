@@ -192,8 +192,6 @@ def _run_search_phase(options, now, problems, fixed_sources):
                 use_merged=False,
             )
             history = on_this_day_event(now.date(), history_search)
-            if hasattr(history_search, "flush_merged"):
-                history_search.flush_merged()
 
             # Qianfan multi-route search first; if no route yields results,
             # one merged LLM search fallback (OpenRouter first, then Kilo).

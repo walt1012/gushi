@@ -146,16 +146,6 @@ class MergedSearchService:
             return []
         return []
 
-    def reports(self) -> list[tuple[str, str]]:
-        provider_name = self.provider.PROVIDER_NAME or self.provider.__class__.__name__
-        return [
-            (
-                f"{provider_name} merged {k}",
-                f"{v.get('calls', 0)} queries · {v.get('hits', 0)} hits · {v.get('errors', 0)} errors",
-            )
-            for k, v in self.stats.items()
-        ]
-
     def _parse_merged_results(
         self, content: str, queries: list[tuple[str, str]]
     ) -> list[dict[str, Any]]:

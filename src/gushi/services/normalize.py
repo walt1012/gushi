@@ -6,14 +6,10 @@ This keeps the pipeline free of hand-coded field normalization logic.
 """
 
 import json
-from urllib.parse import urlsplit
 
-from gushi.infra.config import (
-    NORMALIZE_MAX_TOTAL_SECONDS,
-    WECHAT_GENERIC_SOURCES,
-)
+from gushi.infra.config import NORMALIZE_MAX_TOTAL_SECONDS
 from gushi.infra.providers import CloudflareProvider, KiloProvider
-from gushi.infra.utils import canonical_url, channel_for, clean, site_name
+from gushi.infra.utils import canonical_url, normalize_lead_source
 from gushi.infra.utils.env import get_env
 
 REQUIRED_FIELDS = ("url", "title", "text", "published_on", "source")
@@ -103,22 +99,7 @@ def _merge_results(results: list[dict], leads: list[dict]) -> list[dict]:
             row["text"] = original["text"]
         if not row.get("title"):
             row["title"] = original.get("title", "")
-        host = row.get("host") or (urlsplit(row["url"]).hostname or "")
-        row["host"] = host
-        row["channel"] = row.get("channel") or channel_for(host)
-        source = clean(row.get("source"))
-        if source == host or source in WECHAT_GENERIC_SOURCES:
-            source = ""
-        mapped = site_name(host)
-        if row["channel"] == "wechat":
-            row["source"] = source
-        else:
-            source = source or mapped
-            if mapped != host and source.startswith(mapped):
-                source = mapped
-            row["source"] = source or mapped
-        row["feed"] = row.get("feed") or f"搜索 {row['channel']}"
-        row["detail"] = row.get("detail") or "search_snippet"
+        normalize_lead_source(row)
         merged.append(row)
     for key, original in originals.items():
         if key not in seen:
