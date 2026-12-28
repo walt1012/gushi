@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import json
 import re
-from concurrent.futures import ThreadPoolExecutor
 from datetime import date, timedelta
 from pathlib import Path
 from typing import Any
@@ -99,19 +98,13 @@ def _collect_followup_topics(records: dict[str, dict[str, Any]]) -> list[str]:
 
 
 def _run_queries(search: Any, routes: list[tuple[str, str]], day: date) -> list[dict[str, Any]]:
-    """Run all search routes concurrently and aggregate their results."""
-
-    def query(item: tuple[str, str]) -> list[dict[str, Any]]:
-        channel, question = item
+    """Run all search routes in order and aggregate their results."""
+    results: list[dict[str, Any]] = []
+    for channel, question in routes:
         site_hint = f" 只返回 {SITES[channel]} 域名下的页面。" if channel in SITES else ""
         prompt = SEARCH_SYSTEM_PROMPT.format(current_date=day.isoformat(), site_hint=site_hint)
-        return search.query(channel, question, system_prompt=prompt)
-
-    with ThreadPoolExecutor(max_workers=6) as pool:
-        results: list[dict[str, Any]] = []
-        for batch in pool.map(query, routes):
-            results.extend(batch)
-        return results
+        results.extend(search.query(channel, question, system_prompt=prompt))
+    return results
 
 
 def find_news(search: Any, day: date) -> list[dict[str, Any]]:
