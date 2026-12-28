@@ -49,8 +49,6 @@ class FallbackSearch:
         self.fallback_on_empty = fallback_on_empty
         self.merged_search_prompt = merged_search_prompt
         self.use_merged = use_merged
-        # Delegate session to primary for potential connection reuse
-        self.session = getattr(primary, "session", None)
 
     def _should_fallback(self) -> bool:
         stopped = getattr(self.primary, "stopped", False) if self.primary is not None else True
