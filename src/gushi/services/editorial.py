@@ -67,6 +67,8 @@ def _build_batch(
     remaining: int,
 ) -> dict[int, dict]:
     """Build the candidate batch for editorial drafting."""
+    if remaining <= 0:
+        return {}
     return {
         i: {
             "id": i,
@@ -76,7 +78,6 @@ def _build_batch(
             "body": leads[i]["text"],
         }
         for i in indices
-        if remaining > 0
     }
 
 
@@ -131,56 +132,6 @@ def _build_payload(
     return payload
 
 
-def _apply_draft_result(
-    drafts: dict[int, dict],
-    index: int,
-    draft: dict,
-    provider: str,
-    model: str,
-    seen_stories: StoryIndex | None,
-    accepted_index: StoryIndex,
-    titles: set[str],
-    needed: int,
-    day: Any,
-    leads: list[dict],
-    excluded: dict[int, str],
-    repeated: set[int],
-) -> tuple[int, set[str], dict[int, str], set[int]]:
-    """Validate and register a single draft result into ``best``.
-
-    Returns the updated (needed, titles, excluded, repeated).
-    """
-    title = story_title_key(draft["headline"])
-    if not title or title in titles:
-        return needed, titles, excluded, repeated
-    row = leads[index]
-    copy = " ".join(draft["paragraphs"])
-    if seen_stories:
-        day_seen = seen_stories.match(row["url"], draft["headline"], copy, today=day)
-        if day_seen:
-            excluded[index] = day_seen
-            repeated.add(index)
-            return needed, titles, excluded, repeated
-    if accepted_index.match(row["url"], draft["headline"], copy):
-        excluded[index] = str(day)
-        repeated.add(index)
-        return needed, titles, excluded, repeated
-    accepted_index.add(
-        {
-            "day": str(day),
-            "url": row["url"],
-            "headline": draft["headline"],
-            "title": row["title"],
-            "copy": copy,
-            "excerpt": candidate_text(row)[:350],
-        }
-    )
-    titles.add(title)
-    needed -= 1
-    drafts[index] = {**draft, "provider": provider, "model": model}
-    return needed, titles, excluded, repeated
-
-
 def prepare_drafts(
     leads: list[dict],
     confirmed: list[Notice],
@@ -210,10 +161,40 @@ def prepare_drafts(
     attempts = []
     best: dict[int, dict] = {}
     titles = {story_title_key(item.title) for item in confirmed}
-    needed = max(0, min(remaining, len(batch)))
+    needed = min(remaining, len(batch))
     repeated: set[int] = set()
     excluded: dict[int, str] = seen_stories.excluded if seen_stories else {}
     accepted_index = StoryIndex()
+
+    def accept_draft(index: int, draft: dict, provider: str, model: str) -> bool:
+        title = story_title_key(draft["headline"])
+        if not title or title in titles:
+            return False
+        row = leads[index]
+        copy = " ".join(draft["paragraphs"])
+        if seen_stories:
+            day_seen = seen_stories.match(row["url"], draft["headline"], copy, today=day)
+            if day_seen:
+                excluded[index] = day_seen
+                repeated.add(index)
+                return False
+        if accepted_index.match(row["url"], draft["headline"], copy):
+            excluded[index] = str(day)
+            repeated.add(index)
+            return False
+        accepted_index.add(
+            {
+                "day": str(day),
+                "url": row["url"],
+                "headline": draft["headline"],
+                "title": row["title"],
+                "copy": copy,
+                "excerpt": candidate_text(row)[:350],
+            }
+        )
+        titles.add(title)
+        best[index] = {**draft, "provider": provider, "model": model}
+        return True
 
     for provider, endpoint, key, model in editorial_models(
         gemini_key,
@@ -245,21 +226,8 @@ def prepare_drafts(
         for index, draft in drafts_from_chat_result.items():
             if needed <= 0:
                 break
-            needed, titles, excluded, repeated = _apply_draft_result(
-                best,
-                index,
-                draft,
-                provider,
-                model,
-                seen_stories,
-                accepted_index,
-                titles,
-                needed,
-                day,
-                leads,
-                excluded,
-                repeated,
-            )
+            if accept_draft(index, draft, provider, model):
+                needed -= 1
         if best:
             break
     if not best:
