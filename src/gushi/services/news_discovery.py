@@ -83,20 +83,6 @@ def _add_result(results: dict, row: dict[str, Any], day: date) -> None:
     results.setdefault(row["url"], row)
 
 
-def _collect_followup_topics(records: dict[str, dict[str, Any]]) -> list[str]:
-    """Extract follow-up topics from top WeChat/Douyin leads."""
-    topics = []
-    for platform in ("wechat", "douyin"):
-        leads = [r for r in records.values() if r["channel"] == platform and len(r["text"]) >= 80]
-        if not leads:
-            continue
-        best = max(leads, key=lambda r: (r["published_on"], len(r["text"])))
-        topic = re.sub(r"[#@].*| - 抖音$", "", best["title"])[:26]
-        if len(topic) >= 5:
-            topics.append(topic)
-    return topics
-
-
 def _run_queries(search: Any, routes: list[tuple[str, str]], day: date) -> list[dict[str, Any]]:
     """Run all search routes in order and aggregate their results."""
     results: list[dict[str, Any]] = []
@@ -117,12 +103,5 @@ def find_news(search: Any, day: date) -> list[dict[str, Any]]:
     add_results(_run_queries(search, list(news_queries(day)), day))
     if not records and hasattr(search, "flush_merged"):
         add_results(search.flush_merged())
-
-    followup_topics = _collect_followup_topics(records)
-    if followup_topics:
-        combined = " 或 ".join(followup_topics)[:30]
-        add_results(_run_queries(search, [("web", f"固始 {combined}")], day))
-        if not records and hasattr(search, "flush_merged"):
-            add_results(search.flush_merged())
 
     return sorted(records.values(), key=lambda r: r["published_on"], reverse=True)
