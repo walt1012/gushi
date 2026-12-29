@@ -496,9 +496,10 @@ def _write_outputs(edition: EditionResult, now: datetime):
     out_dir = edition.out_dir
     out_dir.mkdir(parents=True, exist_ok=True)
 
-    cover_file = PROJECT_ROOT / "assets" / edition.cover["file"]
-    if cover_file.exists() and cover_file.resolve() != (out_dir / "cover.jpg").resolve():
-        shutil.copyfile(cover_file, out_dir / "cover.jpg")
+    if edition.cover["file"] != "cover.jpg":
+        cover_file = PROJECT_ROOT / "assets" / edition.cover["file"]
+        if cover_file.exists():
+            shutil.copyfile(cover_file, out_dir / "cover.jpg")
 
     (out_dir / "wechat.html").write_text(wechat_html(now.date(), edition.article), encoding="utf-8")
     (out_dir / "preview.html").write_text(
