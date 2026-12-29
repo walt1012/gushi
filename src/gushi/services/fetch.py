@@ -124,6 +124,36 @@ def _download(url: str, http_session: requests.Session, user_agent: str) -> byte
     return b""
 
 
+IMAGE_KEYWORDS = (
+    "logo",
+    "icon",
+    "avatar",
+    "placeholder",
+    "spacer",
+    "blank",
+    "qrcode",
+    "emoji",
+    "sprite",
+    "loading",
+)
+IMAGE_CONTENT_SELECTOR = (
+    "#js_content, .article-content, .article_content, #article_content, "
+    ".TRS_Editor, #article, #artibody, .post_body, article, .main-content"
+)
+
+
+def _is_placeholder_image(tag: BeautifulSoup) -> bool:
+    values = [str(tag.get(attribute, "")) for attribute in ("src", "data-src", "class", "alt", "id")]
+    hint = " ".join(values).lower()
+    if any(keyword in hint for keyword in IMAGE_KEYWORDS):
+        return True
+    for attribute in ("width", "height"):
+        value = str(tag.get(attribute, "")).strip()
+        if value.isdigit() and int(value) < 200:
+            return True
+    return False
+
+
 def _page_images(page: BeautifulSoup, base_url: str) -> list[str]:
     images: list[str] = []
 
@@ -134,7 +164,10 @@ def _page_images(page: BeautifulSoup, base_url: str) -> list[str]:
             if raw and (image := public_url(urljoin(base_url, raw))):
                 images.append(image)
 
-    for tag in page.find_all("img"):
+    content = page.select_one(IMAGE_CONTENT_SELECTOR) or page
+    for tag in content.find_all("img"):
+        if _is_placeholder_image(tag):
+            continue
         for attribute in ("data-src", "data-original", "data-lazy-src", "src"):
             raw = tag.get(attribute)
             if raw and (image := public_url(urljoin(base_url, raw))):
@@ -157,7 +190,7 @@ def _page_site(page: BeautifulSoup) -> str:
     return ""
 
 
-def article_page(url: str, session: requests.Session | None = None) -> tuple[str, dict[str, str]]:
+def article_page(url: str, session: requests.Session | None = None) -> tuple[str, dict[str, object]]:
     """Fetch public HTML and return (body text, metadata)."""
     if not public_url(url):
         return "", {}
@@ -173,7 +206,7 @@ def article_page(url: str, session: requests.Session | None = None) -> tuple[str
         try:
             data = _download(url, http_session, USER_AGENT)
             page = BeautifulSoup(data, "html.parser") if data else None
-            metadata: dict[str, str] = {}
+            metadata: dict[str, object] = {}
             if host == "mp.weixin.qq.com":
                 account = _wechat_account(page) if page else ""
                 if not account:

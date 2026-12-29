@@ -6,10 +6,32 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
+from bs4 import BeautifulSoup
+
 from gushi.services import cover
+from gushi.services.fetch import _page_images
 
 
 class CoverTests(unittest.TestCase):
+    def test_image_dimensions_parse_png_header(self):
+        header = b"\x89PNG\r\n\x1a\n" + b"\x00" * 4 + b"IHDR"
+        header += (1200).to_bytes(4, "big") + (800).to_bytes(4, "big")
+        self.assertEqual(cover._image_dimensions(header), (1200, 800))
+
+    def test_page_images_filters_placeholder_images(self):
+        page = BeautifulSoup(
+            '<html><head><meta property="og:image" content="https://example.org/og.jpg"></head>'
+            '<body><img src="/logo.png" class="logo">'
+            '<div id="js_content"><img src="/photo.jpg" width="800" height="600">'
+            '<img src="/icon.png" class="icon"></div></body></html>',
+            "html.parser",
+        )
+
+        self.assertEqual(
+            _page_images(page, "https://example.org/story"),
+            ["https://example.org/og.jpg", "https://example.org/photo.jpg"],
+        )
+
     @patch("gushi.services.cover._download_cover")
     @patch("gushi.services.cover.article_page")
     def test_build_cover_uses_article_image(self, article_page, download_cover):
