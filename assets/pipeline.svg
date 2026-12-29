@@ -1,0 +1,151 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="330" viewBox="0 0 1200 330" role="img" aria-labelledby="title desc">
+  <title id="title">Gushi Life pipeline</title>
+  <desc id="desc">Animated overview of the Gushi Life data pipeline: search, normalize, editorial, cover, and export.</desc>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#06121a"/>
+      <stop offset="0.55" stop-color="#0a1d29"/>
+      <stop offset="1" stop-color="#07151d"/>
+    </linearGradient>
+    <linearGradient id="flow" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#35e0c2"/>
+      <stop offset="0.5" stop-color="#5ea8ff"/>
+      <stop offset="1" stop-color="#b47cff"/>
+    </linearGradient>
+    <linearGradient id="nodeGlow" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#123544"/>
+      <stop offset="1" stop-color="#0e2634"/>
+    </linearGradient>
+    <pattern id="grid" width="32" height="32" patternUnits="userSpaceOnUse">
+      <path d="M32 0H0V32" fill="none" stroke="#2a5968" stroke-opacity="0.13"/>
+    </pattern>
+    <filter id="glow" x="-50%" y="-50%" width="200%" height="200%">
+      <feGaussianBlur stdDeviation="6" result="blur"/>
+      <feMerge>
+        <feMergeNode in="blur"/>
+        <feMergeNode in="SourceGraphic"/>
+      </feMerge>
+    </filter>
+    <filter id="softGlow" x="-40%" y="-40%" width="180%" height="180%">
+      <feGaussianBlur stdDeviation="2.5" result="blur"/>
+      <feMerge>
+        <feMergeNode in="blur"/>
+        <feMergeNode in="SourceGraphic"/>
+      </feMerge>
+    </filter>
+    <style>
+      .node-title { font: 700 17px/1.2 "SFMono-Regular", Consolas, "Liberation Mono", monospace; letter-spacing: 2px; fill: #edf9ff; }
+      .node-sub { font: 500 11px/1.3 "SFMono-Regular", Consolas, "Liberation Mono", monospace; fill: #7ca2b1; }
+      .micro { font: 600 10px/1 "SFMono-Regular", Consolas, "Liberation Mono", monospace; letter-spacing: 1.5px; fill: #4c7182; }
+      .number { font: 700 11px/1 "SFMono-Regular", Consolas, "Liberation Mono", monospace; fill: #35e0c2; }
+      .wire { fill: none; stroke: url(#flow); stroke-width: 2; stroke-linecap: round; stroke-dasharray: 8 10; animation: dash 1.7s linear infinite; opacity: 0.85; }
+      .wire-bg { fill: none; stroke: #2f5668; stroke-width: 1; opacity: 0.65; }
+      .pulse { animation: pulse 2.4s ease-in-out infinite; transform-origin: center; }
+      .node { stroke: #234d5d; }
+      .node-1 { animation-delay: 0s; }
+      .node-2 { animation-delay: 0.25s; }
+      .node-3 { animation-delay: 0.5s; }
+      .node-4 { animation-delay: 0.75s; }
+      .node-5 { animation-delay: 1s; }
+      @keyframes dash { to { stroke-dashoffset: -36; } }
+      @keyframes pulse { 0%, 100% { opacity: 0.9; } 50% { opacity: 0.45; } }
+    </style>
+  </defs>
+
+  <rect width="1200" height="330" rx="18" fill="url(#bg)"/>
+  <rect width="1200" height="330" rx="18" fill="url(#grid)"/>
+  <path d="M0 68H1200" stroke="#1f4554" stroke-opacity="0.65"/>
+  <path d="M0 284H1200" stroke="#1f4554" stroke-opacity="0.35"/>
+
+  <text x="36" y="42" class="micro">GUSHI LIFE / DAILY PIPELINE</text>
+  <text x="1164" y="42" text-anchor="end" class="micro">LOCAL NEWS · HENAN · CN</text>
+  <circle cx="1138" cy="38" r="3" fill="#35e0c2" filter="url(#glow)" class="pulse"/>
+
+  <g opacity="0.55">
+    <path d="M36 56h90M36 56v18M1074 56h90M1164 56v18" stroke="#2e5e6e" fill="none"/>
+  </g>
+
+  <g id="connectors">
+    <path class="wire-bg" d="M220 170H270"/>
+    <path class="wire" d="M220 170H270"/>
+    <path class="wire-bg" d="M450 170H500"/>
+    <path class="wire" d="M450 170H500"/>
+    <path class="wire-bg" d="M680 170H730"/>
+    <path class="wire" d="M680 170H730"/>
+    <path class="wire-bg" d="M910 170H960"/>
+    <path class="wire" d="M910 170H960"/>
+    <circle r="3" fill="#35e0c2" filter="url(#glow)">
+      <animateMotion dur="2.4s" repeatCount="indefinite" path="M220 170H270"/>
+    </circle>
+    <circle r="3" fill="#5ea8ff" filter="url(#glow)">
+      <animateMotion dur="2.4s" begin="0.5s" repeatCount="indefinite" path="M450 170H500"/>
+    </circle>
+    <circle r="3" fill="#b47cff" filter="url(#glow)">
+      <animateMotion dur="2.4s" begin="1s" repeatCount="indefinite" path="M680 170H730"/>
+    </circle>
+    <circle r="3" fill="#35e0c2" filter="url(#glow)">
+      <animateMotion dur="2.4s" begin="1.5s" repeatCount="indefinite" path="M910 170H960"/>
+    </circle>
+  </g>
+
+  <g id="nodes">
+    <g class="node node-1" transform="translate(40 105)">
+      <rect width="180" height="110" rx="12" fill="url(#nodeGlow)" stroke="#2b5869"/>
+      <rect x="1" y="1" width="178" height="108" rx="11" fill="none" stroke="#35e0c2" stroke-opacity="0.33"/>
+      <text x="18" y="31" class="number">01</text>
+      <text x="18" y="60" class="node-title">SEARCH</text>
+      <text x="18" y="82" class="node-sub">Qianfan · fallback · feeds</text>
+    </g>
+
+    <g class="node node-2" transform="translate(270 105)">
+      <rect width="180" height="110" rx="12" fill="url(#nodeGlow)" stroke="#2b5869"/>
+      <rect x="1" y="1" width="178" height="108" rx="11" fill="none" stroke="#5ea8ff" stroke-opacity="0.33"/>
+      <text x="18" y="31" class="number">02</text>
+      <text x="18" y="60" class="node-title">NORMALIZE</text>
+      <text x="18" y="82" class="node-sub">prefetch · one LLM pass</text>
+    </g>
+
+    <g class="node node-3" transform="translate(500 105)">
+      <rect width="180" height="110" rx="12" fill="url(#nodeGlow)" stroke="#2b5869"/>
+      <rect x="1" y="1" width="178" height="108" rx="11" fill="none" stroke="#b47cff" stroke-opacity="0.33"/>
+      <text x="18" y="31" class="number">03</text>
+      <text x="18" y="60" class="node-title">EDITORIAL</text>
+      <text x="18" y="82" class="node-sub">evidence · draft · validate</text>
+    </g>
+
+    <g class="node node-4" transform="translate(730 105)">
+      <rect width="180" height="110" rx="12" fill="url(#nodeGlow)" stroke="#2b5869"/>
+      <rect x="1" y="1" width="178" height="108" rx="11" fill="none" stroke="#5ea8ff" stroke-opacity="0.26"/>
+      <text x="18" y="31" class="number">04</text>
+      <text x="18" y="60" class="node-title">COVER</text>
+      <text x="18" y="82" class="node-sub">article image · fallback</text>
+    </g>
+
+    <g class="node node-5" transform="translate(960 105)">
+      <rect width="180" height="110" rx="12" fill="url(#nodeGlow)" stroke="#2b5869"/>
+      <rect x="1" y="1" width="178" height="108" rx="11" fill="none" stroke="#35e0c2" stroke-opacity="0.33"/>
+      <text x="18" y="31" class="number">05</text>
+      <text x="18" y="60" class="node-title">EXPORT</text>
+      <text x="18" y="82" class="node-sub">HTML · JSON · history</text>
+    </g>
+  </g>
+
+  <g id="history-gate" transform="translate(258 226)">
+    <rect width="204" height="32" rx="16" fill="#0b202c" stroke="#2f6172"/>
+    <circle cx="18" cy="16" r="3" fill="#35e0c2"/>
+    <text x="30" y="20" class="micro">14D HISTORY DEDUPE</text>
+  </g>
+
+  <g transform="translate(36 300)">
+    <text class="micro">PYTHON 3.12</text>
+    <text x="95" class="micro" fill="#355c6b">/</text>
+    <text x="115" class="micro">QIANFAN</text>
+    <text x="180" class="micro" fill="#355c6b">/</text>
+    <text x="200" class="micro">OPENROUTER</text>
+    <text x="280" class="micro" fill="#355c6b">/</text>
+    <text x="300" class="micro">KILO</text>
+    <text x="342" class="micro" fill="#355c6b">/</text>
+    <text x="362" class="micro">GEMINI</text>
+  </g>
+  <text x="1164" y="306" text-anchor="end" class="micro">PIPELINE v1.0</text>
+</svg>

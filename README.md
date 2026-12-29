@@ -4,6 +4,8 @@ A daily local-news digest for Gushi County, Henan Province.
 
 ## Pipeline
 
+![Gushi Life pipeline](assets/pipeline.svg)
+
 1. **Search** — collect leads from Qianfan, fallback LLM providers, and fixed sources.
 2. **History dedupe** — remove stories published in the past 14 days, excluding today.
 3. **Normalize** — prefetch incomplete leads, then normalize with one OpenRouter request and Kilo fallback.
