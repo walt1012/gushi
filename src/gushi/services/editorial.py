@@ -15,7 +15,7 @@ from gushi.infra.providers import (
     OPENROUTER_ENDPOINT,
     OPENROUTER_MODEL,
 )
-from gushi.infra.utils import get_env, story_title_key
+from gushi.infra.utils import clean, get_env, story_title_key
 from gushi.models.leads import candidate_text
 from gushi.models.notices import Notice
 from gushi.models.story_index import StoryIndex
@@ -40,6 +40,8 @@ EDITORIAL_INSTRUCTION_PROMPT = (
 )
 
 EDITORIAL_BODY_LIMIT = 350
+EDITORIAL_COVERED_LIMIT = 100
+EDITORIAL_COVERED_HEADLINE_LIMIT = 120
 
 
 def _editorial_provider_order() -> list[str]:
@@ -214,7 +216,11 @@ def prepare_drafts(
                 + " Skip events in already_covered, including other outlets and rewritten headlines. "
                 + "A follow-up needs a specific new outcome. Use only the candidates as sources."
             )
-            data = {"already_covered": seen_stories.headlines, "candidates": data}
+            covered = [
+                clean(headline)[:EDITORIAL_COVERED_HEADLINE_LIMIT]
+                for headline in dict.fromkeys(seen_stories.headlines)
+            ][-EDITORIAL_COVERED_LIMIT:]
+            data = {"already_covered": covered, "candidates": data}
         else:
             prompt_batch = prompt
         provider_request = dict(request)

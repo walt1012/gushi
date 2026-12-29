@@ -121,6 +121,27 @@ class StoryTests(unittest.TestCase):
 
     @patch.dict("os.environ", {"GITHUB_REPOSITORY": "example/news"})
     @patch("gushi.services.story_history.subprocess.check_output")
+    def test_restore_dedupes_overlapping_history_archives(self, gh):
+        runs = [
+            {"databaseId": 2, "event": "workflow_dispatch", "createdAt": "2026-12-12T01:00:00Z"},
+            {"databaseId": 1, "event": "workflow_dispatch", "createdAt": "2026-12-11T01:00:00Z"},
+        ]
+        other = {**ROW, "day": "2026-12-14", "url": "https://example.org/other"}
+        gh.side_effect = [
+            json.dumps(runs),
+            json.dumps({"artifacts": [{"id": 22, "name": "gushi-stories-2-1", "expired": False}]}),
+            zipped(FILENAME, [ROW, other]),
+            json.dumps({"artifacts": [{"id": 11, "name": "gushi-stories-1-1", "expired": False}]}),
+            zipped(FILENAME, [ROW]),
+        ]
+
+        restored = restore(DAY, "main")
+
+        self.assertEqual(len(restored), 2)
+        self.assertEqual({row["url"] for row in restored}, {ROW["url"], other["url"]})
+
+    @patch.dict("os.environ", {"GITHUB_REPOSITORY": "example/news"})
+    @patch("gushi.services.story_history.subprocess.check_output")
     def test_restore_continues_after_single_run_api_failure(self, gh):
         runs = [
             {"databaseId": 2, "event": "workflow_dispatch", "createdAt": "2026-12-12T01:00:00Z"},

@@ -192,7 +192,18 @@ def restore(day: date, branch: str) -> list[dict]:
             ):
                 continue
 
-    return [row for rows in by_date.values() for row in rows]
+    seen: set[tuple[Any, Any]] = set()
+    rows: list[dict[str, Any]] = []
+    for day_rows in by_date.values():
+        for row in day_rows:
+            if not isinstance(row, dict):
+                continue
+            key = (row.get("day"), row.get("url"))
+            if key in seen:
+                continue
+            seen.add(key)
+            rows.append(row)
+    return rows
 
 
 def write_history_file(path: Path, rows: list[dict]) -> None:
