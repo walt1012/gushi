@@ -57,6 +57,7 @@ class PipelineOutputTests(unittest.TestCase):
                     "gushi.pipeline.prepare_drafts",
                     return_value=({0: DRAFT}, "ok"),
                 ),
+                patch("gushi.pipeline.build_cover", return_value=None),
             ):
                 edition = build_edition(options, DAY)
 

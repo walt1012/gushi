@@ -124,6 +124,25 @@ def _download(url: str, http_session: requests.Session, user_agent: str) -> byte
     return b""
 
 
+def _page_images(page: BeautifulSoup, base_url: str) -> list[str]:
+    images: list[str] = []
+
+    for tag in page.find_all("meta"):
+        key = (tag.get("property") or tag.get("name") or "").lower()
+        if key in {"og:image", "twitter:image", "twitter:image:src"}:
+            raw = tag.get("content", "")
+            if raw and (image := public_url(urljoin(base_url, raw))):
+                images.append(image)
+
+    for tag in page.find_all("img"):
+        for attribute in ("data-src", "data-original", "data-lazy-src", "src"):
+            raw = tag.get(attribute)
+            if raw and (image := public_url(urljoin(base_url, raw))):
+                images.append(image)
+
+    return list(dict.fromkeys(images))
+
+
 def _page_site(page: BeautifulSoup) -> str:
     for attributes in (
         {"property": "og:site_name"},
@@ -173,6 +192,9 @@ def article_page(url: str, session: requests.Session | None = None) -> tuple[str
             return "", {}
         if published_on := _published_date(page):
             metadata["published_on"] = published_on
+        images = _page_images(page, url)
+        if images:
+            metadata["images"] = images
         for node in page.select("script, style, nav, footer, aside, noscript, form"):
             node.decompose()
         content = page.select_one(

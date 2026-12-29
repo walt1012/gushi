@@ -47,6 +47,7 @@ from gushi.infra.utils.wechat import wake_proxy
 from gushi.models.leads import candidate_text, editorial_pool, model_candidates
 from gushi.models.notices import confirmed_notices
 from gushi.models.story_index import filter_new_leads
+from gushi.services.cover import build_cover
 from gushi.services.editorial import draft_stories, prepare_drafts
 from gushi.services.fallback_search import FallbackSearch
 from gushi.services.fetch import article_body
@@ -260,6 +261,11 @@ def _collect_search_stats(
     return search_stats
 
 
+def _run_cover_phase(items, day):
+    urls = [item.url for item in items if getattr(item, "url", "")]
+    return build_cover(urls, day) or random_cover()
+
+
 def _run_editorial_phase(leads, items, now):
     indices = model_candidates(leads, items)
     candidates = list(indices)
@@ -423,6 +429,13 @@ def build_edition(options, now) -> EditionResult:
     )
     duplicate_count = skipped_notices + search_repeats
     items.extend(model_items)
+    cover_started = monotonic()
+    cover = _stage("Cover", _run_cover_phase, items, now.date())
+    logger.info(
+        "Cover phase | duration=%.2fs file=%s",
+        monotonic() - cover_started,
+        cover["file"],
+    )
     providers = Counter(drafts[i]["provider"] for i in sorted(selected))
     headline = f"{MASTHEAD} · {issue_date(now.date())}"
     article = render_stories(items)
@@ -432,7 +445,6 @@ def build_edition(options, now) -> EditionResult:
     else:
         problems.append("No historical events were returned for On This Day.")
 
-    cover = random_cover()
     if credit := cover_credit(cover):
         article += f'\n<p style="margin:24px 0 0;color:#52646b;font-size:12px;line-height:1.6">{credit}</p>'
 
