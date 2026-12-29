@@ -8,6 +8,10 @@ from urllib.parse import urlsplit
 
 import requests
 
+from gushi.infra.utils.logging import get_logger
+
+logger = get_logger("wechat")
+
 
 def _ping_health(health_url: str) -> None:
     try:
@@ -97,6 +101,10 @@ class WeChatProxyClient:
         health_url = f"{parsed.scheme}://{parsed.netloc}/health"
         try:
             resp = requests.get(health_url, timeout=30)
-            return resp.status_code == 200
-        except requests.RequestException:
+        except requests.RequestException as error:
+            logger.warning("Proxy health check error: %s", error)
             return False
+        if resp.status_code != 200:
+            logger.warning("Proxy health check returned HTTP %s", resp.status_code)
+            return False
+        return True

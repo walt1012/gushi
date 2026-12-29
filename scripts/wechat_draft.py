@@ -75,19 +75,20 @@ def create_draft(
     # Render free tier spins down after inactivity; the first request may
     # take 20-30s to cold-start.  Retry health check a few times.
     healthy = False
-    for attempt in range(3):
+    for attempt in range(4):
         if client.health_check():
             healthy = True
             break
-        wait = 10 * (attempt + 1)
-        logger.warning(
-            "Proxy health check failed (attempt %d/3), waiting %ds before retry",
-            attempt + 1,
-            wait,
-        )
-        time.sleep(wait)
+        if attempt < 3:
+            wait = 10 * (attempt + 1)
+            logger.warning(
+                "Proxy health check failed (attempt %d/4), waiting %ds before retry",
+                attempt + 1,
+                wait,
+            )
+            time.sleep(wait)
     if not healthy:
-        raise RuntimeError("Proxy health check failed after 3 attempts")
+        raise RuntimeError("Proxy health check failed after 4 attempts")
 
     cover_media_id = client.upload_media(str(_cover_for(edition, path)))
     if not cover_media_id:
