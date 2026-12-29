@@ -103,7 +103,7 @@
     <path d="M20 52V20h32M1148 20h32v32M20 408v32h32M1148 440h32v-32"/>
   </g>
 
-  <text x="34" y="62" class="headline">Daily editorial pipeline</text>
+  <text x="34" y="62" class="headline">Daily news pipeline</text>
 
   <g transform="translate(1028 32)" filter="url(#softShadow)">
     <rect width="140" height="28" rx="14" fill="#ffffff" stroke="#d1fae5"/>
