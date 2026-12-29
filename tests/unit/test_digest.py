@@ -20,6 +20,7 @@ from gushi.models.drafts import supported_details
 from gushi.models.leads import editorial_pool, model_candidates
 from gushi.pipeline import main
 from gushi.services.editorial import prepare_drafts
+from gushi.services.editorial_client import _parse_draft_response
 from gushi.services.news_discovery import news_queries
 
 DAY = date(2026, 12, 16)
@@ -48,14 +49,23 @@ class EditorialProviderTests(unittest.TestCase):
             report(f"Title {i}", f"https://example.org/{i}", f"Source text for story {i}.")
             for i in range(7)
         ]
+        stories = [
+            "社区举办健康义诊活动，居民在现场咨询医生并领取宣传手册，活动持续三天。",
+            "学校组织学生开展科技创新比赛，参赛作品涵盖机器人编程和环保设计，吸引家长参观。",
+            "水利部门启动河道清淤工程，施工机械在两岸有序作业，工程预计月底前完成验收。",
+            "农业合作社引进新型收割设备，帮助农户提高秋收效率，并开展安全操作培训。",
+            "供电公司安排线路检修，工作人员逐段排查隐患，保障居民冬季用电稳定可靠。",
+            "公交公司新增两条城乡线路，方便沿线村民前往县城就医和购买生活用品。",
+            "文化馆举办非遗手工艺展览，剪纸和竹编传承人现场演示技法，吸引众多游客体验。",
+        ]
         self.rows = [
             {
                 "id": i,
                 "headline": f"Story {i}",
                 "evidence": f"Source text for story {i}",
-                "paragraphs": [f"This is story {i}."],
+                "paragraphs": [story],
             }
-            for i in range(7)
+            for i, story in enumerate(stories)
         ]
 
     @staticmethod
@@ -232,6 +242,37 @@ class SearchTests(unittest.TestCase):
         source = {"headline": "就业", "body": "12月15日，54家企业提供1365个岗位。"}
         self.assertTrue(supported_details("54家企业招聘", ["共有1365个岗位"], source))
         self.assertFalse(supported_details("三场招聘", ["累计3900个岗位"], source))
+
+
+class EditorialDraftValidationTests(unittest.TestCase):
+    def test_short_filler_draft_is_rejected(self):
+        response = Mock()
+        response.raise_for_status.return_value = None
+        response.json.return_value = {
+            "choices": [
+                {
+                    "message": {
+                        "content": json.dumps(
+                            {
+                                "items": [
+                                    {
+                                        "id": 0,
+                                        "headline": "招聘信息可按政府官网与公告渠道查",
+                                        "paragraphs": ["备用信息。"],
+                                        "evidence": "招聘信息可按政府官网",
+                                    }
+                                ]
+                            },
+                            ensure_ascii=False,
+                        )
+                    }
+                }
+            ]
+        }
+        body = "招聘信息可按政府官网与公告渠道查，具体岗位请查看官网。"
+        drafts, status = _parse_draft_response(response, {0: {"body": body}})
+        self.assertEqual(drafts, {})
+        self.assertEqual(status, "No drafts passed the format check")
 
 
 if __name__ == "__main__":

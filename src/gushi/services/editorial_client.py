@@ -15,8 +15,10 @@ from gushi.infra.config import (
     HEADLINE_LEN_MAX,
     HEADLINE_LEN_MIN,
     PARAGRAPH_LEN_MAX,
+    PARAGRAPH_LEN_MIN,
     PARAGRAPHS_MAX,
     PARAGRAPHS_MIN,
+    STORY_LEN_MIN,
 )
 from gushi.infra.providers.base import check_response_status
 from gushi.infra.utils import (
@@ -121,7 +123,8 @@ def _parse_draft_response(
             and evidence in batch[index]["body"]
             and HEADLINE_LEN_MIN <= len(headline) <= HEADLINE_LEN_MAX
             and PARAGRAPHS_MIN <= len(paragraphs) <= PARAGRAPHS_MAX
-            and all(1 <= len(p) <= PARAGRAPH_LEN_MAX for p in paragraphs)
+            and all(PARAGRAPH_LEN_MIN <= len(p) <= PARAGRAPH_LEN_MAX for p in paragraphs)
+            and sum(len(p) for p in paragraphs) >= STORY_LEN_MIN
             and supported_details(headline, paragraphs, batch[index])
         ):
             drafts[index] = {

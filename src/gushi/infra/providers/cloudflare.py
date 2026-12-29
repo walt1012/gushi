@@ -34,7 +34,16 @@ class CloudflareProvider(BaseProvider):
     def _parse_response(self, response) -> str:
         data = response.json()
         result = data.get("result", {})
-        return result.get("response", "{}") if isinstance(result, dict) else "{}"
+        if not isinstance(result, dict):
+            return "{}"
+        if isinstance(result.get("response"), str):
+            return result["response"]
+        choices = result.get("choices")
+        if isinstance(choices, list) and choices:
+            message = choices[0].get("message") if isinstance(choices[0], dict) else None
+            content = message.get("content") if isinstance(message, dict) else None
+            return content if isinstance(content, str) else "{}"
+        return "{}"
 
 
 __all__ = ["CloudflareProvider", "CLOUDFLARE_ENDPOINT_TEMPLATE", "CLOUDFLARE_MODEL"]

@@ -4,7 +4,7 @@ import unittest
 from datetime import date
 from unittest.mock import Mock, patch
 
-from gushi.infra.providers import GroqProvider
+from gushi.infra.providers import CloudflareProvider, GroqProvider
 from gushi.services.fallback_search import FallbackSearch
 from gushi.services.news_discovery import find_news, news_queries
 
@@ -186,6 +186,22 @@ class SearchTests(unittest.TestCase):
 
         self.assertEqual(search.merged_calls, 1)
         self.assertEqual([row["url"] for row in rows], [ROW["url"]])
+
+
+class CloudflareProviderTests(unittest.TestCase):
+    def test_parses_chat_choices_content(self):
+        provider = CloudflareProvider("key", "account")
+        response = Mock()
+        response.json.return_value = {
+            "result": {"choices": [{"message": {"content": "[]"}}]}
+        }
+        self.assertEqual(provider._parse_response(response), "[]")
+
+    def test_keeps_legacy_result_response(self):
+        provider = CloudflareProvider("key", "account")
+        response = Mock()
+        response.json.return_value = {"result": {"response": "[]"}}
+        self.assertEqual(provider._parse_response(response), "[]")
 
 
 if __name__ == "__main__":
