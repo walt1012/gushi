@@ -31,7 +31,6 @@ class StoryIndex:
         self.urls: dict[tuple[str, bool], str] = {}
         self.titles: dict[tuple[str, bool], str] = {}
         self.passages: list[tuple[set[str], bool, str]] = []
-        self.headlines: list[str] = []
         # Inverted index: gram -> list of passage indices for fast matching.
         self._gram_index: dict[str, list[int]] = {}
         for row in records:
@@ -41,7 +40,6 @@ class StoryIndex:
         day = row["day"]
         status = row.get("cancelled", False)
         self.urls[(canonical_url(row["url"]), status)] = day
-        self.headlines.append(row["headline"])
         for title in (row["title"], row["headline"]):
             key = title_key(title)
             if key and "政府采购意向" not in key:
