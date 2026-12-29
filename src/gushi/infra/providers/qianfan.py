@@ -59,7 +59,7 @@ class QianfanProvider(BaseProvider):
                         "host": host,
                         "source": clean(ref.get("website")) or host,
                         "title": clean(ref.get("title"))[:140],
-                        "text": clean(ref.get("snippet") or ref.get("content"))[:500],
+                        "text": clean(ref.get("snippet"))[:500],
                         "published_on": clean(ref.get("date"))[:10],
                     }
                 )
