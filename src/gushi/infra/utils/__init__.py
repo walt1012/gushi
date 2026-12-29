@@ -1,5 +1,6 @@
 """Shared utilities."""
 
+from gushi.infra.utils.atomic import atomic_write
 from gushi.infra.utils.env import get_env
 from gushi.infra.utils.exceptions import (
     DigestError,
@@ -29,6 +30,7 @@ from gushi.infra.utils.logging import get_logger
 from gushi.infra.utils.ratelimit import RateLimiter
 
 __all__ = [
+    "atomic_write",
     "get_env",
     "DigestError",
     "InvalidListFormat",

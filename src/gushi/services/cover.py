@@ -1,8 +1,6 @@
 """Build a cover image from selected stories' article pages."""
 
-import os
 import random
-import tempfile
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date
 from pathlib import Path
@@ -10,6 +8,7 @@ from pathlib import Path
 import requests
 
 from gushi.infra.config import USER_AGENT
+from gushi.infra.utils import atomic_write
 from gushi.services.fetch import article_page
 
 ASSETS_DIR = Path(__file__).resolve().parents[3] / "assets"
@@ -93,15 +92,7 @@ def _download_cover(image_url: str, dest: Path) -> bool:
                 or dimensions[1] < MIN_IMAGE_HEIGHT
             ):
                 return False
-            fd, tmp_name = tempfile.mkstemp(dir=str(dest.parent), prefix=".cover-", suffix=".part")
-            tmp_path = Path(tmp_name)
-            try:
-                with os.fdopen(fd, "wb") as file:
-                    file.write(data)
-                tmp_path.replace(dest)
-            except BaseException:
-                tmp_path.unlink(missing_ok=True)
-                raise
+            atomic_write(dest, bytes(data), prefix=".cover-", suffix=".part")
             return True
     except (requests.RequestException, OSError, ValueError):
         return False

@@ -5,13 +5,17 @@ import json
 import os
 import random
 import re
-import tempfile
+import sys
 import urllib.parse
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import requests
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
+
+from gushi.infra.utils import atomic_write
 
 ASSETS_DIR = Path(__file__).resolve().parent.parent / "assets"
 COVERS_DIR = ASSETS_DIR / "covers"
@@ -130,7 +134,6 @@ def download_image(url: str, dest: Path) -> bool:
         "User-Agent": USER_AGENT,
         "Referer": "https://commons.wikimedia.org/",
     }
-    tmp_path: Path | None = None
     try:
         with requests.get(url, headers=headers, timeout=30, stream=True) as resp:
             resp.raise_for_status()
@@ -138,21 +141,14 @@ def download_image(url: str, dest: Path) -> bool:
             if content_type and not content_type.lower().startswith("image/"):
                 print(f"Download skipped (not an image, {content_type}): {url}")
                 return False
-            fd, tmp_name = tempfile.mkstemp(dir=str(dest.parent), prefix=".cover-", suffix=".part")
-            tmp_path = Path(tmp_name)
-            with os.fdopen(fd, "wb") as f:
-                for chunk in resp.iter_content(chunk_size=8192):
-                    if chunk:
-                        f.write(chunk)
-        tmp_path.replace(dest)
+            data = bytearray()
+            for chunk in resp.iter_content(chunk_size=8192):
+                if chunk:
+                    data.extend(chunk)
+        atomic_write(dest, bytes(data), prefix=".cover-", suffix=".part")
         return True
     except Exception as e:
         print(f"Download failed: {e}")
-        if tmp_path is not None:
-            try:
-                tmp_path.unlink()
-            except OSError:
-                pass
         return False
 
 
@@ -161,18 +157,8 @@ def _commons_file_url(title: str) -> str:
 
 
 def _write_json_atomic(path: Path, data: dict) -> None:
-    fd, tmp_name = tempfile.mkstemp(dir=str(path.parent), prefix=".covers-", suffix=".tmp")
-    try:
-        with os.fdopen(fd, "w", encoding="utf-8") as tmp:
-            json.dump(data, tmp, ensure_ascii=False, indent=2)
-            tmp.write("\n")
-        Path(tmp_name).replace(path)
-    except BaseException:
-        try:
-            os.unlink(tmp_name)
-        except OSError:
-            pass
-        raise
+    payload = json.dumps(data, ensure_ascii=False, indent=2) + "\n"
+    atomic_write(path, payload, prefix=".covers-")
 
 
 def _meta_value(metadata: dict, key: str, default: str = "") -> str:
@@ -205,9 +191,7 @@ def _candidate_order(candidates: list[dict]):
 
 def _collect_candidates() -> list[dict]:
     with ThreadPoolExecutor(max_workers=4) as pool:
-        commons_results = list(
-            pool.map(lambda term: search_commons(term, limit=15), SEARCH_TERMS)
-        )
+        commons_results = list(pool.map(lambda term: search_commons(term, limit=15), SEARCH_TERMS))
         openverse_results = list(
             pool.map(lambda term: search_openverse(term, limit=12), SEARCH_TERMS)
         )
@@ -238,9 +222,7 @@ def _collect_candidates() -> list[dict]:
                     "id": image_id,
                     "title": raw.get("title") or term,
                     "url": url,
-                    "page_url": raw.get("foreign_landing_url")
-                    or raw.get("detail_url")
-                    or "",
+                    "page_url": raw.get("foreign_landing_url") or raw.get("detail_url") or "",
                     "artist": raw.get("creator") or "Unknown",
                     "year": str(raw.get("created_on") or "")[:4] or None,
                     "license": raw.get("license") or "",

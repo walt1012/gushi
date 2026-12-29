@@ -5,30 +5,22 @@ import re
 import unittest
 from unittest.mock import Mock, patch
 
+from gushi.infra.providers.base import BaseProvider
 from gushi.services.merged_search import MERGED_SEARCH_PROMPT, MergedSearchService
 
 
-class FakeProvider:
-    PROVIDER_NAME = "Fake"
+class FakeProvider(BaseProvider):
     ENDPOINT = "https://example.org/search"
     MODEL = "model"
     MAX_RETRIES = 1
 
     def __init__(self):
-        self.key = "key"
-        self.session = Mock()
-        self.stopped = False
-        self.failures = 0
-        self.last_error = ""
-        self.stats = {}
+        super().__init__("key")
 
     def _parse_response(self, response):
         return response.text
 
     def _rate_limiter_acquire(self):
-        return None
-
-    def _rate_limiter_record(self, success, retry_after=None):
         return None
 
 
@@ -62,7 +54,7 @@ class MergedSearchTests(unittest.TestCase):
         self.assertEqual(len(results), 1)
         self.assertRegex(results[0]["published_on"], re.compile(r"^\d{4}-\d{2}-\d{2}$"))
 
-    @patch("gushi.services.merged_search.post_with_timeout")
+    @patch("gushi.infra.providers.base.post_with_timeout")
     def test_retries_after_429_then_succeeds(self, post):
         provider = FakeProvider()
         content = json.dumps(

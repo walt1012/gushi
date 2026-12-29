@@ -13,8 +13,7 @@ from gushi.infra.config import (
     ROUTINE_PATTERN,
     SNOW_PATTERN,
 )
-from gushi.infra.utils import canonical_url, grams
-from gushi.infra.utils import title_key as story_title_key
+from gushi.infra.utils import canonical_url, grams, story_title_key
 
 
 def candidate_text(lead: dict) -> str:

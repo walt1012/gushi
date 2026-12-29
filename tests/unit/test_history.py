@@ -1,14 +1,10 @@
 """Tests for selecting and displaying history events."""
 
-import json
 import unittest
 from datetime import date
-from pathlib import Path
-from tempfile import TemporaryDirectory
 from unittest.mock import Mock
 
 from gushi.infra.render import browser_history, render_history
-from gushi.pipeline import _replay
 from gushi.services.on_this_day import OnThisDayEvent, on_this_day_event
 
 DAY = date(2026, 12, 16)
@@ -53,50 +49,6 @@ class OnThisDayEventTests(unittest.TestCase):
             self.assertIn(event.description, html)
             self.assertNotIn("资料 ·", html)
             self.assertNotIn("<a ", html)
-
-    def test_redraft_restores_history_without_a_source_link(self):
-        with TemporaryDirectory() as directory:
-            path = Path(directory)
-            (path / "edition.json").write_text(
-                json.dumps(
-                    {
-                        "date": DAY.isoformat(),
-                        "demo": False,
-                        "content": (
-                            "<section class='history'><p><strong>1978年12月16日</strong>"
-                            "，中美两国政府发表建交公报。</p></section>"
-                        ),
-                    }
-                ),
-                encoding="utf-8",
-            )
-            (path / "candidates.json").write_text("[]", encoding="utf-8")
-
-            _, _, history = _replay(path, DAY)
-
-        self.assertEqual(history, OnThisDayEvent(1978, "中美两国政府发表建交公报。"))
-
-    def test_redraft_restores_pre_common_era_history(self):
-        with TemporaryDirectory() as directory:
-            path = Path(directory)
-            (path / "edition.json").write_text(
-                json.dumps(
-                    {
-                        "date": DAY.isoformat(),
-                        "demo": False,
-                        "content": (
-                            "<section class='history'><p><strong>公元前44年12月16日</strong>"
-                            "，凯撒在元老院遇刺。</p></section>"
-                        ),
-                    }
-                ),
-                encoding="utf-8",
-            )
-            (path / "candidates.json").write_text("[]", encoding="utf-8")
-
-            _, _, history = _replay(path, DAY)
-
-        self.assertEqual(history, OnThisDayEvent(-44, "凯撒在元老院遇刺。"))
 
 
 if __name__ == "__main__":

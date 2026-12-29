@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 import re
-from typing import Any
+from typing import Any, NamedTuple
 
 from gushi.infra.config import EDITORIAL_MAX_TOKENS, ISSUE_STORY_TARGET
 from gushi.infra.providers import (
@@ -40,6 +40,26 @@ EDITORIAL_INSTRUCTION_PROMPT = (
 )
 
 EDITORIAL_BODY_LIMIT = 2000
+
+
+class EditorialAttempt(NamedTuple):
+    provider: str
+    model: str
+    status: str
+
+    @property
+    def drafted(self) -> bool:
+        return self.status.startswith("Drafted ")
+
+
+class EditorialOutcome(NamedTuple):
+    drafts: dict[int, dict]
+    status: str
+    attempts: list[EditorialAttempt]
+
+
+def _format_attempts(attempts: list[EditorialAttempt]) -> str:
+    return "\n".join(f"- {a.provider} · `{a.model}` · {a.status}" for a in attempts)
 
 
 def _editorial_provider_order() -> list[str]:
@@ -143,13 +163,14 @@ def prepare_drafts(
     gemini_key: str,
     openrouter_key: str,
     kilo_key: str,
-) -> tuple[dict[int, dict], str]:
+) -> EditorialOutcome:
     remaining = ISSUE_STORY_TARGET - len(confirmed)
     batch = _build_batch(leads, indices, remaining)
     if not batch:
-        return (
+        return EditorialOutcome(
             {},
             "No model requests were needed or no new reports had both a date and article text.",
+            [],
         )
     schema = _build_editorial_schema()
     request = {
@@ -159,7 +180,7 @@ def prepare_drafts(
             "json_schema": {"name": "local_news_drafts", "schema": schema},
         },
     }
-    attempts = []
+    attempts: list[EditorialAttempt] = []
     best: dict[int, dict] = {}
     titles = {story_title_key(item.title) for item in confirmed}
     needed = min(remaining, len(batch))
@@ -210,7 +231,7 @@ def prepare_drafts(
             key,
             payload,
         )
-        attempts.append(f"- {provider} · `{model}` · {status}")
+        attempts.append(EditorialAttempt(provider, model, status))
         for index, draft in drafts_from_chat_result.items():
             if needed <= 0:
                 break
@@ -221,9 +242,9 @@ def prepare_drafts(
     if not best:
         raise RuntimeError(
             "Editorial drafting failed: no qualified drafts from any provider: "
-            + " | ".join(attempts)
+            + " | ".join(f"- {a.provider} · `{a.model}` · {a.status}" for a in attempts)
         )
-    return best, "\n".join(attempts)
+    return EditorialOutcome(best, _format_attempts(attempts), attempts)
 
 
 def draft_stories(

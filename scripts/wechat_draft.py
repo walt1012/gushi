@@ -11,12 +11,14 @@ import json
 import os
 import random
 import sys
-import tempfile
 import time
 from pathlib import Path
 
+import requests
+
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 
+from gushi.infra.utils import atomic_write
 from gushi.infra.utils.logging import get_logger
 from gushi.infra.utils.wechat import WeChatProxyClient
 
@@ -62,6 +64,8 @@ def create_draft(
     if edition.get("history") is False:
         raise ValueError("Add the On This Day item before syncing this edition")
 
+    proxy_url = proxy_url or os.environ.get("WECHAT_PROXY_URL", "")
+    proxy_token = proxy_token or os.environ.get("WECHAT_PROXY_TOKEN", "")
     if not (proxy_url and proxy_token):
         raise ValueError("WECHAT_PROXY_URL and WECHAT_PROXY_TOKEN are required")
 
@@ -108,6 +112,10 @@ def create_draft(
             last_error = error
             if getattr(error, "response", None) is not None:
                 raise RuntimeError(f"Create draft rejected by proxy: {error}") from error
+            if not isinstance(error, requests.ConnectTimeout):
+                # Timeouts and dropped connections are ambiguous: the server may
+                # already have created the draft, so never retry them.
+                raise RuntimeError(f"Create draft failed: {error}") from error
             wait = 10 * (attempt + 1)
             logger.warning(
                 "Create draft failed (attempt %d/3): %s, waiting %ds before retry",
@@ -137,19 +145,7 @@ def _save_receipt(path: Path, raw: bytes, result: dict, mode: str) -> None:
         )
         + "\n"
     )
-    fd, tmp_name = tempfile.mkstemp(
-        dir=str(receipt.parent), prefix=".wechat-receipt-", suffix=".tmp"
-    )
-    try:
-        with os.fdopen(fd, "w", encoding="utf-8") as tmp:
-            tmp.write(payload)
-        Path(tmp_name).replace(receipt)
-    except BaseException:
-        try:
-            os.unlink(tmp_name)
-        except OSError:
-            pass
-        raise
+    atomic_write(receipt, payload, prefix=".wechat-receipt-")
 
 
 def main() -> None:

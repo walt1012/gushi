@@ -1,9 +1,13 @@
 """Tests for the WeChat proxy client."""
 
+import importlib.util
+import json
 import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import Mock, patch
+
+import requests
 
 from gushi.infra.utils.wechat import WeChatProxyClient, wake_proxy
 
@@ -88,6 +92,59 @@ class WakeProxyTests(unittest.TestCase):
             wake_proxy()
         wake_proxy("not-a-url")
         thread.assert_not_called()
+
+
+class WeChatDraftScriptTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        script = Path(__file__).resolve().parents[2] / "scripts" / "wechat_draft.py"
+        spec = importlib.util.spec_from_file_location("wechat_draft", script)
+        cls.module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(cls.module)
+
+    def edition(self, directory: str) -> Path:
+        path = Path(directory) / "edition.json"
+        path.write_text(
+            json.dumps(
+                {"title": "t", "content": "c", "entries": 1, "history": True, "cover": None}
+            ),
+            encoding="utf-8",
+        )
+        return path
+
+    def make_client(self):
+        client = Mock()
+        client.health_check.return_value = True
+        client.upload_media.return_value = "media-1"
+        return client
+
+    def test_does_not_retry_ambiguous_timeout(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = self.edition(directory)
+            client = self.make_client()
+            client.create_draft.side_effect = requests.ReadTimeout("timeout")
+            with (
+                patch.object(self.module, "WeChatProxyClient", return_value=client),
+                patch.object(self.module.time, "sleep"),
+                self.assertRaises(RuntimeError),
+            ):
+                self.module.create_draft(path, "https://proxy.example", "token")
+        self.assertEqual(client.create_draft.call_count, 1)
+
+    def test_retries_connect_timeout(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = self.edition(directory)
+            client = self.make_client()
+            client.create_draft.side_effect = [
+                requests.ConnectTimeout("connect"),
+                {"media_id": "draft-1"},
+            ]
+            with (
+                patch.object(self.module, "WeChatProxyClient", return_value=client),
+                patch.object(self.module.time, "sleep"),
+            ):
+                self.module.create_draft(path, "https://proxy.example", "token")
+        self.assertEqual(client.create_draft.call_count, 2)
 
 
 if __name__ == "__main__":

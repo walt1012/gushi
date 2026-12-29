@@ -17,17 +17,11 @@ class QianfanProvider(BaseProvider):
     MODEL = ""
     PROVIDER_NAME = "Qianfan"
 
-    def query(
-        self, channel: str, query: str, system_prompt: str | None = None
-    ) -> list[dict[str, Any]]:
-        stats = self.stats.setdefault(channel, {"calls": 0, "hits": 0, "errors": 0})
-        if not self._rate_limit_check(channel, stats):
-            return []
-
+    def _query_payload(self, channel: str, query: str, system_prompt: str | None) -> dict[str, Any]:
         messages = [{"role": "user", "content": query}]
         if system_prompt:
             messages.insert(0, {"role": "system", "content": system_prompt})
-        payload = {
+        payload: dict[str, Any] = {
             "messages": messages,
             "search_source": "baidu_search_v2",
             "edition": "standard",
@@ -37,39 +31,38 @@ class QianfanProvider(BaseProvider):
             payload["search_recency_filter"] = "week"
         if channel in SITES:
             payload["search_filter"] = {"match": {"site": [SITES[channel]]}}
+        return payload
 
-        def parse_success(response, channel: str, stats: dict) -> list[dict[str, Any]]:
-            data = response.json()
-            if (
-                not isinstance(data, dict)
-                or data.get("error_code")
-                or not isinstance(data.get("references", []), list)
-            ):
-                raise ValueError("Search API error")
-            results = []
-            for ref in data.get("references", []):
-                if not isinstance(ref, dict) or not (url := public_url(ref.get("url"))):
-                    continue
-                host = urlsplit(url).hostname
-                if channel in SITES and channel_for(host) != channel:
-                    continue
-                results.append(
-                    {
-                        "url": url,
-                        "host": host,
-                        "source": clean(ref.get("website")) or host,
-                        "title": clean(ref.get("title"))[:140],
-                        "text": clean(ref.get("snippet"))[:500],
-                        "published_on": clean(ref.get("date"))[:10],
-                    }
-                )
-            stats["hits"] = stats.get("hits", 0) + len(results)
-            self.failures = 0
-            self._rate_limiter_record(success=True)
-            return results
-
-        headers = {"Authorization": f"Bearer {self.key}"}
-        return self._execute_post(channel, payload, headers, stats, parse_success)
+    def _parse_query_success(self, response, channel: str, stats: dict) -> list[dict[str, Any]]:
+        data = response.json()
+        if (
+            not isinstance(data, dict)
+            or data.get("error_code")
+            or not isinstance(data.get("references", []), list)
+        ):
+            raise ValueError("Search API error")
+        results = []
+        for ref in data.get("references", []):
+            if not isinstance(ref, dict) or not (url := public_url(ref.get("url"))):
+                continue
+            host = urlsplit(url).hostname
+            if channel in SITES and channel_for(host) != channel:
+                continue
+            results.append(
+                {
+                    "url": url,
+                    "host": host,
+                    "source": clean(ref.get("website")) or host,
+                    "title": clean(ref.get("title"))[:140],
+                    "text": clean(ref.get("snippet"))[:500],
+                    "published_on": clean(ref.get("date"))[:10],
+                }
+            )
+        stats["hits"] = stats.get("hits", 0) + len(results)
+        self.failures = 0
+        self.last_error = ""
+        self._rate_limiter_record(success=True)
+        return results
 
 
 __all__ = [

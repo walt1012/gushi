@@ -89,7 +89,8 @@ class EditorialProviderTests(unittest.TestCase):
 
     def test_gemini_only_when_complete(self, post):
         post.return_value = self.reply(self.rows)
-        drafts, status = self.generate()
+        outcome = self.generate()
+        drafts, status = outcome.drafts, outcome.status
         self.assertEqual(len(drafts), 7)
         post.assert_called_once()
         self.assertEqual(post.call_args.args[0], GEMINI_ENDPOINT)
@@ -102,7 +103,7 @@ class EditorialProviderTests(unittest.TestCase):
             requests.Timeout(),
             self.reply(self.rows[:3]),
         ]
-        drafts, _ = self.generate(kilo="kilo-test-key")
+        drafts = self.generate(kilo="kilo-test-key").drafts
         self.assertEqual(
             [call.args[0] for call in post.call_args_list],
             [GEMINI_ENDPOINT, OPENROUTER_ENDPOINT, KILO_ENDPOINT],
@@ -126,7 +127,7 @@ class EditorialProviderTests(unittest.TestCase):
     def test_successful_provider_stops_further_llm_requests(self, post):
         initial = [*self.rows[:6], {**self.rows[6], "evidence": "unsupported"}]
         post.side_effect = [self.reply(initial), self.reply([self.rows[6]])]
-        drafts, _ = self.generate()
+        drafts = self.generate().drafts
         self.assertEqual(post.call_count, 1)
         self.assertEqual(len(drafts), 6)
         self.assertEqual(drafts[0]["provider"], "Google AI Studio")
@@ -137,13 +138,13 @@ class EditorialProviderTests(unittest.TestCase):
         for failure in [limited, requests.Timeout()]:
             post.reset_mock()
             post.side_effect = [failure, self.reply(self.rows)]
-            drafts, _ = self.generate()
+            drafts = self.generate().drafts
             self.assertEqual(len(drafts), 7)
             self.assertEqual(post.call_count, 2)
 
     def test_default_model_used_regardless_of_keys(self, post):
         post.return_value = self.reply(self.rows)
-        drafts, _ = self.generate(primary="", backup="", kilo="")
+        drafts = self.generate(primary="", backup="", kilo="").drafts
         self.assertEqual(len(drafts), 7)
         self.assertEqual(post.call_args.args[0], GEMINI_ENDPOINT)
         self.assertEqual(post.call_args.kwargs["json"]["model"], GEMINI_MODEL)
@@ -159,8 +160,11 @@ class EditorialProviderTests(unittest.TestCase):
         with (
             TemporaryDirectory() as out,
             patch.dict("os.environ", config),
-            patch("sys.argv", ["digest", "--date", str(DAY), "--redraft", "prior", "--out", out]),
-            patch("gushi.pipeline._replay", return_value=([], leads, None)),
+            patch("sys.argv", ["digest", "--date", str(DAY), "--out", out]),
+            patch(
+                "gushi.pipeline._run_search_phase",
+                return_value=([], leads, None, {}, 0),
+            ),
             patch("gushi.models.notices.confirmed_notices", return_value=([], [])),
         ):
             main()
@@ -273,6 +277,19 @@ class EditorialDraftValidationTests(unittest.TestCase):
         drafts, status = _parse_draft_response(response, {0: {"body": body}})
         self.assertEqual(drafts, {})
         self.assertEqual(status, "No drafts passed the format check")
+
+    def test_non_list_items_and_non_dict_reply_do_not_crash(self):
+        response = Mock()
+        response.raise_for_status.return_value = None
+        response.json.return_value = {"choices": [{"message": {"content": '{"items": null}'}}]}
+        drafts, status = _parse_draft_response(response, {})
+        self.assertEqual(drafts, {})
+        self.assertEqual(status, "Response parse error: TypeError")
+
+        response.json.return_value = ["not", "a", "dict"]
+        drafts, status = _parse_draft_response(response, {})
+        self.assertEqual(drafts, {})
+        self.assertEqual(status, "Response parse error: TypeError")
 
 
 if __name__ == "__main__":

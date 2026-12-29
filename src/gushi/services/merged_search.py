@@ -4,8 +4,8 @@ Batches multiple failed search intents into a single LLM chat-completion
 request, saving free-tier API quota.  This is business logic (batching
 strategy, prompt selection, result parsing), not provider infrastructure.
 
-The provider passed in must expose: ``session``, ``ENDPOINT``, ``key``,
-``_rate_limiter``, ``_rate_limiter_acquire()``, ``_rate_limiter_record()``.
+The provider passed in must be a ``BaseProvider`` exposing ``post_query``,
+``_parse_response``, ``stopped``, and its normal stats/retry pipeline.
 """
 
 from __future__ import annotations
@@ -16,16 +16,8 @@ from datetime import datetime
 from typing import Any
 from urllib.parse import urlsplit
 
-import requests
-
-from gushi.infra.config import (
-    CHINA,
-    CONNECT_TIMEOUT,
-    MERGED_SEARCH_TOTAL_SECONDS,
-    USER_AGENT,
-)
-from gushi.infra.providers.base import check_response_status
-from gushi.infra.utils import RequestTimeout, clean, post_with_timeout, public_url
+from gushi.infra.config import CHINA, MERGED_SEARCH_TOTAL_SECONDS
+from gushi.infra.utils import clean, public_url
 
 # Business prompt for merged multi-intent search.
 MERGED_SEARCH_PROMPT = """你是一个专注于河南省固始县本地新闻的中文搜索引擎。
@@ -61,10 +53,6 @@ class MergedSearchService:
             return []
 
         self.provider.last_error = ""
-        self.provider._rate_limiter_acquire()
-
-        stats = self.provider.stats.setdefault("merged", {"calls": 0, "hits": 0, "errors": 0})
-        stats["calls"] += 1
 
         lines = ["请同时搜索以下固始县新闻方面，每个方面返回 2-3 条结果："]
         for channel, q in queries:
@@ -79,63 +67,21 @@ class MergedSearchService:
             ],
         }
 
-        total_attempts = getattr(self.provider, "MAX_RETRIES", 0) + 1
-        for attempt in range(total_attempts):
-            status_code = 0
-            try:
-                response = post_with_timeout(
-                    self.provider.session,
-                    self.provider.ENDPOINT,
-                    json=payload,
-                    headers={
-                        "Authorization": f"Bearer {self.provider.key}",
-                        "User-Agent": USER_AGENT,
-                    },
-                    allow_redirects=False,
-                    max_total=MERGED_SEARCH_TOTAL_SECONDS,
-                    connect_timeout=CONNECT_TIMEOUT,
-                )
-                status_code = getattr(response, "status_code", 0)
-                should_continue, error = check_response_status(
-                    response, self.provider._rate_limiter_record
-                )
-                if not should_continue:
-                    self.provider.failures += 1
-                    stats["errors"] += 1
-                    self.provider.last_error = error or f"HTTP {status_code}"
-                    if attempt < total_attempts - 1:
-                        self.provider._rate_limiter_acquire()
-                        continue
-                    if status_code == 429 or status_code in (401, 403):
-                        self.provider.stopped = True
-                    return []
-                response.raise_for_status()
-                content = self.provider._parse_response(response)
-                results = self._parse_merged_results(content, queries)
-                stats["hits"] += len(results)
-                self.provider.failures = 0
-                self.provider.last_error = "" if results else "merged search returned no results"
-                return results
-            except RequestTimeout:
-                self.provider.failures += 1
-                stats["errors"] += 1
-                self.provider.last_error = "timeout: activity timeout"
-                self.provider._rate_limiter_record(success=False)
-            except (requests.RequestException, ValueError, KeyError, IndexError, TypeError) as error:
-                self.provider.failures += 1
-                stats["errors"] += 1
-                self.provider.last_error = type(error).__name__
-                self.provider._rate_limiter_record(success=False)
-            if attempt < total_attempts - 1:
-                self.provider._rate_limiter_acquire()
-                continue
-            if status_code == 429:
-                self.provider.stopped = True
-            self.provider.stopped |= (
-                self.provider.failures >= self.provider.TIMEOUT_FAILURE_THRESHOLD
-            )
-            return []
-        return []
+        def parse_success(response, channel: str, stats: dict) -> list[dict[str, Any]]:
+            content = self.provider._parse_response(response)
+            results = self._parse_merged_results(content, queries)
+            stats["hits"] += len(results)
+            self.provider.failures = 0
+            self.provider.last_error = "" if results else "merged search returned no results"
+            self.provider._rate_limiter_record(success=True)
+            return results
+
+        return self.provider.post_query(
+            "merged",
+            payload,
+            parse_success,
+            max_total=MERGED_SEARCH_TOTAL_SECONDS,
+        )
 
     def _parse_merged_results(
         self, content: str, queries: list[tuple[str, str]]

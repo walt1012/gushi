@@ -94,8 +94,11 @@ def _parse_draft_response(
         reply = response.json()
     except Exception as error:
         return {}, f"Failed to read response: {type(error).__name__}"
+    if not isinstance(reply, dict):
+        return {}, "Response parse error: TypeError"
     if reply.get("error"):
-        error_code = reply["error"].get("code")
+        error_value = reply["error"]
+        error_code = error_value.get("code") if isinstance(error_value, dict) else None
         detail = f" ({error_code})" if type(error_code) is int else ""
         return {}, f"API error{detail}"
     choice = {}
@@ -108,6 +111,8 @@ def _parse_draft_response(
         if choice.get("finish_reason") == "length":
             return {}, "Output limit reached"
         return {}, f"Response parse error: {type(error).__name__}"
+    if not isinstance(returned, list):
+        return {}, "Response parse error: TypeError"
     drafts = {}
     for row in returned:
         if not isinstance(row, dict):

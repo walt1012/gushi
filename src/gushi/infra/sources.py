@@ -6,6 +6,7 @@ import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import date, timedelta
 from pathlib import Path
+from typing import NamedTuple
 from urllib.parse import urljoin, urlsplit
 
 import requests
@@ -15,6 +16,13 @@ from gushi.infra.utils import clean, public_url
 from gushi.infra.utils.exceptions import InvalidListFormat
 
 ASSETS = Path(__file__).resolve().parent.parent.parent.parent / "assets"
+
+
+class SourceCheck(NamedTuple):
+    name: str
+    status: str
+    leads: int = 0
+    failed: bool = False
 
 
 def load_sources(path: Path | None = None) -> list[dict]:
@@ -197,7 +205,7 @@ def discover(source: dict, today: date) -> tuple[int, list[dict], int, int]:
     return len(links), entries, unverified_dates, stale_entries
 
 
-def collect(sources: list[dict], today: date) -> tuple[list[tuple[str, str]], list[dict]]:
+def collect(sources: list[dict], today: date) -> tuple[list[SourceCheck], list[dict]]:
     checks = []
     leads = []
     with ThreadPoolExecutor(max_workers=3) as pool:
@@ -208,7 +216,7 @@ def collect(sources: list[dict], today: date) -> tuple[list[tuple[str, str]], li
                 status = f"Fetched · {scanned} links · {len(matches)} leads"
                 if unverified or stale:
                     status += f" · {unverified} unverified dates · {stale} outside the date range"
-                checks.append((source["name"], status))
+                checks.append(SourceCheck(source["name"], status, len(matches), False))
                 for match in matches:
                     leads.append(
                         {
@@ -220,11 +228,19 @@ def collect(sources: list[dict], today: date) -> tuple[list[tuple[str, str]], li
             except (requests.RequestException, KeyError, ValueError, TypeError, OSError) as error:
                 http = getattr(error, "response", None)
                 reason = f"HTTP {http.status_code}" if http is not None else type(error).__name__
-                checks.append((source.get("name", "Unnamed feed"), f"Fetch failed · {reason}"))
+                checks.append(
+                    SourceCheck(
+                        source.get("name", "Unnamed feed"),
+                        f"Fetch failed · {reason}",
+                        0,
+                        True,
+                    )
+                )
     return checks, leads
 
 
 __all__ = [
+    "SourceCheck",
     "load_list",
     "load_sources",
     "fetch_page",

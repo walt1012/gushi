@@ -3,7 +3,6 @@
 import json
 import os
 import subprocess
-import tempfile
 from datetime import date, datetime, timedelta
 from io import BytesIO
 from pathlib import Path
@@ -11,6 +10,7 @@ from typing import Any
 from zipfile import BadZipFile, ZipFile
 
 from gushi.infra.config import CHINA, STORY_HISTORY_WINDOW_DAYS
+from gushi.infra.utils import atomic_write
 from gushi.infra.utils.exceptions import DigestError
 from gushi.models.story_index import StoryIndex
 
@@ -213,19 +213,8 @@ def restore(day: date, branch: str) -> list[dict]:
 
 def write_history_file(path: Path, rows: list[dict]) -> None:
     """Atomically write story-history JSON to ``path``."""
-    path.parent.mkdir(parents=True, exist_ok=True)
-    fd, tmp_name = tempfile.mkstemp(dir=str(path.parent), prefix=".story-history-", suffix=".tmp")
-    try:
-        with os.fdopen(fd, "w", encoding="utf-8") as tmp:
-            json.dump(rows, tmp, ensure_ascii=False)
-            tmp.write("\n")
-        Path(tmp_name).replace(path)
-    except BaseException:
-        try:
-            os.unlink(tmp_name)
-        except OSError:
-            pass
-        raise
+    payload = json.dumps(rows, ensure_ascii=False) + "\n"
+    atomic_write(path, payload, prefix=".story-history-")
 
 
 if __name__ == "__main__":

@@ -168,27 +168,45 @@ class BaseProvider:
                 )
         return results
 
+    def _query_payload(self, channel: str, query: str, system_prompt: str | None) -> dict[str, Any]:
+        """Build this provider's payload. Subclasses can override for custom APIs."""
+        return self._make_payload(self.MODEL, system_prompt or "", query)
+
+    def _parse_query_success(
+        self, response: requests.Response, channel: str, stats: dict
+    ) -> list[dict[str, Any]]:
+        """Parse a successful response and update stats. Subclasses can override."""
+        content = self._parse_response(response)
+        results = self._parse_results(content, channel)
+        if results:
+            self.last_error = ""
+        elif not self.last_error:
+            self.last_error = f"model returned no usable results (length={len(content or '')})"
+        stats["hits"] += len(results)
+        self.failures = 0
+        self._rate_limiter_record(success=True)
+        return results
+
     def query(
         self, channel: str, query: str, system_prompt: str | None = None
+    ) -> list[dict[str, Any]]:
+        return self.post_query(
+            channel,
+            self._query_payload(channel, query, system_prompt),
+            self._parse_query_success,
+        )
+
+    def post_query(
+        self,
+        channel: str,
+        payload: dict[str, Any],
+        parse_success,
+        *,
+        max_total: float | None = None,
     ) -> list[dict[str, Any]]:
         stats = self.stats.setdefault(channel, {"calls": 0, "hits": 0, "errors": 0})
         if not self._rate_limit_check(channel, stats):
             return []
-
-        resolved_prompt = system_prompt or ""
-        payload = self._make_payload(self.MODEL, resolved_prompt, query)
-
-        def parse_success(response, channel: str, stats: dict) -> list[dict[str, Any]]:
-            content = self._parse_response(response)
-            results = self._parse_results(content, channel)
-            if results:
-                self.last_error = ""
-            elif not self.last_error:
-                self.last_error = f"model returned no usable results (length={len(content or '')})"
-            stats["hits"] += len(results)
-            self.failures = 0
-            self._rate_limiter_record(success=True)
-            return results
 
         headers = {
             "Authorization": f"Bearer {self.key}",
@@ -199,7 +217,9 @@ class BaseProvider:
         attempt_errors: list[str] = []
         self._rate_limited = False
         for attempt in range(total_attempts):
-            results = self._execute_post(channel, payload, headers, stats, parse_success)
+            results = self._execute_post(
+                channel, payload, headers, stats, parse_success, max_total=max_total
+            )
             if results:
                 return results
             if self.last_error:
@@ -236,6 +256,8 @@ class BaseProvider:
         headers: dict,
         stats: dict,
         parse_success,
+        *,
+        max_total: float | None = None,
     ) -> list[dict[str, Any]]:
         """POST with unified error handling. ``parse_success(response)`` extracts results."""
         try:
@@ -245,7 +267,7 @@ class BaseProvider:
                 json=payload,
                 headers=headers,
                 allow_redirects=False,
-                max_total=self.max_total,
+                max_total=max_total if max_total is not None else self.max_total,
                 connect_timeout=CONNECT_TIMEOUT,
             )
             status_code = getattr(response, "status_code", 0)

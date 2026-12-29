@@ -6,6 +6,7 @@ from datetime import date, datetime, time, timedelta
 from gushi.infra.config import CHINA, DATE_ISO_LEN
 from gushi.infra.utils import clean, local_headline, public_url
 from gushi.infra.utils.exceptions import (
+    DigestError,
     InvalidCancelled,
     InvalidLead,
     InvalidParagraphs,
@@ -137,7 +138,7 @@ def confirmed_notices(rows: list[dict], now: datetime) -> tuple[list[Notice], li
             current = latest.get(key)
             if current is None or item.posted_on >= current.posted_on:
                 latest[key] = item
-        except (KeyError, ValueError, TypeError) as error:
+        except (DigestError, KeyError, ValueError, TypeError) as error:
             problems.append(f"Submission {index} needs review ({error})")
     active = [item for item in latest.values() if in_edition(item, now)]
     active.sort(key=lambda item: (item.lead, item.posted_on), reverse=True)

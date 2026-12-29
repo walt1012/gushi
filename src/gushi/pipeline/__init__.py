@@ -5,21 +5,17 @@ import json
 import re
 import shutil
 from collections import Counter
-from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from datetime import date, datetime, time
 from html import escape
 from pathlib import Path
 from time import monotonic
 
-from bs4 import BeautifulSoup
-
 from gushi.infra.config import (
     CHINA,
     ISSUE_STORY_TARGET,
     LEAD_DETAIL_LABELS,
     MASTHEAD,
-    MIN_LEAD_TEXT_LEN,
     ON_THIS_DAY_MAX_TOTAL_SECONDS,
     SEARCH_MAX_TOTAL_SECONDS,
 )
@@ -31,7 +27,6 @@ from gushi.infra.providers import (
     QianfanProvider,
 )
 from gushi.infra.render import (
-    cover_credit,
     issue_date,
     preview_html,
     random_cover,
@@ -40,7 +35,7 @@ from gushi.infra.render import (
     wechat_html,
 )
 from gushi.infra.sources import collect, load_list, load_sources
-from gushi.infra.utils import canonical_url, grams, public_url
+from gushi.infra.utils import canonical_url
 from gushi.infra.utils.env import get_env
 from gushi.infra.utils.logging import get_logger
 from gushi.infra.utils.wechat import wake_proxy
@@ -50,7 +45,6 @@ from gushi.models.story_index import filter_new_leads
 from gushi.services.cover import build_cover
 from gushi.services.editorial import draft_stories, prepare_drafts
 from gushi.services.fallback_search import FallbackSearch
-from gushi.services.fetch import article_body
 from gushi.services.merged_search import MERGED_SEARCH_PROMPT
 from gushi.services.news_discovery import find_news
 from gushi.services.normalize import normalize_leads
@@ -96,13 +90,12 @@ class EditionResult:
     model_status: str
     audit: list
     out_dir: Path
-    redraft: Path | None = None
 
 
 def review_text(checks, leads, problems, model_status, story_drafts, selected, candidates):
     lines = ["# 采集与核对", "", model_status, "", "## 栏目状态", ""]
-    for name, status in checks:
-        lines.extend([f"{name} · {status}", ""])
+    for check in checks:
+        lines.extend([f"{check.name} · {check.status}", ""])
     if not checks:
         lines.extend(["本次没有运行公开网页采集。", ""])
     lines.extend(["## 待核实线索", ""])
@@ -165,84 +158,75 @@ def _run_search_phase(options, now, fixed_sources, seen_stories=None):
     history = DEMO_ON_THIS_DAY
     search_stats = {}
 
-    if options.redraft:
-        checks, leads, history = _replay(options.redraft, now.date())
-    else:
-        qianfan_news = QianfanProvider(
-            get_env("QIANFAN_API_KEY"), max_total=SEARCH_MAX_TOTAL_SECONDS
-        )
-        kilo = KiloProvider(get_env("KILO_API_KEY"), max_total=SEARCH_MAX_TOTAL_SECONDS)
-        openrouter = OpenRouterProvider(
-            get_env("OPENROUTER_API_KEY"), max_total=SEARCH_MAX_TOTAL_SECONDS
-        )
-        groq = GroqProvider(get_env("GROQ_API_KEY"), max_total=ON_THIS_DAY_MAX_TOTAL_SECONDS)
-        # Keep history and news provider instances separate so a timeout/429
-        # during history search cannot stop the news fallback (and vice versa).
-        cloudflare_history = CloudflareProvider(
-            get_env("CLOUDFLARE_API_KEY"),
-            get_env("CLOUDFLARE_ACCOUNT_ID"),
-            max_total=ON_THIS_DAY_MAX_TOTAL_SECONDS,
-        )
+    qianfan_news = QianfanProvider(
+        get_env("QIANFAN_API_KEY"), max_total=SEARCH_MAX_TOTAL_SECONDS
+    )
+    kilo = KiloProvider(get_env("KILO_API_KEY"), max_total=SEARCH_MAX_TOTAL_SECONDS)
+    openrouter = OpenRouterProvider(
+        get_env("OPENROUTER_API_KEY"), max_total=SEARCH_MAX_TOTAL_SECONDS
+    )
+    groq = GroqProvider(get_env("GROQ_API_KEY"), max_total=ON_THIS_DAY_MAX_TOTAL_SECONDS)
+    # Keep history and news provider instances separate so a timeout/429
+    # during history search cannot stop the news fallback (and vice versa).
+    cloudflare_history = CloudflareProvider(
+        get_env("CLOUDFLARE_API_KEY"),
+        get_env("CLOUDFLARE_ACCOUNT_ID"),
+        max_total=ON_THIS_DAY_MAX_TOTAL_SECONDS,
+    )
 
-        try:
-            history_search = FallbackSearch(
-                groq,
-                cloudflare_history,
-                fallback_on_empty=True,
-                use_merged=False,
-            )
-            history = on_this_day_event(now.date(), history_search)
-
-            # Qianfan multi-route search first; if no route yields results,
-            # one merged LLM search fallback (OpenRouter first, then Kilo).
-            news_search = FallbackSearch(
-                qianfan_news,
-                openrouter,
-                kilo,
-                fallback_on_empty=True,
-                merged_search_prompt=MERGED_SEARCH_PROMPT,
-            )
-            leads = find_news(news_search, now.date())
-        finally:
-            _close_sessions(
-                [qianfan_news, groq, kilo, openrouter, cloudflare_history]
-            )
-
-        search_stats = _collect_search_stats(
-            qianfan_news, groq, kilo, openrouter, cloudflare_history
+    try:
+        history_search = FallbackSearch(
+            groq,
+            cloudflare_history,
+            fallback_on_empty=True,
+            use_merged=False,
         )
+        history = on_this_day_event(now.date(), history_search)
 
-        # Collect from fixed HTTP sources (sources.json) and merge with
-        # LLM-search leads so both feed the same downstream editorial pipeline.
-        if fixed_sources:
-            source_checks, source_leads = collect(fixed_sources, now.date())
-            checks.extend(source_checks)
-            today_str = now.date().isoformat()
-            seen_urls = {canonical_url(lead["url"]) for lead in leads if lead.get("url")}
-            for lead in source_leads:
-                # Unreadable articles are never eligible for editorial drafting.
-                if lead.get("detail") == "article_unavailable":
-                    continue
-                lead.setdefault("published_on", today_str)
-                lead.setdefault("channel", "web")
-                # Fixed-source leads arrive with detail "listing_summary" from
-                # discover(); model_candidates only accepts article_read /
-                # search_snippet, so promote listing_summary to search_snippet.
-                # article_read (full text fetched) is kept as-is.
-                if lead.get("detail") != "article_read":
-                    lead["detail"] = "search_snippet"
-                url = canonical_url(lead.get("url", ""))
-                if url and url not in seen_urls:
-                    leads.append(lead)
-                    seen_urls.add(url)
+        # Qianfan multi-route search first; if no route yields results,
+        # one merged LLM search fallback (OpenRouter first, then Kilo).
+        news_search = FallbackSearch(
+            qianfan_news,
+            openrouter,
+            kilo,
+            fallback_on_empty=True,
+            merged_search_prompt=MERGED_SEARCH_PROMPT,
+        )
+        leads = find_news(news_search, now.date())
+    finally:
+        _close_sessions([qianfan_news, groq, kilo, openrouter, cloudflare_history])
+
+    search_stats = _collect_search_stats(qianfan_news, groq, kilo, openrouter, cloudflare_history)
+
+    # Collect from fixed HTTP sources (sources.json) and merge with
+    # LLM-search leads so both feed the same downstream editorial pipeline.
+    if fixed_sources:
+        source_checks, source_leads = collect(fixed_sources, now.date())
+        checks.extend(source_checks)
+        today_str = now.date().isoformat()
+        seen_urls = {canonical_url(lead["url"]) for lead in leads if lead.get("url")}
+        for lead in source_leads:
+            # Unreadable articles are never eligible for editorial drafting.
+            if lead.get("detail") == "article_unavailable":
+                continue
+            lead.setdefault("published_on", today_str)
+            lead.setdefault("channel", "web")
+            # Fixed-source leads arrive with detail "listing_summary" from
+            # discover(); model_candidates only accepts article_read /
+            # search_snippet, so promote listing_summary to search_snippet.
+            # article_read (full text fetched) is kept as-is.
+            if lead.get("detail") != "article_read":
+                lead["detail"] = "search_snippet"
+            url = canonical_url(lead.get("url", ""))
+            if url and url not in seen_urls:
+                leads.append(lead)
+                seen_urls.add(url)
 
     leads, skipped = filter_new_leads(leads, seen_stories, now.date())
     return checks, leads, history, search_stats, skipped
 
 
-def _collect_search_stats(
-    qianfan_news, groq, kilo, openrouter, cloudflare_history=None
-):
+def _collect_search_stats(qianfan_news, groq, kilo, openrouter, cloudflare_history=None):
     search_stats = {}
     for provider, label in (
         (qianfan_news, "Qianfan news"),
@@ -270,7 +254,7 @@ def _run_editorial_phase(leads, items, now):
     indices = model_candidates(leads, items)
     candidates = list(indices)
     pool = editorial_pool(leads, indices)
-    drafts, model_status = prepare_drafts(
+    outcome = prepare_drafts(
         leads,
         items,
         now.date(),
@@ -279,7 +263,7 @@ def _run_editorial_phase(leads, items, now):
         openrouter_key=get_env("OPENROUTER_API_KEY"),
         kilo_key=get_env("KILO_API_KEY"),
     )
-    return drafts, model_status, pool, candidates
+    return outcome, pool, candidates
 
 
 def _stage(name: str, func, *args, **kwargs):
@@ -330,12 +314,8 @@ def _search_summary(checks, search_stats) -> str:
         parts.append(detail)
 
     if checks:
-        leads = sum(
-            int(match.group(1))
-            for _, status in checks
-            if (match := re.search(r"(\d+) leads", status))
-        )
-        failed = sum(1 for _, status in checks if status.startswith("Fetch failed"))
+        leads = sum(check.leads for check in checks)
+        failed = sum(1 for check in checks if check.failed)
         summary = f"{len(checks)} feeds, {leads} leads"
         if failed:
             summary += f", {failed} failed"
@@ -343,7 +323,7 @@ def _search_summary(checks, search_stats) -> str:
     return " | ".join(parts) if parts else "no sources"
 
 
-def _editorial_summary(drafts, model_status) -> str:
+def _editorial_summary(drafts, attempts) -> str:
     counts = Counter(draft["provider"] for draft in drafts.values())
     summary = (
         "provider=" + " ".join(f"{name}({count})" for name, count in counts.items())
@@ -351,19 +331,12 @@ def _editorial_summary(drafts, model_status) -> str:
         else "provider=none"
     )
     failures: dict[str, list[str]] = {}
-    for line in model_status.splitlines():
-        line = line.strip()
-        if not line.startswith("- "):
+    for attempt in attempts:
+        if attempt.drafted:
             continue
-        parts = [part.strip() for part in line[2:].split("·")]
-        if len(parts) < 3:
-            continue
-        provider, status = parts[0], parts[2]
-        if status.startswith("Drafted "):
-            continue
-        failures.setdefault(provider, [])
-        if status not in failures[provider]:
-            failures[provider].append(status)
+        failures.setdefault(attempt.provider, [])
+        if attempt.status not in failures[attempt.provider]:
+            failures[attempt.provider].append(attempt.status)
     if failures:
         details = "; ".join(
             f"{provider} ({', '.join(statuses)})" for provider, statuses in failures.items()
@@ -408,10 +381,9 @@ def build_edition(options, now) -> EditionResult:
     )
 
     editorial_started = monotonic()
-    drafts, model_status, pool, candidates = _stage(
-        "Editorial", _run_editorial_phase, leads, items, now
-    )
-    draft_summary = _editorial_summary(drafts, model_status)
+    outcome, pool, candidates = _stage("Editorial", _run_editorial_phase, leads, items, now)
+    drafts, model_status = outcome.drafts, outcome.status
+    draft_summary = _editorial_summary(drafts, outcome.attempts)
     _log_phase(
         "Editorial",
         editorial_started,
@@ -423,9 +395,7 @@ def build_edition(options, now) -> EditionResult:
     if not items and not model_items:
         raise RuntimeError("Editorial drafting produced no stories")
 
-    editorial_failed = bool(
-        len(items) < ISSUE_STORY_TARGET and not model_items and pool
-    )
+    editorial_failed = bool(len(items) < ISSUE_STORY_TARGET and not model_items and pool)
     duplicate_count = skipped_notices + search_repeats
     items.extend(model_items)
     cover_started = monotonic()
@@ -443,9 +413,6 @@ def build_edition(options, now) -> EditionResult:
         article += "\n" + render_history(now.date(), history)
     else:
         problems.append("No historical events were returned for On This Day.")
-
-    if credit := cover_credit(cover):
-        article += f'\n<p style="margin:24px 0 0;color:#52646b;font-size:12px;line-height:1.6">{credit}</p>'
 
     audit = [
         {
@@ -485,7 +452,6 @@ def build_edition(options, now) -> EditionResult:
         model_status=model_status,
         audit=audit,
         out_dir=options.out,
-        redraft=options.redraft,
     )
 
 
@@ -520,7 +486,7 @@ def _write_outputs(edition: EditionResult, now: datetime):
         json.dumps(edition.audit, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
     )
 
-    if not edition.redraft and edition.items and not edition.editorial_failed:
+    if edition.items and not edition.editorial_failed:
         sources = {
             edition.leads[i]["url"]: {
                 "title": edition.leads[i]["title"],
@@ -577,67 +543,11 @@ def _write_outputs(edition: EditionResult, now: datetime):
     )
 
 
-MIN_GRAM_OVERLAP = 8
-
-
-def _reread(candidate):
-    url = public_url(candidate["url"])
-    if not url:
-        return None
-    body = article_body(url)
-    excerpt = candidate["excerpt"]
-    if len(body) < MIN_LEAD_TEXT_LEN or len(grams(body) & grams(excerpt)) < MIN_GRAM_OVERLAP:
-        return None
-    start = max(0, body.find(excerpt[:30]) - 160)
-    return {
-        "title": candidate["title"],
-        "source": candidate["source"],
-        "url": url,
-        "feed": candidate["source"],
-        "channel": candidate["channel"],
-        "text": body[start : start + 2200],
-        "published_on": candidate["date"],
-        "detail": "article_read",
-    }
-
-
-def _replay(path: Path, day):
-    previous = json.loads((path / "edition.json").read_text(encoding="utf-8"))
-    if previous.get("date") != day.isoformat() or previous.get("demo", False):
-        raise ValueError("Redrafting requires a live edition from today.")
-    candidates = json.loads((path / "candidates.json").read_text(encoding="utf-8"))
-    with ThreadPoolExecutor(max_workers=6) as pool:
-        leads = [r for r in pool.map(_reread, candidates[:30]) if r]
-    history = None
-    section = BeautifulSoup(previous["content"], "html.parser").select_one("section.history")
-    if section:
-        stamp = section.select_one("strong")
-        date_match = (
-            re.fullmatch(r"(公元前)?(\d+)年(\d+)月(\d+)日", stamp.get_text()) if stamp else None
-        )
-        if date_match:
-            year = int(date_match[2]) * (-1 if date_match[1] else 1)
-            month, day_of_month = int(date_match[3]), int(date_match[4])
-            if (month, day_of_month) == (day.month, day.day) and year != 0 and year < day.year:
-                history = OnThisDayEvent(
-                    year,
-                    str(stamp.next_sibling).lstrip("，"),
-                )
-    checks = [
-        (
-            "Same-day redraft",
-            f"{len(candidates)} original candidates · {len(leads)} articles reread",
-        )
-    ]
-    return checks, leads, history
-
-
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
         "--date", type=date.fromisoformat, help="Build for the specified date at local midnight"
     )
-    parser.add_argument("--redraft", type=Path, help="Re-read a same-day candidate archive")
     parser.add_argument("--story-history", type=Path, help="Selected stories from prior editions")
     parser.add_argument("--out", type=Path, default=PROJECT_ROOT / "dist")
     options = parser.parse_args()

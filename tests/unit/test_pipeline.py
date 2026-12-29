@@ -9,7 +9,9 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 from gushi.infra.config import CHINA
+from gushi.infra.sources import SourceCheck
 from gushi.pipeline import _editorial_summary, _write_outputs, build_edition
+from gushi.services.editorial import EditorialAttempt, EditorialOutcome
 from gushi.services.on_this_day import OnThisDayEvent
 
 DAY = datetime(2026, 12, 16, 7, 0, tzinfo=CHINA)
@@ -36,13 +38,13 @@ DRAFT = {
 class PipelineOutputTests(unittest.TestCase):
     def test_build_and_write_outputs_happy_path(self):
         with TemporaryDirectory() as directory:
-            options = SimpleNamespace(out=Path(directory), redraft=None, story_history=None)
+            options = SimpleNamespace(out=Path(directory), story_history=None)
             with (
                 patch("gushi.pipeline.load_sources", return_value=[]),
                 patch(
                     "gushi.pipeline._run_search_phase",
                     return_value=(
-                        [("Test feed", "Fetched · 1 links · 1 leads")],
+                        [SourceCheck("Test feed", "Fetched · 1 links · 1 leads", 1, False)],
                         [LEAD],
                         OnThisDayEvent(1978, "中美两国政府发表建交公报"),
                         {"Kilo web": {"calls": 1, "hits": 1, "errors": 0}},
@@ -55,7 +57,7 @@ class PipelineOutputTests(unittest.TestCase):
                 ),
                 patch(
                     "gushi.pipeline.prepare_drafts",
-                    return_value=({0: DRAFT}, "ok"),
+                    return_value=EditorialOutcome({0: DRAFT}, "ok", []),
                 ),
                 patch("gushi.pipeline.build_cover", return_value=None),
             ):
@@ -79,14 +81,17 @@ class PipelineOutputTests(unittest.TestCase):
 class EditorialSummaryTests(unittest.TestCase):
     def test_summary_lists_provider_and_fallback_errors(self):
         drafts = {0: {"provider": "OpenRouter"}}
-        status = (
-            "- Google AI Studio · `gemini-3.8-flash` · HTTP 429 rate limited\n"
-            "- OpenRouter · `openrouter/free` · Drafted 1 stories with source excerpts "
-            "for review · Model used test-model"
-        )
+        attempts = [
+            EditorialAttempt("Google AI Studio", "gemini-3.8-flash", "HTTP 429 rate limited"),
+            EditorialAttempt(
+                "OpenRouter",
+                "openrouter/free",
+                "Drafted 1 stories with source excerpts for review · Model used test-model",
+            ),
+        ]
 
         self.assertEqual(
-            _editorial_summary(drafts, status),
+            _editorial_summary(drafts, attempts),
             "provider=OpenRouter(1) fallback=Google AI Studio (HTTP 429 rate limited)",
         )
 

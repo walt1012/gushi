@@ -8,7 +8,6 @@ from string import Template
 from urllib.parse import urlsplit
 
 from gushi.infra.config import INK, LINK, MASTHEAD, MASTHEAD_FONT, MUTED, RULE, TEXT_FONT
-from gushi.infra.utils import clean
 
 ASSETS = Path(__file__).resolve().parent.parent.parent.parent / "assets"
 
@@ -31,14 +30,6 @@ def _link_text(url):
     if _is_wechat(url):
         return "点击查看原文"
     return escape(url)
-
-
-def cover_credit(cover):
-    original = clean(cover.get("source_url") or "")
-    if not original:
-        return ""
-    url = escape(original, quote=True)
-    return f'封面照片：<br><a class="link" href="{url}">{escape(original)}</a>'
 
 
 def _meta_line(story):
@@ -187,7 +178,6 @@ def preview_html(day, stories, history, cover):
         weekday=f"星期{'一二三四五六日'[day.weekday()]}",
         cover_alt=escape(cover["title"], quote=True),
         cover_focus=cover["focus_y"],
-        cover_credit=cover_credit(cover),
         directory=directory,
         stories="\n".join(sections),
     )
@@ -242,7 +232,6 @@ __all__ = [
     "RULE",
     "issue_date",
     "random_cover",
-    "cover_credit",
     "render_stories",
     "history_date",
     "render_history",

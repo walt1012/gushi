@@ -49,27 +49,6 @@ class SourceLinkTests(unittest.TestCase):
             self.assertNotIn("__biz=abc", html.split("</a>", 1)[1])
 
 
-class CoverCreditTests(unittest.TestCase):
-    def test_credit_only_links_source_and_omits_missing_source(self):
-        credit = render.cover_credit(
-            {
-                "title": "固始街景",
-                "artist": "Unknown",
-                "license": "CC BY-SA 4.0",
-                "license_url": "https://creativecommons.org/licenses/by-sa/4.0/",
-                "source_url": "https://commons.wikimedia.org/wiki/File:x.jpg",
-            }
-        )
-        self.assertIn('href="https://commons.wikimedia.org/wiki/File:x.jpg"', credit)
-        self.assertIn("封面照片：<br>", credit)
-        self.assertIn(
-            ">https://commons.wikimedia.org/wiki/File:x.jpg</a>", credit
-        )
-        self.assertNotIn("Unknown", credit)
-        self.assertNotIn("裁切显示", credit)
-        self.assertEqual(render.cover_credit({"title": "固始街景"}), "")
-
-
 class CoverTests(unittest.TestCase):
     def test_cover_is_randomly_chosen_from_rotation_and_weekly_photos(self):
         rotation = {"file": "covers/a.jpg", "title": "A"}
