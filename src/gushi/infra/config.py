@@ -85,6 +85,7 @@ SOURCE_NAMES = {
     "sina.com.cn": "新浪网",
     "cnr.cn": "央广网",
     "cctv.com": "央视网",
+    "eol.cn": "中国教育在线",
 }
 
 # Generic platform labels that do not identify a real publisher
