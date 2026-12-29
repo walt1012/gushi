@@ -1,4 +1,4 @@
-"""Normalize raw leads into structured records using Cloudflare LLM + Kilo fallback.
+"""Normalize raw leads into structured records using OpenRouter LLM + Kilo fallback.
 
 Incomplete leads are prefetched from their source page, then the batch is
 normalized in a single LLM pass and filtered down to complete records.
@@ -139,9 +139,9 @@ def _merge_results(results: list[dict], leads: list[dict]) -> list[dict]:
 
 
 def normalize_leads(leads: list[dict]) -> tuple[list[dict], str, str]:
-    """Batch-normalize raw leads using Cloudflare LLM, with Kilo fallback.
+    """Batch-normalize raw leads using OpenRouter LLM, with Kilo fallback.
 
-    Tries Cloudflare first; if it fails or returns nothing, tries Kilo.
+    Tries OpenRouter first; if it fails or returns nothing, tries Kilo.
     Incomplete leads (missing any required field after normalization) are
     dropped so they never enter the next pipeline stage.
     """

@@ -386,7 +386,7 @@ def build_edition(options, now) -> EditionResult:
     if not leads:
         raise RuntimeError("No leads available after search phase")
 
-    # Normalize all leads via Cloudflare LLM + Kilo fallback so downstream
+    # Normalize all leads via OpenRouter LLM + Kilo fallback so downstream
     # editorial processing always sees consistent structured records.
     # Any failure here aborts the build (no silent fallback to raw leads).
     before = len(leads)
