@@ -288,8 +288,15 @@ def _stage(name: str, func, *args, **kwargs):
     try:
         return func(*args, **kwargs)
     except Exception as error:
-        logger.exception("%s phase | failed in %.2fs", name, monotonic() - started)
+        logger.exception("%s phase | duration=%.2fs | failed", name, monotonic() - started)
         raise StageFailure(name, error) from error
+
+
+def _log_phase(name: str, started: float, metrics: dict, detail: str = "") -> None:
+    summary = " ".join(f"{key}={value}" for key, value in metrics.items())
+    if detail:
+        summary = f"{summary} | {detail}" if summary else detail
+    logger.info("%s phase | duration=%.2fs | %s", name, monotonic() - started, summary)
 
 
 def _short_error(error: str) -> str:
@@ -372,15 +379,12 @@ def build_edition(options, now) -> EditionResult:
     checks, leads, history, search_stats, search_repeats = _stage(
         "Search", _run_search_phase, options, now, fixed_sources, seen_stories
     )
-    search_elapsed = monotonic() - search_started
     total_hits = sum(s.get("hits", 0) for s in search_stats.values())
     total_errors = sum(s.get("errors", 0) for s in search_stats.values())
-    logger.info(
-        "Search phase | duration=%.2fs leads=%d hits=%d errors=%d | %s",
-        search_elapsed,
-        len(leads),
-        total_hits,
-        total_errors,
+    _log_phase(
+        "Search",
+        search_started,
+        {"leads": len(leads), "hits": total_hits, "errors": total_errors},
         _search_summary(checks, search_stats),
     )
 
@@ -393,15 +397,13 @@ def build_edition(options, now) -> EditionResult:
     before = len(leads)
     normalize_started = monotonic()
     leads, used_provider, normalize_fallback = _stage("Normalize", normalize_leads, leads)
-    normalize_elapsed = monotonic() - normalize_started
     normalize_summary = f"provider={used_provider}"
     if normalize_fallback:
         normalize_summary += f" fallback={normalize_fallback}"
-    logger.info(
-        "Normalize phase | duration=%.2fs leads_in=%d leads_out=%d | %s",
-        normalize_elapsed,
-        before,
-        len(leads),
+    _log_phase(
+        "Normalize",
+        normalize_started,
+        {"leads_in": before, "leads_out": len(leads)},
         normalize_summary,
     )
 
@@ -409,14 +411,11 @@ def build_edition(options, now) -> EditionResult:
     drafts, model_status, pool, candidates = _stage(
         "Editorial", _run_editorial_phase, leads, items, now
     )
-    editorial_elapsed = monotonic() - editorial_started
     draft_summary = _editorial_summary(drafts, model_status)
-    logger.info(
-        "Editorial phase | duration=%.2fs candidates=%d pool=%d story_drafts=%d | %s",
-        editorial_elapsed,
-        len(candidates),
-        len(pool),
-        len(drafts),
+    _log_phase(
+        "Editorial",
+        editorial_started,
+        {"candidates": len(candidates), "pool": len(pool), "story_drafts": len(drafts)},
         draft_summary,
     )
     model_items, selected = draft_stories(leads, drafts, items)
@@ -431,11 +430,11 @@ def build_edition(options, now) -> EditionResult:
     items.extend(model_items)
     cover_started = monotonic()
     cover = _stage("Cover", _run_cover_phase, items, now.date(), options.out)
-    logger.info(
-        "Cover phase | duration=%.2fs file=%s",
-        monotonic() - cover_started,
-        cover["file"],
-    )
+    if cover["file"] == "cover.jpg":
+        cover_source = cover.get("source_url") or "article"
+        _log_phase("Cover", cover_started, {"origin": "article", "source": cover_source})
+    else:
+        _log_phase("Cover", cover_started, {"origin": "catalog", "source": cover["file"]})
     providers = Counter(drafts[i]["provider"] for i in sorted(selected))
     headline = f"{MASTHEAD} · {issue_date(now.date())}"
     article = render_stories(items)
@@ -566,13 +565,15 @@ def _write_outputs(edition: EditionResult, now: datetime):
         encoding="utf-8",
     )
 
-    logger.info(
-        "Export phase | duration=%.2fs date=%s stories=%d candidates=%d leads=%d",
-        monotonic() - output_started,
-        now.date(),
-        len(edition.items),
-        len(edition.candidates),
-        len(edition.leads),
+    _log_phase(
+        "Export",
+        output_started,
+        {
+            "date": now.date(),
+            "stories": len(edition.items),
+            "candidates": len(edition.candidates),
+            "leads": len(edition.leads),
+        },
     )
 
 
