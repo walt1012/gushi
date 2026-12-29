@@ -89,7 +89,7 @@ class BaseProvider:
             if isinstance(content, dict):
                 parsed = content
             elif isinstance(content, str):
-                parsed = json.loads(content)
+                parsed = json.loads(strip_code_fences(content))
             else:
                 return []
         except (json.JSONDecodeError, TypeError):
