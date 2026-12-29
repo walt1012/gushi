@@ -1,8 +1,9 @@
 """Tests for normalization merge behavior."""
 
 import unittest
+from unittest.mock import patch
 
-from gushi.services.normalize import _merge_results
+from gushi.services.normalize import PREFETCH_TEXT_LIMIT, _merge_results, _prepare_leads
 
 
 class NormalizeMergeTests(unittest.TestCase):
@@ -104,6 +105,33 @@ class NormalizeMergeTests(unittest.TestCase):
         self.assertEqual(merged[0]["channel"], "wechat")
         self.assertEqual(merged[0]["host"], "mp.weixin.qq.com")
         self.assertEqual(merged[0]["detail"], "search_snippet")
+
+
+class NormalizePrefetchTests(unittest.TestCase):
+    @patch("gushi.services.normalize.article_page")
+    def test_prefetch_only_incomplete_leads_and_limits_text(self, article_page):
+        body = "正文" * 1500
+        article_page.return_value = (body, {"published_on": "2026-12-20", "site": "Example"})
+        complete = {
+            "url": "https://example.org/complete",
+            "title": "完整",
+            "text": "已有摘要" * 10,
+            "published_on": "2026-12-20",
+            "source": "Example",
+        }
+        incomplete = {
+            "url": "https://example.org/incomplete",
+            "title": "缺字段",
+            "text": "短摘要",
+        }
+
+        prepared = _prepare_leads([complete, incomplete])
+
+        self.assertEqual(article_page.call_count, 1)
+        self.assertEqual(article_page.call_args.args[0], incomplete["url"])
+        self.assertEqual(prepared[1]["text"], body[:PREFETCH_TEXT_LIMIT])
+        self.assertEqual(prepared[1]["published_on"], "2026-12-20")
+        self.assertEqual(prepared[0]["text"], complete["text"])
 
 
 if __name__ == "__main__":
