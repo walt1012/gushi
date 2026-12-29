@@ -7,6 +7,7 @@ import random
 import re
 import tempfile
 import urllib.parse
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -203,9 +204,17 @@ def _candidate_order(candidates: list[dict]):
 
 
 def _collect_candidates() -> list[dict]:
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        commons_results = list(
+            pool.map(lambda term: search_commons(term, limit=15), SEARCH_TERMS)
+        )
+        openverse_results = list(
+            pool.map(lambda term: search_openverse(term, limit=12), SEARCH_TERMS)
+        )
+
     candidates: list[dict] = []
-    for term in SEARCH_TERMS:
-        for raw in search_commons(term, limit=15):
+    for term, commons, openverse in zip(SEARCH_TERMS, commons_results, openverse_results):
+        for raw in commons:
             title = raw.get("title", "").replace("File:", "")
             if title and _is_image_title(title):
                 candidates.append(
@@ -217,7 +226,7 @@ def _collect_candidates() -> list[dict]:
                         "title": title,
                     }
                 )
-        for raw in search_openverse(term, limit=12):
+        for raw in openverse:
             url = raw.get("url") or raw.get("thumbnail")
             image_id = raw.get("id") or raw.get("title")
             if not url or not image_id:
