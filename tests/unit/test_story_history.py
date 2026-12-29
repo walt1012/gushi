@@ -10,7 +10,7 @@ from zipfile import ZipFile
 
 from gushi.infra.utils import canonical_url
 from gushi.models.leads import model_candidates
-from gushi.services.editorial import prepare_drafts
+from gushi.models.story_index import filter_new_leads
 from gushi.services.story_history import FILENAME, StoryIndex, previous, restore
 
 DAY = date(2026, 12, 16)
@@ -54,8 +54,9 @@ class StoryTests(unittest.TestCase):
             report("Reprint", "https://example.org/3", "据当地媒体报道，" + BODY),
             report("Another article", "https://example.org/news?id=8", other),
         ]
-        self.assertEqual(model_candidates(rows, [], index), [3])
-        self.assertEqual(set(index.excluded), {0, 1, 2})
+        kept, skipped = filter_new_leads(rows, index, DAY)
+        self.assertEqual(skipped, 3)
+        self.assertEqual(model_candidates(kept, []), [0])
         self.assertIsNone(index.match(ROW["url"], ROW["title"], BODY, cancelled=True))
         self.assertEqual(
             canonical_url("https://mp.weixin.qq.com/s/abc?scene=10"),
@@ -70,36 +71,8 @@ class StoryTests(unittest.TestCase):
         title = "固始县水利局政府采购意向"
         index = StoryIndex([{**ROW, "title": title, "excerpt": "供水管网"}])
         self.assertIsNone(index.match("https://example.org/new", title, "渡槽维修"))
-        records = [{**ROW, "day": str(DAY - timedelta(days=n))} for n in [0, 1, 30, 31]]
+        records = [{**ROW, "day": str(DAY - timedelta(days=n))} for n in [0, 1, 14, 15]]
         self.assertEqual(previous(records, DAY), records[1:3])
-
-    @patch("gushi.services.editorial_client.drafts_from_chat")
-    def test_repeat_after_editing_and_reserve(self, chat):
-        rows = [report(str(i), f"https://example.org/{i}", "Candidate " * 10) for i in range(2)]
-        chat.return_value = (
-            {
-                0: {"headline": ROW["headline"], "paragraphs": ["Rewritten"]},
-                1: {"headline": "Fresh", "paragraphs": ["Original"]},
-            },
-            "ok",
-        )
-        index = StoryIndex([ROW])
-        drafts, _ = prepare_drafts(
-            rows,
-            [],
-            DAY,
-            [0, 1],
-            gemini_key="test",
-            openrouter_key="",
-            kilo_key="",
-            seen_stories=index,
-        )
-        self.assertEqual(list(drafts), [1])
-        self.assertEqual(index.excluded, {0: ROW["day"]})
-        payload = chat.call_args.args[3]
-        self.assertIn(
-            ROW["headline"], json.loads(payload["messages"][1]["content"])["already_covered"]
-        )
 
     @patch.dict("os.environ", {"GITHUB_REPOSITORY": "example/news"})
     @patch("gushi.services.story_history.subprocess.check_output")

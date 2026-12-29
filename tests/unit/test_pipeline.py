@@ -46,6 +46,7 @@ class PipelineOutputTests(unittest.TestCase):
                         [LEAD],
                         OnThisDayEvent(1978, "中美两国政府发表建交公报"),
                         {"Kilo web": {"calls": 1, "hits": 1, "errors": 0}},
+                        0,
                     ),
                 ),
                 patch(

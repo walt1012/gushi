@@ -15,7 +15,7 @@ from gushi.infra.providers import (
     OPENROUTER_ENDPOINT,
     OPENROUTER_MODEL,
 )
-from gushi.infra.utils import clean, get_env, story_title_key
+from gushi.infra.utils import get_env, story_title_key
 from gushi.models.leads import candidate_text
 from gushi.models.notices import Notice
 from gushi.models.story_index import StoryIndex
@@ -40,8 +40,6 @@ EDITORIAL_INSTRUCTION_PROMPT = (
 )
 
 EDITORIAL_BODY_LIMIT = 2000
-EDITORIAL_COVERED_LIMIT = 100
-EDITORIAL_COVERED_HEADLINE_LIMIT = 120
 
 
 def _editorial_provider_order() -> list[str]:
@@ -63,16 +61,6 @@ def editorial_models(gemini_key: str, openrouter_key: str, kilo_key: str):
             continue
         key, endpoint, model = entry
         yield name, endpoint, key, model
-
-
-def _covered_headlines(seen_stories: StoryIndex | None) -> list[str]:
-    if not seen_stories:
-        return []
-    unique = dict.fromkeys(
-        clean(headline)[:EDITORIAL_COVERED_HEADLINE_LIMIT]
-        for headline in seen_stories.headlines
-    )
-    return list(unique)[-EDITORIAL_COVERED_LIMIT:]
 
 
 def _build_batch(
@@ -155,7 +143,6 @@ def prepare_drafts(
     gemini_key: str,
     openrouter_key: str,
     kilo_key: str,
-    seen_stories: StoryIndex | None = None,
 ) -> tuple[dict[int, dict], str]:
     remaining = ISSUE_STORY_TARGET - len(confirmed)
     batch = _build_batch(leads, indices, remaining)
@@ -177,7 +164,6 @@ def prepare_drafts(
     titles = {story_title_key(item.title) for item in confirmed}
     needed = min(remaining, len(batch))
     repeated: set[int] = set()
-    excluded: dict[int, str] = seen_stories.excluded if seen_stories else {}
     accepted_index = StoryIndex()
 
     def accept_draft(index: int, draft: dict, provider: str, model: str) -> bool:
@@ -186,14 +172,7 @@ def prepare_drafts(
             return False
         row = leads[index]
         copy = " ".join(draft["paragraphs"])
-        if seen_stories:
-            day_seen = seen_stories.match(row["url"], draft["headline"], copy, today=day)
-            if day_seen:
-                excluded[index] = day_seen
-                repeated.add(index)
-                return False
         if accepted_index.match(row["url"], draft["headline"], copy):
-            excluded[index] = str(day)
             repeated.add(index)
             return False
         accepted_index.add(
@@ -220,16 +199,7 @@ def prepare_drafts(
             break
         prompt = _build_instruction(day, needed)
         data = [{**row, "body": row["body"][:EDITORIAL_BODY_LIMIT]} for row in pending.values()]
-        covered = _covered_headlines(seen_stories)
-        if covered:
-            prompt_batch = (
-                prompt
-                + " Skip events in already_covered, including other outlets and rewritten headlines. "
-                + "A follow-up needs a specific new outcome. Use only the candidates as sources."
-            )
-            data = {"already_covered": covered, "candidates": data}
-        else:
-            prompt_batch = prompt
+        prompt_batch = prompt
         provider_request = dict(request)
         if endpoint != GEMINI_ENDPOINT:
             provider_request.pop("response_format", None)

@@ -46,6 +46,7 @@ from gushi.infra.utils.logging import get_logger
 from gushi.infra.utils.wechat import wake_proxy
 from gushi.models.leads import candidate_text, editorial_pool, model_candidates
 from gushi.models.notices import confirmed_notices
+from gushi.models.story_index import filter_new_leads
 from gushi.services.editorial import draft_stories, prepare_drafts
 from gushi.services.fallback_search import FallbackSearch
 from gushi.services.fetch import article_body
@@ -98,9 +99,7 @@ class EditionResult:
     redraft: Path | None = None
 
 
-def review_text(
-    checks, leads, problems, model_status, story_drafts, selected, candidates, excluded
-):
+def review_text(checks, leads, problems, model_status, story_drafts, selected, candidates):
     lines = ["# 采集与核对", "", model_status, "", "## 栏目状态", ""]
     for name, status in checks:
         lines.extend([f"{name} · {status}", ""])
@@ -121,8 +120,6 @@ def review_text(
         if published := lead.get("published_on"):
             parts.append(published)
         parts.append(LEAD_DETAIL_LABELS.get(lead["detail"], lead["detail"]))
-        if index in excluded:
-            parts.append(f"与 {excluded[index]} 入选新闻重复，已跳过")
         if index in candidates:
             parts.append("已进入候选池")
         if index in selected:
@@ -164,7 +161,7 @@ def _close_sessions(providers):
             p.session.close()
 
 
-def _run_search_phase(options, now, fixed_sources):
+def _run_search_phase(options, now, fixed_sources, seen_stories=None):
     checks, leads = [], []
     history = DEMO_ON_THIS_DAY
     search_stats = {}
@@ -240,7 +237,8 @@ def _run_search_phase(options, now, fixed_sources):
                     leads.append(lead)
                     seen_urls.add(url)
 
-    return checks, leads, history, search_stats
+    leads, skipped = filter_new_leads(leads, seen_stories, now.date())
+    return checks, leads, history, search_stats, skipped
 
 
 def _collect_search_stats(
@@ -264,8 +262,8 @@ def _collect_search_stats(
     return search_stats
 
 
-def _run_editorial_phase(leads, items, now, seen_stories):
-    indices = model_candidates(leads, items, seen_stories, today=now.date())
+def _run_editorial_phase(leads, items, now):
+    indices = model_candidates(leads, items)
     candidates = list(indices)
     pool = editorial_pool(leads, indices)
     drafts, model_status = prepare_drafts(
@@ -273,7 +271,6 @@ def _run_editorial_phase(leads, items, now, seen_stories):
         items,
         now.date(),
         pool,
-        seen_stories=seen_stories,
         gemini_key=get_env("GEMINI_API_KEY"),
         openrouter_key=get_env("OPENROUTER_API_KEY"),
         kilo_key=get_env("KILO_API_KEY"),
@@ -368,8 +365,8 @@ def build_edition(options, now) -> EditionResult:
     fixed_sources = load_sources()
     items, problems, seen_stories, prior, skipped_notices, records = _load_confirmed(options, now)
     search_started = monotonic()
-    checks, leads, history, search_stats = _stage(
-        "Search", _run_search_phase, options, now, fixed_sources
+    checks, leads, history, search_stats, search_repeats = _stage(
+        "Search", _run_search_phase, options, now, fixed_sources, seen_stories
     )
     search_elapsed = monotonic() - search_started
     total_hits = sum(s.get("hits", 0) for s in search_stats.values())
@@ -406,7 +403,7 @@ def build_edition(options, now) -> EditionResult:
 
     editorial_started = monotonic()
     drafts, model_status, pool, candidates = _stage(
-        "Editorial", _run_editorial_phase, leads, items, now, seen_stories
+        "Editorial", _run_editorial_phase, leads, items, now
     )
     editorial_elapsed = monotonic() - editorial_started
     draft_summary = _editorial_summary(drafts, model_status)
@@ -426,11 +423,9 @@ def build_edition(options, now) -> EditionResult:
         raise RuntimeError("Editorial drafting produced no stories")
 
     editorial_failed = bool(
-        len(items) < ISSUE_STORY_TARGET
-        and not model_items
-        and any(i not in seen_stories.excluded for i in pool)
+        len(items) < ISSUE_STORY_TARGET and not model_items and pool
     )
-    duplicate_count = skipped_notices + len(seen_stories.excluded)
+    duplicate_count = skipped_notices + search_repeats
     items.extend(model_items)
     providers = Counter(drafts[i]["provider"] for i in sorted(selected))
     headline = f"{MASTHEAD} · {issue_date(now.date())}"
@@ -511,7 +506,6 @@ def _write_outputs(edition: EditionResult, now: datetime):
             edition.story_drafts,
             edition.selected,
             edition.candidates,
-            edition.seen_stories.excluded,
         ),
         encoding="utf-8",
     )

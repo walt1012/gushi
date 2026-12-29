@@ -8,13 +8,30 @@ from gushi.infra.config import MIN_PASSAGE_WORDS
 from gushi.infra.utils import canonical_url, grams, normalized, title_key
 
 
+def filter_new_leads(leads: list[dict], seen_stories: "StoryIndex | None", day: date):
+    if seen_stories is None:
+        return leads, 0
+    kept = []
+    skipped = 0
+    for lead in leads:
+        if seen_stories.match(
+            lead.get("url", ""),
+            lead.get("title", ""),
+            lead.get("text", ""),
+            today=day,
+        ):
+            skipped += 1
+            continue
+        kept.append(lead)
+    return kept, skipped
+
+
 class StoryIndex:
     def __init__(self, records: Iterable[dict[str, Any]] = ()) -> None:
         self.urls: dict[tuple[str, bool], str] = {}
         self.titles: dict[tuple[str, bool], str] = {}
         self.passages: list[tuple[set[str], bool, str]] = []
         self.headlines: list[str] = []
-        self.excluded: dict[int, str] = {}
         # Inverted index: gram -> list of passage indices for fast matching.
         self._gram_index: dict[str, list[int]] = {}
         for row in records:

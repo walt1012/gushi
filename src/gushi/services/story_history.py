@@ -152,6 +152,8 @@ def restore(day: date, branch: str) -> list[dict]:
             created = datetime.fromisoformat(run["createdAt"]).astimezone(CHINA)
         except (ValueError, KeyError, TypeError):
             continue
+        if created.date() >= day:
+            continue
         date_str = str(created.date())
         if date_str in by_date:
             continue
