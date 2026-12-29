@@ -282,21 +282,36 @@ def _stage(name: str, func, *args, **kwargs):
         raise StageFailure(name, error) from error
 
 
+def _short_error(error: str) -> str:
+    first = error.split("|", 1)[0].strip()
+    return re.sub(r"^attempt \d+/\d+:\s*", "", first)
+
+
 def _search_summary(checks, search_stats) -> str:
-    grouped: dict[str, list[str]] = {}
+    grouped: dict[str, list[tuple[str, dict]]] = {}
     for label, stats in search_stats.items():
         provider, _, channel = label.rpartition(" ")
         if not provider:
             provider, channel = label, ""
-        detail = (
-            f"{channel + ': ' if channel else ''}"
-            f"calls={stats.get('calls', 0)} hits={stats.get('hits', 0)} "
-            f"errors={stats.get('errors', 0)}"
+        grouped.setdefault(provider, []).append((channel, stats))
+
+    parts = []
+    for provider, entries in grouped.items():
+        hits = sum(stats.get("hits", 0) for _, stats in entries)
+        errors = sum(stats.get("errors", 0) for _, stats in entries)
+        channels = " ".join(
+            f"{channel}={stats.get('hits', 0)}" for channel, stats in entries if channel
         )
-        if error := stats.get("error"):
-            detail += f" error={error}"
-        grouped.setdefault(provider, []).append(detail)
-    parts = [f"{provider}({'; '.join(entries)})" for provider, entries in grouped.items()]
+        detail = f"{provider}={hits}"
+        if channels:
+            detail += f" ({channels})"
+        if errors:
+            detail += f" errors={errors}"
+            error = next((stats["error"] for _, stats in entries if stats.get("error")), "")
+            if error:
+                detail += f" ({_short_error(error)})"
+        parts.append(detail)
+
     if checks:
         leads = sum(
             int(match.group(1))
@@ -307,7 +322,7 @@ def _search_summary(checks, search_stats) -> str:
         summary = f"{len(checks)} feeds, {leads} leads"
         if failed:
             summary += f", {failed} failed"
-        parts.append(f"Sources({summary})")
+        parts.append(f"Sources={summary}")
     return " | ".join(parts) if parts else "no sources"
 
 

@@ -76,7 +76,11 @@ def _send_draft_request(
         return None, f"Request failed: {type(error).__name__}"
     should_continue, error = check_response_status(response, limiter.record)
     if not should_continue:
-        return None, error
+        detail = error or "HTTP error"
+        body = (getattr(response, "text", "") or "").strip()
+        if body and getattr(response, "status_code", 0) != 429:
+            detail += f" ({body[:200]})"
+        return None, detail
     return response, ""
 
 

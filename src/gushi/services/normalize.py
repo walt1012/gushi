@@ -51,7 +51,7 @@ def _enrich_lead(lead: dict) -> dict:
         return dict(lead)
     body, metadata = article_page(lead["url"])
     enriched = dict(lead)
-    if body and len(body[:PREFETCH_TEXT_LIMIT]) > len(enriched.get("text") or ""):
+    if body and not enriched.get("text"):
         enriched["text"] = body[:PREFETCH_TEXT_LIMIT]
         enriched["detail"] = "article_read"
     if not enriched.get("published_on") and metadata.get("published_on"):

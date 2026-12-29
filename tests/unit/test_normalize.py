@@ -124,13 +124,20 @@ class NormalizePrefetchTests(unittest.TestCase):
             "title": "缺字段",
             "text": "短摘要",
         }
+        missing_text = {
+            "url": "https://example.org/missing-text",
+            "title": "缺正文",
+            "published_on": "2026-12-20",
+            "source": "Example",
+        }
 
-        prepared = _prepare_leads([complete, incomplete])
+        prepared = _prepare_leads([complete, incomplete, missing_text])
 
-        self.assertEqual(article_page.call_count, 1)
-        self.assertEqual(article_page.call_args.args[0], incomplete["url"])
-        self.assertEqual(prepared[1]["text"], body[:PREFETCH_TEXT_LIMIT])
+        self.assertEqual(article_page.call_count, 2)
+        self.assertEqual(article_page.call_args_list[0].args[0], incomplete["url"])
+        self.assertEqual(prepared[1]["text"], "短摘要")
         self.assertEqual(prepared[1]["published_on"], "2026-12-20")
+        self.assertEqual(prepared[2]["text"], body[:PREFETCH_TEXT_LIMIT])
         self.assertEqual(prepared[0]["text"], complete["text"])
 
 
