@@ -230,9 +230,6 @@ def draft_stories(
     leads: list[dict],
     drafts: dict[int, dict],
     confirmed: list[Notice],
-    *,
-    seen_stories: StoryIndex | None = None,
-    day: Any = None,
 ) -> tuple[list[Notice], set[int]]:
     items = []
     selected = set()
@@ -256,15 +253,4 @@ def draft_stories(
         titles.add(title)
         items.append(item)
         selected.add(index)
-        if seen_stories is not None and day is not None:
-            seen_stories.add(
-                {
-                    "day": str(day),
-                    "url": lead["url"],
-                    "headline": draft["headline"],
-                    "title": lead["title"],
-                    "copy": " ".join(draft["paragraphs"]),
-                    "excerpt": candidate_text(lead)[:350],
-                }
-            )
     return items, selected

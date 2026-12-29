@@ -1,7 +1,6 @@
 """Lead data model and candidate selection."""
 
 from collections import Counter, defaultdict
-from datetime import date
 from itertools import zip_longest
 from typing import Any
 
@@ -16,7 +15,6 @@ from gushi.infra.config import (
 )
 from gushi.infra.utils import canonical_url, grams
 from gushi.infra.utils import title_key as story_title_key
-from gushi.models.story_index import StoryIndex
 
 
 def candidate_text(lead: dict) -> str:
@@ -29,8 +27,6 @@ def candidate_text(lead: dict) -> str:
 def model_candidates(
     leads: list[dict],
     confirmed: list[Any],
-    seen_stories: StoryIndex | None = None,
-    today: date | None = None,
 ) -> list[int]:
     """Select candidate indices for editorial review."""
     published_urls = {canonical_url(item.url) for item in confirmed}
@@ -46,11 +42,6 @@ def model_candidates(
         ):
             continue
         text = candidate_text(lead)
-        if seen_stories and (
-            day := seen_stories.match(lead["url"], lead["title"], text, today=today)
-        ):
-            seen_stories.excluded[index] = day
-            continue
         title = story_title_key(lead["title"])
         if text != lead["text"]:
             title += story_title_key(text[:55])

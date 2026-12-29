@@ -92,7 +92,6 @@ class EditionResult:
     records: list
     prior: list
     skipped_notices: int
-    seen_stories: StoryIndex
     model_status: str
     audit: list
     out_dir: Path
@@ -149,7 +148,6 @@ def _load_confirmed(options, now):
             skipped_notices += 1
             continue
         items.append(item)
-        seen_stories.add(record(now.date(), item))
         if len(items) == ISSUE_STORY_TARGET:
             break
     return items, problems, seen_stories, prior, skipped_notices, records
@@ -415,9 +413,7 @@ def build_edition(options, now) -> EditionResult:
         len(drafts),
         draft_summary,
     )
-    model_items, selected = draft_stories(
-        leads, drafts, items, seen_stories=seen_stories, day=now.date()
-    )
+    model_items, selected = draft_stories(leads, drafts, items)
 
     if not items and not model_items:
         raise RuntimeError("Editorial drafting produced no stories")
@@ -475,7 +471,6 @@ def build_edition(options, now) -> EditionResult:
         records=records,
         prior=prior,
         skipped_notices=skipped_notices,
-        seen_stories=seen_stories,
         model_status=model_status,
         audit=audit,
         out_dir=options.out,
