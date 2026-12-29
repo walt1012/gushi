@@ -35,7 +35,10 @@ def _random_cover() -> Path:
     return random.choice(covers)
 
 
-def _cover_for(edition: dict) -> Path:
+def _cover_for(edition: dict, edition_path: Path) -> Path:
+    local_cover = edition_path.parent / "cover.jpg"
+    if local_cover.is_file():
+        return local_cover
     cover = edition.get("cover")
     if isinstance(cover, str) and cover:
         path = ASSETS_DIR / cover
@@ -82,7 +85,7 @@ def create_draft(
     if not healthy:
         raise RuntimeError("Proxy health check failed after 3 attempts")
 
-    cover_media_id = client.upload_media(str(_cover_for(edition)))
+    cover_media_id = client.upload_media(str(_cover_for(edition, path)))
     if not cover_media_id:
         raise RuntimeError("Cover upload did not return a media_id")
 

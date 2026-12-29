@@ -261,9 +261,9 @@ def _collect_search_stats(
     return search_stats
 
 
-def _run_cover_phase(items, day):
+def _run_cover_phase(items, day, out_dir):
     urls = [item.url for item in items if getattr(item, "url", "")]
-    return build_cover(urls, day) or random_cover()
+    return build_cover(urls, day, out_dir) or random_cover()
 
 
 def _run_editorial_phase(leads, items, now):
@@ -430,7 +430,7 @@ def build_edition(options, now) -> EditionResult:
     duplicate_count = skipped_notices + search_repeats
     items.extend(model_items)
     cover_started = monotonic()
-    cover = _stage("Cover", _run_cover_phase, items, now.date())
+    cover = _stage("Cover", _run_cover_phase, items, now.date(), options.out)
     logger.info(
         "Cover phase | duration=%.2fs file=%s",
         monotonic() - cover_started,
@@ -497,7 +497,7 @@ def _write_outputs(edition: EditionResult, now: datetime):
     out_dir.mkdir(parents=True, exist_ok=True)
 
     cover_file = PROJECT_ROOT / "assets" / edition.cover["file"]
-    if cover_file.exists():
+    if cover_file.exists() and cover_file.resolve() != (out_dir / "cover.jpg").resolve():
         shutil.copyfile(cover_file, out_dir / "cover.jpg")
 
     (out_dir / "wechat.html").write_text(wechat_html(now.date(), edition.article), encoding="utf-8")
