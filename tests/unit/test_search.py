@@ -5,6 +5,7 @@ from datetime import date
 from unittest.mock import Mock, patch
 
 from gushi.infra.providers import CloudflareProvider, GroqProvider
+from gushi.infra.providers.base import BaseProvider
 from gushi.services.fallback_search import FallbackSearch
 from gushi.services.news_discovery import find_news, news_queries
 
@@ -186,6 +187,19 @@ class SearchTests(unittest.TestCase):
 
         self.assertEqual(search.merged_calls, 1)
         self.assertEqual([row["url"] for row in rows], [ROW["url"]])
+
+
+class HistoryParsingTests(unittest.TestCase):
+    def test_accepts_markdown_fenced_history_json(self):
+        provider = BaseProvider("key")
+        try:
+            rows = provider._parse_history_results(
+                '```json\n[{"year": 1949, "event": "重要事件"}]\n```'
+            )
+        finally:
+            provider.session.close()
+
+        self.assertEqual(rows, [{"year": 1949, "event": "重要事件"}])
 
 
 class CloudflareProviderTests(unittest.TestCase):
