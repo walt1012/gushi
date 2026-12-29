@@ -3,6 +3,7 @@
 import os
 import random
 import tempfile
+from concurrent.futures import ThreadPoolExecutor
 from datetime import date
 from pathlib import Path
 
@@ -106,13 +107,22 @@ def _download_cover(image_url: str, dest: Path) -> bool:
         return False
 
 
+def _story_images(story_url: str) -> tuple[str, list[str]]:
+    _, metadata = article_page(story_url)
+    return story_url, list(metadata.get("images", []))
+
+
 def build_cover(story_urls: list[str], day: date, dest_dir: Path) -> dict | None:
     """Fetch candidate images from story URLs and save one directly as cover.jpg."""
     image_sources: dict[str, str] = {}
     image_urls: list[str] = []
-    for story_url in story_urls:
-        _, metadata = article_page(story_url)
-        for image_url in metadata.get("images", []):
+    if story_urls:
+        with ThreadPoolExecutor(max_workers=min(6, len(story_urls))) as pool:
+            story_results = list(pool.map(_story_images, story_urls))
+    else:
+        story_results = []
+    for story_url, images in story_results:
+        for image_url in images:
             if image_url not in image_sources:
                 image_sources[image_url] = story_url
                 image_urls.append(image_url)
