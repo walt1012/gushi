@@ -24,6 +24,7 @@ from gushi.infra.config import (
     SEARCH_MAX_TOTAL_SECONDS,
 )
 from gushi.infra.providers import (
+    CloudflareProvider,
     GroqProvider,
     KiloProvider,
     OpenRouterProvider,
@@ -184,10 +185,16 @@ def _run_search_phase(options, now, fixed_sources):
         history_kilo = KiloProvider(
             get_env("KILO_API_KEY"), max_total=ON_THIS_DAY_MAX_TOTAL_SECONDS
         )
+        cloudflare_history = CloudflareProvider(
+            get_env("CLOUDFLARE_API_KEY"),
+            get_env("CLOUDFLARE_ACCOUNT_ID"),
+            max_total=ON_THIS_DAY_MAX_TOTAL_SECONDS,
+        )
 
         try:
             history_search = FallbackSearch(
                 groq,
+                cloudflare_history,
                 history_kilo,
                 fallback_on_empty=True,
                 use_merged=False,
@@ -205,9 +212,13 @@ def _run_search_phase(options, now, fixed_sources):
             )
             leads = find_news(news_search, now.date())
         finally:
-            _close_sessions([qianfan_news, groq, kilo, openrouter, history_kilo])
+            _close_sessions(
+                [qianfan_news, groq, kilo, openrouter, history_kilo, cloudflare_history]
+            )
 
-        search_stats = _collect_search_stats(qianfan_news, groq, kilo, openrouter, history_kilo)
+        search_stats = _collect_search_stats(
+            qianfan_news, groq, kilo, openrouter, history_kilo, cloudflare_history
+        )
 
         # Collect from fixed HTTP sources (sources.json) and merge with
         # LLM-search leads so both feed the same downstream editorial pipeline.
@@ -236,7 +247,9 @@ def _run_search_phase(options, now, fixed_sources):
     return checks, leads, history, search_stats
 
 
-def _collect_search_stats(qianfan_news, groq, kilo, openrouter, history_kilo=None):
+def _collect_search_stats(
+    qianfan_news, groq, kilo, openrouter, history_kilo=None, cloudflare_history=None
+):
     search_stats = {}
     for provider, label in (
         (qianfan_news, "Qianfan news"),
@@ -244,6 +257,7 @@ def _collect_search_stats(qianfan_news, groq, kilo, openrouter, history_kilo=Non
         (kilo, "Kilo"),
         (openrouter, "OpenRouter"),
         (history_kilo, "Kilo history"),
+        (cloudflare_history, "Cloudflare history"),
     ):
         if provider is None:
             continue

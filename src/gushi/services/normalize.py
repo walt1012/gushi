@@ -8,7 +8,7 @@ import json
 from concurrent.futures import ThreadPoolExecutor
 
 from gushi.infra.config import NORMALIZE_MAX_TOTAL_SECONDS
-from gushi.infra.providers import CloudflareProvider, KiloProvider
+from gushi.infra.providers import KiloProvider, OpenRouterProvider
 from gushi.infra.utils import canonical_url, normalize_lead_source
 from gushi.infra.utils.env import get_env
 from gushi.services.fetch import article_page
@@ -51,7 +51,7 @@ def _enrich_lead(lead: dict) -> dict:
         return dict(lead)
     body, metadata = article_page(lead["url"])
     enriched = dict(lead)
-    if body and not enriched.get("text"):
+    if body and len(body[:PREFETCH_TEXT_LIMIT]) > len(enriched.get("text") or ""):
         enriched["text"] = body[:PREFETCH_TEXT_LIMIT]
         enriched["detail"] = "article_read"
     if not enriched.get("published_on") and metadata.get("published_on"):
@@ -74,10 +74,9 @@ def _prepare_leads(leads: list[dict]) -> list[dict]:
 def _build_providers() -> list[tuple[str, object]]:
     return [
         (
-            "Cloudflare",
-            CloudflareProvider(
-                get_env("CLOUDFLARE_API_KEY"),
-                get_env("CLOUDFLARE_ACCOUNT_ID"),
+            "OpenRouter",
+            OpenRouterProvider(
+                get_env("OPENROUTER_API_KEY"),
                 max_total=NORMALIZE_MAX_TOTAL_SECONDS,
             ),
         ),

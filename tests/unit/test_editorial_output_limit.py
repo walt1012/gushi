@@ -37,9 +37,9 @@ class EditorialOutputLimitTests(unittest.TestCase):
         self.assertEqual(
             requests,
             [
-                (GEMINI_ENDPOINT, 8192),
-                (OPENROUTER_ENDPOINT, 8192),
-                (KILO_ENDPOINT, 8192),
+                (GEMINI_ENDPOINT, 40000),
+                (OPENROUTER_ENDPOINT, 40000),
+                (KILO_ENDPOINT, 40000),
             ],
         )
 
