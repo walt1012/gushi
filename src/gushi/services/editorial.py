@@ -65,6 +65,16 @@ def editorial_models(gemini_key: str, openrouter_key: str, kilo_key: str):
         yield name, endpoint, key, model
 
 
+def _covered_headlines(seen_stories: StoryIndex | None) -> list[str]:
+    if not seen_stories:
+        return []
+    unique = dict.fromkeys(
+        clean(headline)[:EDITORIAL_COVERED_HEADLINE_LIMIT]
+        for headline in seen_stories.headlines
+    )
+    return list(unique)[-EDITORIAL_COVERED_LIMIT:]
+
+
 def _build_batch(
     leads: list[dict],
     indices: list[int],
@@ -210,16 +220,13 @@ def prepare_drafts(
             break
         prompt = _build_instruction(day, needed)
         data = [{**row, "body": row["body"][:EDITORIAL_BODY_LIMIT]} for row in pending.values()]
-        if seen_stories and seen_stories.headlines:
+        covered = _covered_headlines(seen_stories)
+        if covered:
             prompt_batch = (
                 prompt
                 + " Skip events in already_covered, including other outlets and rewritten headlines. "
                 + "A follow-up needs a specific new outcome. Use only the candidates as sources."
             )
-            covered = [
-                clean(headline)[:EDITORIAL_COVERED_HEADLINE_LIMIT]
-                for headline in dict.fromkeys(seen_stories.headlines)
-            ][-EDITORIAL_COVERED_LIMIT:]
             data = {"already_covered": covered, "candidates": data}
         else:
             prompt_batch = prompt

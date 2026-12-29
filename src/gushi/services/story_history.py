@@ -18,6 +18,20 @@ FILENAME = "story-history.json"
 MAX_ARTIFACT_BYTES = 50 * 1024 * 1024
 
 
+def _dedupe_rows(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    seen: set[tuple[Any, Any]] = set()
+    result = []
+    for row in rows:
+        if not isinstance(row, dict):
+            continue
+        key = (row.get("day"), row.get("url"))
+        if key in seen:
+            continue
+        seen.add(key)
+        result.append(row)
+    return result
+
+
 def previous(records: list[dict[str, Any]], day: Any) -> list[dict[str, Any]]:
     result = []
     for r in records:
@@ -28,7 +42,7 @@ def previous(records: list[dict[str, Any]], day: Any) -> list[dict[str, Any]]:
             continue
         if day - timedelta(days=STORY_HISTORY_WINDOW_DAYS) <= day_value < day:
             result.append(r)
-    return result
+    return _dedupe_rows(result)
 
 
 def record(day: Any, item: Any, source: dict[str, Any] | None = None) -> dict[str, Any]:
@@ -192,18 +206,7 @@ def restore(day: date, branch: str) -> list[dict]:
             ):
                 continue
 
-    seen: set[tuple[Any, Any]] = set()
-    rows: list[dict[str, Any]] = []
-    for day_rows in by_date.values():
-        for row in day_rows:
-            if not isinstance(row, dict):
-                continue
-            key = (row.get("day"), row.get("url"))
-            if key in seen:
-                continue
-            seen.add(key)
-            rows.append(row)
-    return rows
+    return _dedupe_rows([row for day_rows in by_date.values() for row in day_rows])
 
 
 def write_history_file(path: Path, rows: list[dict]) -> None:
