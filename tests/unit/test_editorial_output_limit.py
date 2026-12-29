@@ -42,6 +42,12 @@ class EditorialOutputLimitTests(unittest.TestCase):
                 (KILO_ENDPOINT, 40000),
             ],
         )
+        payloads = {
+            call.args[1]: call.args[3] for call in drafts_from_chat.call_args_list
+        }
+        self.assertIn("response_format", payloads[GEMINI_ENDPOINT])
+        self.assertNotIn("response_format", payloads[OPENROUTER_ENDPOINT])
+        self.assertNotIn("response_format", payloads[KILO_ENDPOINT])
 
 
 if __name__ == "__main__":
