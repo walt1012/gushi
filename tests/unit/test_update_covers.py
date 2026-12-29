@@ -30,6 +30,18 @@ class UpdateCoversTests(unittest.TestCase):
         covers_json.write_text(json.dumps(catalog), encoding="utf-8")
         return assets, covers, covers_json, catalog
 
+    @patch.object(update_covers.requests, "get")
+    def test_commons_search_does_not_use_unsupported_sort_param(self, get):
+        get.return_value.raise_for_status.return_value = None
+        get.return_value.json.return_value = {
+            "query": {"search": [{"title": "File:Gushi.jpg", "pageid": 1}]}
+        }
+
+        results = update_covers.search_commons("固始")
+
+        self.assertEqual(results, [{"title": "File:Gushi.jpg", "pageid": 1}])
+        self.assertNotIn("srsort", get.call_args.kwargs["params"])
+
     def test_failed_refresh_leaves_existing_files_and_catalog_untouched(self):
         with TemporaryDirectory() as directory:
             assets, covers, covers_json, catalog = self.setup_assets(Path(directory))

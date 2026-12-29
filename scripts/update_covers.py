@@ -63,7 +63,6 @@ def search_commons(query: str, limit: int = 20) -> list[dict]:
         "srnamespace": 6,  # File namespace
         "srlimit": limit,
         "srinfo": "totalhits",
-        "srsort": "timestamp",
     }
     headers = {"User-Agent": USER_AGENT}
     try:
