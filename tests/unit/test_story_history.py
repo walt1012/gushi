@@ -66,6 +66,34 @@ class StoryTests(unittest.TestCase):
             canonical_url("https://mp.weixin.qq.com/s?mid=1&idx=1"),
             canonical_url("https://mp.weixin.qq.com/s?mid=1&idx=2"),
         )
+        self.assertEqual(
+            canonical_url(
+                "https://mp.weixin.qq.com/s?__biz=MzA=&mid=1&idx=1&sn=abc"
+                "&chksm=old&scene=21&token=111&lang=zh_CN"
+            ),
+            canonical_url(
+                "https://mp.weixin.qq.com/s?__biz=MzA=&mid=1&idx=1&sn=abc"
+                "&chksm=new&scene=10&token=222&lang=zh_CN"
+            ),
+        )
+
+    def test_wechat_url_dedupes_across_changing_tracking_params(self):
+        old = (
+            "https://mp.weixin.qq.com/s?__biz=MzA=&mid=1&idx=1&sn=abc"
+            "&chksm=old&scene=21&token=111&lang=zh_CN"
+        )
+        new = (
+            "https://mp.weixin.qq.com/s?__biz=MzA=&mid=1&idx=1&sn=abc"
+            "&chksm=new&scene=10&token=222&lang=zh_CN"
+        )
+        index = StoryIndex([{**ROW, "day": "2026-12-15", "url": old}])
+
+        kept, skipped = filter_new_leads(
+            [report("other title", new, "other text")], index, DAY
+        )
+
+        self.assertEqual(skipped, 1)
+        self.assertEqual(kept, [])
 
     def test_procurement_and_window(self):
         title = "固始县水利局政府采购意向"

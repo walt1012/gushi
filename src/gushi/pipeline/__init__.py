@@ -296,30 +296,37 @@ def _search_summary(checks, search_stats) -> str:
             provider, channel = label, ""
         grouped.setdefault(provider, []).append((channel, stats))
 
-    parts = []
+    news_parts = []
+    history_parts = []
     for provider, entries in grouped.items():
         hits = sum(stats.get("hits", 0) for _, stats in entries)
         errors = sum(stats.get("errors", 0) for _, stats in entries)
         channels = " ".join(
             f"{channel}={stats.get('hits', 0)}" for channel, stats in entries if channel
         )
+        is_history = all(channel == "history" for channel, _ in entries)
         detail = f"{provider}={hits}"
-        if channels:
+        if channels and not is_history:
             detail += f" ({channels})"
         if errors:
             detail += f" errors={errors}"
             error = next((stats["error"] for _, stats in entries if stats.get("error")), "")
             if error:
                 detail += f" ({_short_error(error)})"
-        parts.append(detail)
+        (history_parts if is_history else news_parts).append(detail)
 
+    parts = []
+    if news_parts:
+        parts.append("news: " + " | ".join(news_parts))
+    if history_parts:
+        parts.append("history: " + " | ".join(history_parts))
     if checks:
         leads = sum(check.leads for check in checks)
         failed = sum(1 for check in checks if check.failed)
-        summary = f"{len(checks)} feeds, {leads} leads"
+        details = [f"{leads} leads"]
         if failed:
-            summary += f", {failed} failed"
-        parts.append(f"Sources={summary}")
+            details.append(f"{failed} failed")
+        parts.append(f"sources: {len(checks)} feeds ({', '.join(details)})")
     return " | ".join(parts) if parts else "no sources"
 
 
@@ -352,12 +359,30 @@ def build_edition(options, now) -> EditionResult:
     checks, leads, history, search_stats, search_repeats = _stage(
         "Search", _run_search_phase, options, now, fixed_sources, seen_stories
     )
-    total_hits = sum(s.get("hits", 0) for s in search_stats.values())
     total_errors = sum(s.get("errors", 0) for s in search_stats.values())
+    news_hits = sum(
+        s.get("hits", 0)
+        for label, s in search_stats.items()
+        if label.rsplit(" ", 1)[-1] != "history"
+    )
+    history_hits = sum(
+        s.get("hits", 0)
+        for label, s in search_stats.items()
+        if label.rsplit(" ", 1)[-1] == "history"
+    )
+    source_leads = sum(check.leads for check in checks)
+    duplicate_count = skipped_notices + search_repeats
     _log_phase(
         "Search",
         search_started,
-        {"leads": len(leads), "hits": total_hits, "errors": total_errors},
+        {
+            "final_leads": len(leads),
+            "news_hits": news_hits,
+            "history_hits": history_hits,
+            "source_leads": source_leads,
+            "provider_errors": total_errors,
+            "duplicates": duplicate_count,
+        },
         _search_summary(checks, search_stats),
     )
 
@@ -396,7 +421,6 @@ def build_edition(options, now) -> EditionResult:
         raise RuntimeError("Editorial drafting produced no stories")
 
     editorial_failed = bool(len(items) < ISSUE_STORY_TARGET and not model_items and pool)
-    duplicate_count = skipped_notices + search_repeats
     items.extend(model_items)
     cover_started = monotonic()
     cover = _stage("Cover", _run_cover_phase, items, now.date(), options.out)
@@ -557,14 +581,22 @@ def main():
         day = options.date
         now = datetime.combine(day, time.min, CHINA)
 
+    pipeline_started = monotonic()
     try:
         edition = build_edition(options, now)
         _stage("Export", _write_outputs, edition, now)
     except StageFailure:
         raise SystemExit(1) from None
     except Exception:
-        logger.exception("Pipeline phase | failed")
+        logger.exception(
+            "Pipeline | failed | date=%s | duration=%.2fs",
+            now.date(),
+            monotonic() - pipeline_started,
+        )
         raise SystemExit(1) from None
+    logger.info(
+        "Pipeline | done | date=%s | duration=%.2fs", now.date(), monotonic() - pipeline_started
+    )
 
 
 if __name__ == "__main__":

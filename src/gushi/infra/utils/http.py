@@ -31,23 +31,43 @@ def public_url(raw: str | None) -> str:
         return ""
 
 
+WECHAT_IDENTITY_PARAMS = {"__biz", "mid", "idx", "sn"}
+WECHAT_TRACKING_PARAMS = {
+    "scene",
+    "from",
+    "isappinstalled",
+    "clicktime",
+    "subscene",
+    "token",
+    "lang",
+    "chksm",
+    "key",
+    "pass_ticket",
+    "exportkey",
+    "poc_token",
+    "srcid",
+    "sharer_sharetime",
+    "sharer_shareid",
+}
+
+
 def canonical_url(url: str) -> str:
     """Normalize URL for deduplication: remove tracking params, www prefix."""
     parts = urlsplit(url)
     host = (parts.hostname or "").removeprefix("www.")
-    params = []
-    for key, value in parse_qsl(parts.query):
-        if key.lower().startswith("utm_") or key.lower() in {"fbclid", "gclid", "spm"}:
-            continue
-        if host == "mp.weixin.qq.com" and key in {
-            "scene",
-            "from",
-            "isappinstalled",
-            "clicktime",
-            "subscene",
-        }:
-            continue
-        params.append((key, value))
+    query = parse_qsl(parts.query)
+    if host == "mp.weixin.qq.com" and any(
+        key in WECHAT_IDENTITY_PARAMS for key, _ in query
+    ):
+        params = [(key, value) for key, value in query if key in WECHAT_IDENTITY_PARAMS]
+    else:
+        params = []
+        for key, value in query:
+            if key.lower().startswith("utm_") or key.lower() in {"fbclid", "gclid", "spm"}:
+                continue
+            if host == "mp.weixin.qq.com" and key in WECHAT_TRACKING_PARAMS:
+                continue
+            params.append((key, value))
     return host + parts.path.rstrip("/") + "?" + urlencode(sorted(params))
 
 
