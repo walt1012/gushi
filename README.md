@@ -17,8 +17,6 @@ A daily local-news digest for Gushi County.
 - Python 3.12+
 - `beautifulsoup4>=4.12,<5`
 - `requests>=2.32,<3`
-- Provider API keys: `QIANFAN_API_KEY`, `OPENROUTER_API_KEY`, `KILO_API_KEY`, `GEMINI_API_KEY`, `GROQ_API_KEY`, `CLOUDFLARE_API_KEY`, `CLOUDFLARE_ACCOUNT_ID`
-- Optional WeChat sync: `WECHAT_PROXY_URL`, `WECHAT_PROXY_TOKEN`
 
 ```bash
 python -m pip install -r requirements.txt
