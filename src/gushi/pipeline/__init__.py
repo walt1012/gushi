@@ -561,8 +561,6 @@ def _write_outputs(edition: EditionResult, now: datetime):
         {
             "date": now.date(),
             "stories": len(edition.items),
-            "candidates": len(edition.candidates),
-            "leads": len(edition.leads),
         },
     )
 
