@@ -6,6 +6,7 @@ normalized in a single LLM pass and filtered down to complete records.
 
 import json
 from concurrent.futures import ThreadPoolExecutor
+from time import monotonic
 
 from gushi.infra.config import NORMALIZE_MAX_TOTAL_SECONDS
 from gushi.infra.providers import KiloProvider, OpenRouterProvider
@@ -88,10 +89,13 @@ def _normalize_batch(leads: list[dict]) -> tuple[list[dict], str, str]:
     prompt = NORMALIZE_PROMPT.format(leads_json=json.dumps(leads, ensure_ascii=False, indent=2))
     failures: list[str] = []
     for name, provider in _build_providers():
+        started = monotonic()
         results = _normalize_with(provider, prompt)
+        duration = monotonic() - started
         if results:
             return _merge_results(results, leads), name, " | ".join(failures)
-        failures.append(f"{name}: {provider.last_error or 'no usable leads'}")
+        error = provider.last_error or "no usable leads"
+        failures.append(f"{name} ({duration:.1f}s): {error}")
     raise RuntimeError("Lead normalization failed: " + " | ".join(failures))
 
 

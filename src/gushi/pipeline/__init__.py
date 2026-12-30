@@ -48,7 +48,7 @@ from gushi.services.fallback_search import FallbackSearch
 from gushi.services.merged_search import MERGED_SEARCH_PROMPT
 from gushi.services.news_discovery import find_news
 from gushi.services.normalize import normalize_leads
-from gushi.services.on_this_day import DEMO_ON_THIS_DAY, OnThisDayEvent, on_this_day_event
+from gushi.services.on_this_day import OnThisDayEvent, on_this_day_event
 from gushi.services.story_history import FILENAME, StoryIndex, previous, record, write_history_file
 
 
@@ -155,7 +155,7 @@ def _close_sessions(providers):
 
 def _run_search_phase(options, now, fixed_sources, seen_stories=None):
     checks, leads = [], []
-    history = DEMO_ON_THIS_DAY
+    history = None
     search_stats = {}
 
     qianfan_news = QianfanProvider(
@@ -341,7 +341,7 @@ def _editorial_summary(drafts, attempts) -> str:
         details = "; ".join(
             f"{provider} ({', '.join(statuses)})" for provider, statuses in failures.items()
         )
-        summary += f" fallback={details}"
+        summary += f" fallback_reason={details}"
     return summary
 
 
@@ -369,10 +369,10 @@ def build_edition(options, now) -> EditionResult:
     # Any failure here aborts the build (no silent fallback to raw leads).
     before = len(leads)
     normalize_started = monotonic()
-    leads, used_provider, normalize_fallback = _stage("Normalize", normalize_leads, leads)
+    leads, used_provider, normalize_fallback_reason = _stage("Normalize", normalize_leads, leads)
     normalize_summary = f"provider={used_provider}"
-    if normalize_fallback:
-        normalize_summary += f" fallback={normalize_fallback}"
+    if normalize_fallback_reason:
+        normalize_summary += f" fallback_reason={normalize_fallback_reason}"
     _log_phase(
         "Normalize",
         normalize_started,

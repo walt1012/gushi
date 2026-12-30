@@ -80,7 +80,7 @@ def create_draft(
             healthy = True
             break
         if attempt < 3:
-            wait = 10 * (attempt + 1)
+            wait = 30 * (attempt + 1)
             logger.warning(
                 "Proxy health check failed (attempt %d/4), waiting %ds before retry",
                 attempt + 1,

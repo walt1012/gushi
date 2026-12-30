@@ -44,6 +44,7 @@ class BaseProvider:
         self.stopped = False
         self.stats: dict[str, dict[str, int]] = {}
         self.last_error = ""
+        self.last_finish_reason = ""
         self._rate_limited = False
         self.session = requests.Session()
         # Process-wide per-endpoint rate limiter (shared with editorial calls)
@@ -79,8 +80,11 @@ class BaseProvider:
         data = response.json()
         choices = data.get("choices") if isinstance(data, dict) else None
         if not isinstance(choices, list) or not choices:
+            self.last_finish_reason = ""
             return "{}"
-        message = choices[0].get("message") if isinstance(choices[0], dict) else None
+        choice = choices[0] if isinstance(choices[0], dict) else {}
+        self.last_finish_reason = str(choice.get("finish_reason") or "")
+        message = choice.get("message")
         content = message.get("content") if isinstance(message, dict) else None
         return content if isinstance(content, str) else "{}"
 
@@ -119,7 +123,9 @@ class BaseProvider:
         if channel == "history":
             return self._parse_history_results(content)
         if not isinstance(content, str):
-            self.last_error = "model returned non-text content"
+            self.last_error = (
+                f"model returned non-text content (finish_reason={self.last_finish_reason or 'unknown'})"
+            )
             return []
 
         text = strip_code_fences(content)
@@ -128,13 +134,17 @@ class BaseProvider:
             parsed = json.loads(text)
         except json.JSONDecodeError as error:
             match = re.search(r"[\[{].*[\]}]", text, re.DOTALL)
+            context = (
+                f"finish_reason={self.last_finish_reason or 'unknown'}, "
+                f"chars={len(text)}, {error}"
+            )
             if not match:
-                self.last_error = f"invalid model JSON ({error}): {text[:120]!r}"
+                self.last_error = f"invalid model JSON ({context}): {text[:120]!r}"
                 return []
             try:
                 parsed = json.loads(match.group(0))
             except json.JSONDecodeError:
-                self.last_error = f"invalid model JSON ({error}): {text[:120]!r}"
+                self.last_error = f"invalid model JSON ({context}): {text[:120]!r}"
                 return []
 
         if isinstance(parsed, list):
@@ -181,7 +191,10 @@ class BaseProvider:
         if results:
             self.last_error = ""
         elif not self.last_error:
-            self.last_error = f"model returned no usable results (length={len(content or '')})"
+            self.last_error = (
+                f"model returned no usable results (length={len(content or '')}, "
+                f"finish_reason={self.last_finish_reason or 'unknown'})"
+            )
         stats["hits"] += len(results)
         self.failures = 0
         self._rate_limiter_record(success=True)

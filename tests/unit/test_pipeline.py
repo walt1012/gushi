@@ -92,7 +92,7 @@ class EditorialSummaryTests(unittest.TestCase):
 
         self.assertEqual(
             _editorial_summary(drafts, attempts),
-            "provider=OpenRouter(1) fallback=Google AI Studio (HTTP 429 rate limited)",
+            "provider=OpenRouter(1) fallback_reason=Google AI Studio (HTTP 429 rate limited)",
         )
 
 
