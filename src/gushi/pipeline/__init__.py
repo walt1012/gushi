@@ -38,7 +38,7 @@ from gushi.infra.sources import collect, load_list, load_sources
 from gushi.infra.utils import canonical_url
 from gushi.infra.utils.env import get_env
 from gushi.infra.utils.logging import get_logger
-from gushi.infra.utils.wechat import wake_proxy
+from gushi.infra.utils.wechat_client import wake_proxy
 from gushi.models.leads import candidate_text, editorial_pool, model_candidates
 from gushi.models.notices import confirmed_notices
 from gushi.models.story_index import filter_new_leads
@@ -593,7 +593,11 @@ def main():
         )
         raise SystemExit(1) from None
     logger.info(
-        "Pipeline | done | date=%s | duration=%.2fs", now.date(), monotonic() - pipeline_started
+        "Pipeline | done | date=%s | duration=%.2fs | out=%s | problems=%d",
+        now.date(),
+        monotonic() - pipeline_started,
+        options.out,
+        len(edition.problems),
     )
 
 

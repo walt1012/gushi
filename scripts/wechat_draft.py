@@ -20,7 +20,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 
 from gushi.infra.utils import atomic_write
 from gushi.infra.utils.logging import get_logger
-from gushi.infra.utils.wechat import WeChatProxyClient
+from gushi.infra.utils.wechat_client import WeChatProxyClient
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 ASSETS_DIR = PROJECT_ROOT / "assets"
