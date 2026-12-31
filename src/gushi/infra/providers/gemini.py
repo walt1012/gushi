@@ -1,9 +1,7 @@
 """Google AI Studio (Gemini) provider."""
 
 from gushi.infra.providers.base import BaseProvider
-
-GEMINI_ENDPOINT = "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions"
-GEMINI_MODEL = "gemini-3.8-flash"
+from gushi.infra.providers.registry import GEMINI_ENDPOINT, GEMINI_MODEL
 
 
 class GeminiProvider(BaseProvider):

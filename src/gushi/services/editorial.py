@@ -7,14 +7,7 @@ import re
 from typing import Any, NamedTuple
 
 from gushi.infra.config import EDITORIAL_MAX_TOKENS, ISSUE_STORY_TARGET
-from gushi.infra.providers import (
-    GEMINI_ENDPOINT,
-    GEMINI_MODEL,
-    KILO_ENDPOINT,
-    KILO_MODEL,
-    OPENROUTER_ENDPOINT,
-    OPENROUTER_MODEL,
-)
+from gushi.infra.providers.registry import GEMINI_ENDPOINT, OPENROUTER_ENDPOINT, find_provider
 from gushi.infra.utils import get_env, story_title_key
 from gushi.models.leads import candidate_text
 from gushi.models.notices import Notice
@@ -70,17 +63,16 @@ def _editorial_provider_order() -> list[str]:
 
 
 def editorial_models(gemini_key: str, openrouter_key: str, kilo_key: str):
-    providers = {
-        "Kilo": (kilo_key, KILO_ENDPOINT, KILO_MODEL),
-        "Google AI Studio": (gemini_key, GEMINI_ENDPOINT, GEMINI_MODEL),
-        "OpenRouter": (openrouter_key, OPENROUTER_ENDPOINT, OPENROUTER_MODEL),
+    keys = {
+        "gemini": gemini_key,
+        "openrouter": openrouter_key,
+        "kilo": kilo_key,
     }
     for name in _editorial_provider_order():
-        entry = providers.get(name)
-        if entry is None:
+        spec = find_provider(name)
+        if spec is None or spec.id not in keys:
             continue
-        key, endpoint, model = entry
-        yield name, endpoint, key, model
+        yield spec.name, spec.endpoint, keys[spec.id], spec.model
 
 
 def _build_batch(

@@ -1,9 +1,7 @@
 """Kilo provider."""
 
 from gushi.infra.providers.base import BaseProvider
-
-KILO_ENDPOINT = "https://ai-gateway.kilo.ai/api/v1/chat/completions"
-KILO_MODEL = "kilo-auto/free"
+from gushi.infra.providers.registry import KILO_ENDPOINT, KILO_MODEL
 
 
 class KiloProvider(BaseProvider):

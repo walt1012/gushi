@@ -1,9 +1,7 @@
 """OpenRouter provider."""
 
 from gushi.infra.providers.base import BaseProvider
-
-OPENROUTER_ENDPOINT = "https://openrouter.ai/api/v1/chat/completions"
-OPENROUTER_MODEL = "openrouter/free"
+from gushi.infra.providers.registry import OPENROUTER_ENDPOINT, OPENROUTER_MODEL
 
 
 class OpenRouterProvider(BaseProvider):

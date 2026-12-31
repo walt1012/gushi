@@ -5,9 +5,8 @@ from urllib.parse import urlsplit
 
 from gushi.infra.config import SITES
 from gushi.infra.providers.base import BaseProvider, clean, public_url
+from gushi.infra.providers.registry import QIANFAN_ENDPOINT
 from gushi.infra.utils import channel_for
-
-QIANFAN_ENDPOINT = "https://qianfan.baidubce.com/v2/ai_search/web_search"
 
 
 class QianfanProvider(BaseProvider):

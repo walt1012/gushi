@@ -3,11 +3,7 @@
 from typing import Any
 
 from gushi.infra.providers.base import BaseProvider
-
-CLOUDFLARE_ENDPOINT_TEMPLATE = (
-    "https://api.cloudflare.com/client/v4/accounts/{account_id}/ai/run/{model}"
-)
-CLOUDFLARE_MODEL = "@cf/qwen/qwen3.8-27b"
+from gushi.infra.providers.registry import CLOUDFLARE_ENDPOINT_TEMPLATE, CLOUDFLARE_MODEL
 
 
 class CloudflareProvider(BaseProvider):

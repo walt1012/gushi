@@ -9,9 +9,8 @@ from concurrent.futures import ThreadPoolExecutor
 from time import monotonic
 
 from gushi.infra.config import NORMALIZE_MAX_TOTAL_SECONDS
-from gushi.infra.providers import KiloProvider, OpenRouterProvider
+from gushi.infra.providers.factory import create_provider
 from gushi.infra.utils import canonical_url, normalize_lead_source
-from gushi.infra.utils.env import get_env
 from gushi.services.fetch import article_page
 
 REQUIRED_FIELDS = ("url", "title", "text", "published_on", "source")
@@ -74,14 +73,8 @@ def _prepare_leads(leads: list[dict]) -> list[dict]:
 
 def _build_providers() -> list[tuple[str, object]]:
     return [
-        (
-            "OpenRouter",
-            OpenRouterProvider(
-                get_env("OPENROUTER_API_KEY"),
-                max_total=NORMALIZE_MAX_TOTAL_SECONDS,
-            ),
-        ),
-        ("Kilo", KiloProvider(get_env("KILO_API_KEY"), max_total=NORMALIZE_MAX_TOTAL_SECONDS)),
+        ("OpenRouter", create_provider("openrouter", max_total=NORMALIZE_MAX_TOTAL_SECONDS)),
+        ("Kilo", create_provider("kilo", max_total=NORMALIZE_MAX_TOTAL_SECONDS)),
     ]
 
 

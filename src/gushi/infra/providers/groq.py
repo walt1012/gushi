@@ -1,9 +1,7 @@
 """Groq provider."""
 
 from gushi.infra.providers.base import BaseProvider
-
-GROQ_ENDPOINT = "https://api.groq.com/openai/v1/chat/completions"
-GROQ_MODEL = "qwen/qwen3.8-27b"
+from gushi.infra.providers.registry import GROQ_ENDPOINT, GROQ_MODEL
 
 
 class GroqProvider(BaseProvider):
