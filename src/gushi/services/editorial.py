@@ -23,6 +23,8 @@ EDITORIAL_INSTRUCTION_PROMPT = (
     "Omit registration details, street numbers, slogans, and generic assessments. "
     "Copy numeric values precisely. Return exact evidence strings from the source. "
     "Rank by concrete impact on residents, freshness, and variety. "
+    "Balance township coverage: prefer different townships and avoid more than "
+    "two stories about the same township. "
     "Write a specific headline and 1-2 paragraphs in natural Simplified Chinese, "
     "80-140 characters per story. Leave the county name out of headlines when it only "
     "repeats context. Keep proper names, dates, and figures intact. Do not invent quotes. "

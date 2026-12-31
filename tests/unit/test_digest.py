@@ -17,7 +17,7 @@ from gushi.infra.providers import (
     QianfanProvider,
 )
 from gushi.models.drafts import supported_details
-from gushi.models.leads import editorial_pool, model_candidates
+from gushi.models.leads import editorial_pool, model_candidates, township_of
 from gushi.pipeline import main
 from gushi.services.editorial import prepare_drafts
 from gushi.services.editorial_client import _parse_draft_response
@@ -226,8 +226,43 @@ class SearchTests(unittest.TestCase):
     def test_editorial_pool_limits_topics(self):
         titles = ["道路除雪", "城管清雪", "雪天送热饭", "调研时强调", "直播招聘"]
         rows = [report(t, f"https://example.org/{i}", "x" * 90) for i, t in enumerate(titles)]
+        for i, row in enumerate(rows):
+            row["feed"] = f"站点{i}"
         selected = editorial_pool(rows, list(range(len(rows))))
         self.assertEqual(set(selected), {0, 2, 3, 4})
+
+    def test_editorial_pool_limits_repeated_township(self):
+        rows = [
+            report(f"杨集乡新闻{i}", f"https://example.org/{i}", "x" * 90) for i in range(4)
+        ] + [
+            report(f"其他乡镇新闻{i}", f"https://example.org/other/{i}", "x" * 90)
+            for i in range(3)
+        ]
+
+        selected = editorial_pool(rows, list(range(len(rows))))
+        yangji = [i for i in selected if "杨集乡" in rows[i]["title"]]
+
+        self.assertEqual(len(yangji), 2)
+
+    def test_editorial_pool_limits_repeated_feed(self):
+        rows = [
+            report(f"县级新闻{i}", f"https://example.org/{i}", "x" * 90) for i in range(4)
+        ]
+        for row in rows:
+            row["feed"] = "同一站点"
+        for i in range(5):
+            row = report(f"其他站点新闻{i}", f"https://example.org/other/{i}", "x" * 90)
+            row["feed"] = f"站点{i}"
+            rows.append(row)
+
+        selected = editorial_pool(rows, list(range(len(rows))))
+        same_feed = [i for i in selected if rows[i]["feed"] == "同一站点"]
+
+        self.assertEqual(len(same_feed), 2)
+
+    def test_township_of_detects_generic_place_names(self):
+        self.assertEqual(township_of({"title": "李岗村道路施工", "text": ""}), "李岗村")
+        self.assertEqual(township_of({"title": "返乡人员座谈会", "text": ""}), "")
 
     def test_editorial_pool_keeps_one_recruitment_story(self):
         rows = [

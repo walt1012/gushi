@@ -1,10 +1,13 @@
 """Lead data model and candidate selection."""
 
+import re
 from collections import Counter, defaultdict
 from itertools import zip_longest
 from typing import Any
 
 from gushi.infra.config import (
+    GUSHI_TOWNSHIPS,
+    ISSUE_STORY_TARGET,
     MAX_WORD_SET_SIZE,
     MIN_LEAD_TEXT_LEN,
     MODEL_CANDIDATE_LIMIT,
@@ -12,8 +15,25 @@ from gushi.infra.config import (
     RECRUIT_PATTERN,
     ROUTINE_PATTERN,
     SNOW_PATTERN,
+    SOURCE_LIMIT,
+    TOWNSHIP_LIMIT,
 )
 from gushi.infra.utils import canonical_url, grams, story_title_key
+
+_PLACE_PATTERN = re.compile(r"(?:^|[，。、；：\s“”\"'（(])([\u4e00-\u9fff]{2,4}(?:乡|镇|街道|村))")
+_PLACE_EXCLUDE = {
+    "家乡",
+    "返乡",
+    "下乡",
+    "老乡",
+    "同乡",
+    "城乡",
+    "城镇",
+    "乡镇",
+    "农村",
+    "乡村",
+    "新村",
+}
 
 
 def candidate_text(lead: dict) -> str:
@@ -58,6 +78,19 @@ def model_candidates(
     return mixed[:MODEL_CANDIDATE_LIMIT]
 
 
+def township_of(row: dict) -> str:
+    """Return the place a lead is mainly about (known township or generic 乡/镇/街道/村)."""
+    for haystack in (row.get("title", ""), row.get("text", "")[:160]):
+        for township in GUSHI_TOWNSHIPS:
+            if township in haystack:
+                return township
+    for haystack in (row.get("title", ""), row.get("text", "")[:160]):
+        match = _PLACE_PATTERN.search(re.sub(r"固始县?", "", haystack))
+        if match and match.group(1) not in _PLACE_EXCLUDE:
+            return match.group(1)
+    return ""
+
+
 def editorial_pool(leads: list[dict], indices: list[int]) -> list[int]:
     """Retain different angles on local life while keeping repeated coverage out."""
 
@@ -72,7 +105,10 @@ def editorial_pool(leads: list[dict], indices: list[int]) -> list[int]:
 
     limits = {"procurement": 2, "snow": 1, "douyin": 2, "recruit": 1, "routine": 2}
     pool = []
+    skipped_feed = []
     topics = Counter()
+    townships = Counter()
+    feeds = Counter()
     for i in sorted(indices, key=rank, reverse=True):
         row = leads[i]
         group = ""
@@ -86,9 +122,22 @@ def editorial_pool(leads: list[dict], indices: list[int]) -> list[int]:
             group = "recruit"
         elif "采购" in row["feed"]:
             group = "procurement"
+        township = township_of(row)
+        feed = row.get("feed") or ""
+        if group and topics[group] >= limits.get(group, 2):
+            continue
+        if township and townships[township] >= TOWNSHIP_LIMIT:
+            continue
+        if feed and feeds[feed] >= SOURCE_LIMIT:
+            skipped_feed.append(i)
+            continue
         if group:
             topics[group] += 1
-            if topics[group] > limits.get(group, 2):
-                continue
+        if township:
+            townships[township] += 1
+        if feed:
+            feeds[feed] += 1
         pool.append(i)
+    if len(pool) < ISSUE_STORY_TARGET:
+        pool.extend(skipped_feed[: ISSUE_STORY_TARGET - len(pool)])
     return pool

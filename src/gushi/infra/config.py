@@ -24,6 +24,50 @@ PARAGRAPH_LEN_MIN = 10
 PARAGRAPH_LEN_MAX = 360
 STORY_LEN_MIN = 30
 MIN_PASSAGE_WORDS = 20
+TOWNSHIP_LIMIT = 2
+SOURCE_LIMIT = 2
+
+# Gushi County township-level divisions, used for regional diversity.
+GUSHI_TOWNSHIPS = (
+    "蓼城街道",
+    "番城街道",
+    "秀水街道",
+    "阳关街道",
+    "东关街道",
+    "南湖街道",
+    "陈淋子镇",
+    "黎集镇",
+    "蒋集镇",
+    "往流镇",
+    "郭陆滩镇",
+    "胡族铺镇",
+    "方集镇",
+    "三河尖镇",
+    "段集镇",
+    "张广庙镇",
+    "汪棚镇",
+    "分水亭镇",
+    "石佛店镇",
+    "陈集镇",
+    "武庙集镇",
+    "泉河铺镇",
+    "祖师庙镇",
+    "李店镇",
+    "沙河铺镇",
+    "徐集镇",
+    "马堽集镇",
+    "马堽集乡",
+    "草庙集镇",
+    "草庙集乡",
+    "洪埠乡",
+    "杨集乡",
+    "南大桥乡",
+    "赵岗乡",
+    "张老埠乡",
+    "丰港乡",
+    "柳树店乡",
+    "观堂乡",
+)
 
 # ===== Business-level configuration =====
 # Each business owns its max processing time and output limits.
