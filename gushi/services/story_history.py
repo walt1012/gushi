@@ -86,12 +86,16 @@ def legacy_records(edition: dict, candidates: list[dict]) -> list[dict]:
     return result
 
 
+def _gh(*args: str) -> bytes:
+    return subprocess.check_output(["gh", *args], timeout=90)
+
+
 def _read_artifact_members(api: str, artifact_id: int, members: tuple[str, ...]) -> dict[str, Any]:
     """Download a GitHub Actions artifact once and parse the requested JSON members.
 
     Raises DigestError if the artifact is missing, too large, or not valid JSON.
     """
-    data = subprocess.check_output(["gh", "api", f"{api}/artifacts/{artifact_id}/zip"], timeout=90)
+    data = _gh("api", f"{api}/artifacts/{artifact_id}/zip")
     if len(data) > MAX_ARTIFACT_BYTES:
         raise DigestError(f"Artifact {artifact_id} exceeds {MAX_ARTIFACT_BYTES} bytes")
     try:
@@ -112,9 +116,6 @@ def _read_artifact_members(api: str, artifact_id: int, members: tuple[str, ...])
 def restore(day: date, branch: str) -> list[dict]:
     """Read successful default-branch runs only. Stop at the latest rolling archive."""
 
-    def gh(*args):
-        return subprocess.check_output(["gh", *args], timeout=90)
-
     repository = os.environ.get("GITHUB_REPOSITORY", "")
     if not repository:
         raise DigestError("GITHUB_REPOSITORY is not set")
@@ -122,7 +123,7 @@ def restore(day: date, branch: str) -> list[dict]:
     by_date: dict[str, list[dict]] = {}
 
     try:
-        runs_raw = gh(
+        runs_raw = _gh(
             "run",
             "list",
             "--workflow",
@@ -161,7 +162,7 @@ def restore(day: date, branch: str) -> list[dict]:
         if run_id is None:
             continue
         try:
-            artifacts_raw = gh("api", f"{api}/runs/{run_id}/artifacts?per_page=100")
+            artifacts_raw = _gh("api", f"{api}/runs/{run_id}/artifacts?per_page=100")
             artifacts = json.loads(artifacts_raw).get("artifacts", [])
         except (
             json.JSONDecodeError,

@@ -4,7 +4,7 @@ import re
 from datetime import timedelta, timezone
 from pathlib import Path
 
-# Repository root (src/gushi/config.py -> repo root).
+# Repository root (gushi/config.py -> repo root).
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 
 # Timezone

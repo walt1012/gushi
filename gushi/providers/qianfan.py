@@ -59,12 +59,9 @@ class QianfanProvider(BaseProvider):
                     "published_on": clean(ref.get("date"))[:10],
                 }
             )
-        stats["hits"] = stats.get("hits", 0) + len(results)
-        self.failures = 0
         self.last_error = ""
         self.error_kind = ""
-        self._rate_limiter_record(success=True)
-        return results
+        return self.record_results(results, stats)
 
 
 __all__ = [

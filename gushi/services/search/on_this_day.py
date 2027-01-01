@@ -52,14 +52,18 @@ def _valid_year(value, day: date) -> int | None:
     return year
 
 
-def _baidu_events(day: date) -> list[tuple[int, str]]:
+def _get_history_json(url: str):
     response = requests.get(
-        BAIDU_HISTORY_URL.format(month=day.month),
+        url,
         headers={"User-Agent": USER_AGENT},
         timeout=HISTORY_HTTP_TIMEOUT,
     )
     response.raise_for_status()
-    data = response.json()
+    return response.json()
+
+
+def _baidu_events(day: date) -> list[tuple[int, str]]:
+    data = _get_history_json(BAIDU_HISTORY_URL.format(month=day.month))
     if not isinstance(data, dict):
         return []
     month_key = f"{day.month:02d}"
@@ -76,13 +80,7 @@ def _baidu_events(day: date) -> list[tuple[int, str]]:
 
 
 def _wiki_events(day: date) -> list[tuple[int, str]]:
-    response = requests.get(
-        WIKI_HISTORY_URL.format(month=day.month, day=day.day),
-        headers={"User-Agent": USER_AGENT},
-        timeout=HISTORY_HTTP_TIMEOUT,
-    )
-    response.raise_for_status()
-    data = response.json()
+    data = _get_history_json(WIKI_HISTORY_URL.format(month=day.month, day=day.day))
     rows = data.get("events", []) if isinstance(data, dict) else []
     events = []
     for row in rows if isinstance(rows, list) else []:

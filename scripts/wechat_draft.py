@@ -18,20 +18,19 @@ import requests
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
+from gushi.config import PROJECT_ROOT
 from gushi.utils import atomic_write
 from gushi.utils.logging import get_logger
 from gushi.utils.wechat_client import WeChatProxyClient
 
-PROJECT_ROOT = Path(__file__).resolve().parent.parent
 ASSETS_DIR = PROJECT_ROOT / "assets"
 COVERS_DIR = ASSETS_DIR / "covers"
+COVER_SUFFIXES = {".jpg", ".jpeg", ".png"}
 logger = get_logger("wechat_draft")
 
 
 def _random_cover() -> Path:
-    covers = [
-        path for path in COVERS_DIR.iterdir() if path.suffix.lower() in {".jpg", ".jpeg", ".png"}
-    ]
+    covers = [path for path in COVERS_DIR.iterdir() if path.suffix.lower() in COVER_SUFFIXES]
     if not covers:
         raise RuntimeError(f"No cover images found in {COVERS_DIR}")
     return random.choice(covers)
@@ -44,7 +43,7 @@ def _cover_for(edition: dict, edition_path: Path) -> Path:
     cover = edition.get("cover")
     if isinstance(cover, str) and cover:
         path = ASSETS_DIR / cover
-        if path.is_file() and path.suffix.lower() in {".jpg", ".jpeg", ".png"}:
+        if path.is_file() and path.suffix.lower() in COVER_SUFFIXES:
             return path
     return _random_cover()
 

@@ -2,14 +2,13 @@
 
 from __future__ import annotations
 
-import json
 import re
 from typing import Any
 from urllib.parse import urlsplit
 
 from gushi.models.leads import Lead
 from gushi.providers.base import BaseProvider
-from gushi.utils import clean, public_url, strip_code_fences
+from gushi.utils import clean, public_url
 from gushi.utils.model_json import load_model_json
 
 
@@ -21,7 +20,7 @@ def parse_history_results(content: str | dict | Any) -> list[dict[str, Any]]:
             parsed = load_model_json(content)
         else:
             return []
-    except (json.JSONDecodeError, TypeError):
+    except (ValueError, TypeError):
         return []
 
     items = parsed.get("events", []) if isinstance(parsed, dict) else parsed
@@ -45,6 +44,35 @@ def parse_history_results(content: str | dict | Any) -> list[dict[str, Any]]:
     return results
 
 
+def lead_from_model_item(
+    item: dict,
+    *,
+    published_on: str | None = None,
+    channel: str | None = None,
+) -> Lead | None:
+    """Convert one model result object into a normalized lead."""
+    url = public_url(item.get("url", ""))
+    if not url:
+        return None
+    host = urlsplit(url).hostname
+    source = clean(item.get("source")) or host
+    lead: Lead = {
+        "url": url,
+        "host": host,
+        "source": source,
+        "title": clean(item.get("title"))[:140],
+        "text": clean(item.get("text") or item.get("snippet"))[:500],
+        "published_on": (
+            published_on if published_on is not None else clean(item.get("published_on"))[:10]
+        ),
+        "feed": clean(item.get("feed")) or source,
+        "detail": clean(item.get("detail")) or "search_snippet",
+    }
+    if channel is not None:
+        lead["channel"] = channel
+    return lead
+
+
 def parse_search_results(
     content: str,
     finish_reason: str = "",
@@ -57,19 +85,11 @@ def parse_search_results(
             "empty",
         )
 
-    text = strip_code_fences(content)
-
     try:
-        parsed = json.loads(text)
-    except json.JSONDecodeError as error:
-        match = re.search(r"[\[{].*[\]}]", text, re.DOTALL)
-        context = f"finish_reason={finish_reason or 'unknown'}, chars={len(text)}, {error}"
-        if not match:
-            return [], f"invalid model JSON ({context}): {text[:120]!r}", "parse"
-        try:
-            parsed = json.loads(match.group(0))
-        except json.JSONDecodeError:
-            return [], f"invalid model JSON ({context}): {text[:120]!r}", "parse"
+        parsed = load_model_json(content)
+    except (ValueError, TypeError) as error:
+        context = f"finish_reason={finish_reason or 'unknown'}, chars={len(content)}, {error}"
+        return [], f"invalid model JSON ({context}): {content[:120]!r}", "parse"
 
     if isinstance(parsed, list):
         items = parsed
@@ -81,25 +101,8 @@ def parse_search_results(
     results: list[Lead] = []
     if isinstance(items, list):
         for item in items:
-            if not isinstance(item, dict):
-                continue
-            url = public_url(item.get("url", ""))
-            if not url:
-                continue
-            host = urlsplit(url).hostname
-            source = clean(item.get("source")) or host
-            results.append(
-                {
-                    "url": url,
-                    "host": host,
-                    "source": source,
-                    "title": clean(item.get("title"))[:140],
-                    "text": clean(item.get("text") or item.get("snippet"))[:500],
-                    "published_on": clean(item.get("published_on"))[:10],
-                    "feed": clean(item.get("feed")) or source,
-                    "detail": clean(item.get("detail")) or "search_snippet",
-                }
-            )
+            if isinstance(item, dict) and (lead := lead_from_model_item(item)):
+                results.append(lead)
     return results, "", ""
 
 
@@ -146,10 +149,7 @@ def query_provider(
                 f"model returned no usable results (length={len(content or '')}, "
                 f"finish_reason={provider.last_finish_reason or 'unknown'})"
             )
-        stats["hits"] += len(results)
-        provider.failures = 0
-        provider._rate_limiter_record(success=True)
-        return results
+        return provider.record_results(results, stats)
 
     return provider.post_query(channel, payload, parse_success, max_total=max_total)
 

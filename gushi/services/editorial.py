@@ -24,6 +24,7 @@ from gushi.models.drafts import Draft, clean_draft_copy, supported_details
 from gushi.models.leads import Lead, candidate_text
 from gushi.models.notices import Notice
 from gushi.models.story_index import StoryIndex
+from gushi.providers.errors import strip_attempt_prefix
 from gushi.providers.factory import create_provider
 from gushi.providers.registry import ProviderSpec, find_provider
 from gushi.providers.routing import route_specs
@@ -268,7 +269,7 @@ def _draft_with_provider(
     if results:
         return results[0], captured.get("status", "")
     status = captured.get("status") or provider.last_error or "no drafts"
-    return {}, re.sub(r"^attempt \d+/\d+:\s*", "", status)
+    return {}, strip_attempt_prefix(status)
 
 
 def prepare_drafts(
@@ -360,8 +361,8 @@ def prepare_drafts(
             break
     if not best:
         raise RuntimeError(
-            "Editorial drafting failed: no qualified drafts from any provider: "
-            + " | ".join(f"- {a.provider} · `{a.model}` · {a.status}" for a in attempts)
+            "Editorial drafting failed: no qualified drafts from any provider:\n"
+            + _format_attempts(attempts)
         )
     return EditorialOutcome(best, _format_attempts(attempts), attempts)
 

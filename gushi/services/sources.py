@@ -15,6 +15,7 @@ from bs4 import BeautifulSoup
 from gushi.config import PROJECT_ROOT
 from gushi.services.web import FetchError, fetch_html
 from gushi.utils import clean, public_url
+from gushi.utils.dates import parse_date
 from gushi.utils.exceptions import InvalidListFormat
 
 ASSETS = PROJECT_ROOT / "assets"
@@ -59,15 +60,10 @@ def fetch_page(url: str, origin: str) -> tuple[BeautifulSoup, str]:
 
 def publication_date(page: BeautifulSoup, selector: str | None) -> date | None:
     stamp = page.select_one(selector) if selector else page
-    if stamp:
-        text = stamp.get("datetime") or stamp.get("content") or stamp.get_text(" ", strip=True)
-        match = re.search(r"(?<!\d)(\d{4})[-年/.](\d{1,2})[-月/.](\d{1,2})(?!\d)", text)
-        if match:
-            try:
-                return date(*(int(part) for part in match.groups()))
-            except ValueError:
-                pass
-    return None
+    if not stamp:
+        return None
+    value = stamp.get("datetime") or stamp.get("content") or stamp.get_text(" ", strip=True)
+    return parse_date(value)
 
 
 def article_text(article: BeautifulSoup, article_url: str, source: dict, origin: str) -> str:

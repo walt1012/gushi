@@ -15,9 +15,10 @@ import requests
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
+from gushi.config import PROJECT_ROOT
 from gushi.utils import atomic_write
 
-ASSETS_DIR = Path(__file__).resolve().parent.parent / "assets"
+ASSETS_DIR = PROJECT_ROOT / "assets"
 COVERS_DIR = ASSETS_DIR / "covers"
 COVERS_JSON = ASSETS_DIR / "covers.json"
 
@@ -58,6 +59,17 @@ def _is_image_title(title: str) -> bool:
     return not any(lowered.endswith(ext) for ext in EXCLUDED_EXTENSIONS)
 
 
+def _get_json(url: str, params: dict, label: str) -> dict | None:
+    try:
+        response = requests.get(url, params=params, headers={"User-Agent": USER_AGENT}, timeout=30)
+        response.raise_for_status()
+        data = response.json()
+        return data if isinstance(data, dict) else None
+    except Exception as error:
+        print(f"{label} failed: {error}")
+        return None
+
+
 def search_commons(query: str, limit: int = 20) -> list[dict]:
     """Search Wikimedia Commons for images, newest uploads first."""
     params = {
@@ -69,15 +81,9 @@ def search_commons(query: str, limit: int = 20) -> list[dict]:
         "srlimit": limit,
         "srinfo": "totalhits",
     }
-    headers = {"User-Agent": USER_AGENT}
-    try:
-        resp = requests.get(COMMONS_API, params=params, headers=headers, timeout=30)
-        resp.raise_for_status()
-        results = resp.json().get("query", {}).get("search", [])
-        return [r for r in results if _is_image_title(r.get("title", "").replace("File:", ""))]
-    except Exception as e:
-        print(f"Commons search failed for '{query}': {e}")
-        return []
+    data = _get_json(COMMONS_API, params, f"Commons search for '{query}'")
+    results = (data or {}).get("query", {}).get("search", [])
+    return [r for r in results if _is_image_title(r.get("title", "").replace("File:", ""))]
 
 
 def search_openverse(query: str, limit: int = 12) -> list[dict]:
@@ -88,15 +94,9 @@ def search_openverse(query: str, limit: int = 12) -> list[dict]:
         "license_type": "commercial,modification",
         "ordering": "-created_on",
     }
-    headers = {"User-Agent": USER_AGENT}
-    try:
-        resp = requests.get(OPENVERSE_API, params=params, headers=headers, timeout=30)
-        resp.raise_for_status()
-        results = resp.json().get("results", [])
-        return [item for item in results if isinstance(item, dict)]
-    except Exception as e:
-        print(f"Openverse search failed for '{query}': {e}")
-        return []
+    data = _get_json(OPENVERSE_API, params, f"Openverse search for '{query}'")
+    results = (data or {}).get("results", [])
+    return [item for item in results if isinstance(item, dict)]
 
 
 def get_image_info(filename: str) -> dict | None:
@@ -110,22 +110,13 @@ def get_image_info(filename: str) -> dict | None:
         "iiurlwidth": 1200,
         "extmetadata": True,
     }
-    headers = {"User-Agent": USER_AGENT}
-    try:
-        resp = requests.get(COMMONS_API, params=params, headers=headers, timeout=30)
-        resp.raise_for_status()
-        pages = resp.json().get("query", {}).get("pages", {})
-        for page in pages.values():
-            if "imageinfo" in page:
-                ii = page["imageinfo"][0]
-                mime = ii.get("mime", "")
-                if not mime.startswith("image/"):
-                    return None
-                return page
-        return None
-    except Exception as e:
-        print(f"Get image info failed for '{filename}': {e}")
-        return None
+    data = _get_json(COMMONS_API, params, f"Get image info for '{filename}'")
+    pages = (data or {}).get("query", {}).get("pages", {})
+    for page in pages.values():
+        if "imageinfo" in page:
+            mime = page["imageinfo"][0].get("mime", "")
+            return page if mime.startswith("image/") else None
+    return None
 
 
 def download_image(url: str, dest: Path) -> bool:

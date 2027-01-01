@@ -84,8 +84,9 @@ def _download_cover(image_url: str, dest: Path) -> bool:
                     continue
                 data.extend(chunk)
                 if len(data) > MAX_IMAGE_BYTES:
-                    raise ValueError("cover image is too large")
-            dimensions = _image_dimensions(bytes(data))
+                    return False
+            blob = bytes(data)
+            dimensions = _image_dimensions(blob)
             if (
                 dimensions is None
                 or dimensions[0] < MIN_IMAGE_WIDTH
@@ -94,9 +95,9 @@ def _download_cover(image_url: str, dest: Path) -> bool:
                 return False
             # cover.jpg is uploaded to WeChat as image/jpeg; reject other formats
             # (e.g. WebP/PNG served by article CDNs) instead of mislabeling bytes.
-            if not bytes(data).startswith(b"\xff\xd8"):
+            if not blob.startswith(b"\xff\xd8"):
                 return False
-            atomic_write(dest, bytes(data), prefix=".cover-", suffix=".part")
+            atomic_write(dest, blob, prefix=".cover-", suffix=".part")
             return True
     except (requests.RequestException, OSError, ValueError):
         return False

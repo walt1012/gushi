@@ -9,6 +9,7 @@ from bs4 import BeautifulSoup
 from gushi.config import USER_AGENT
 from gushi.services.web import fetch_html
 from gushi.utils import clean, public_url
+from gushi.utils.dates import parse_date
 
 MIN_PARAGRAPH_LEN = 14
 
@@ -55,13 +56,10 @@ def _wechat_account(page: BeautifulSoup) -> str:
 
 
 def _first_date(value: str) -> str:
-    match = re.search(r"(\d{4})[-/年](\d{1,2})[-/月](\d{1,2})", value or "")
-    if not match:
+    parsed = parse_date(value)
+    if parsed is None or not (1990 <= parsed.year <= 2100):
         return ""
-    year, month, day = (int(part) for part in match.groups())
-    if not (1990 <= year <= 2100 and 1 <= month <= 12 and 1 <= day <= 31):
-        return ""
-    return f"{year:04d}-{month:02d}-{day:02d}"
+    return parsed.isoformat()
 
 
 def _published_date(page: BeautifulSoup) -> str:
@@ -237,10 +235,7 @@ def article_page(
             metadata["images"] = images
         for node in page.select("script, style, nav, footer, aside, noscript, form"):
             node.decompose()
-        content = page.select_one(
-            "#js_content, .article-content, .article_content, #article_content, "
-            ".TRS_Editor, #article, #artibody, .post_body, article, .main-content"
-        )
+        content = page.select_one(IMAGE_CONTENT_SELECTOR)
         body = content or page
         paragraphs = [clean(p.get_text(" ", strip=True)) for p in body.select("p")]
         text = " ".join(p for p in paragraphs if len(p) >= MIN_PARAGRAPH_LEN)
@@ -249,8 +244,3 @@ def article_page(
         return text[:15000], metadata
     except (OSError, requests.RequestException, ValueError, LookupError):
         return "", {}
-
-
-def article_body(url: str, session: requests.Session | None = None) -> str:
-    """Fetch public HTML only. Never send API credentials or follow arbitrary redirects."""
-    return article_page(url, session)[0]

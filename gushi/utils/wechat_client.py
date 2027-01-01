@@ -20,14 +20,24 @@ def _ping_health(health_url: str) -> None:
         pass
 
 
+def _health_url(proxy_url: str) -> str:
+    parsed = urlsplit(proxy_url)
+    if parsed.scheme not in {"http", "https"} or not parsed.netloc:
+        return ""
+    return f"{parsed.scheme}://{parsed.netloc}/health"
+
+
+def _check_wechat_result(result: dict, label: str) -> dict:
+    if result.get("errcode", 0) != 0:
+        raise RuntimeError(f"WeChat {label} error {result.get('errcode')}: {result.get('errmsg')}")
+    return result
+
+
 def wake_proxy(proxy_url: str | None = None) -> None:
     """Send a fire-and-forget health request to wake the proxy service."""
-    url = proxy_url or os.environ.get("WECHAT_PROXY_URL", "")
-    parsed = urlsplit(url)
-    if parsed.scheme not in {"http", "https"} or not parsed.netloc:
-        return
-    health_url = f"{parsed.scheme}://{parsed.netloc}/health"
-    threading.Thread(target=_ping_health, args=(health_url,), daemon=True).start()
+    health_url = _health_url(proxy_url or os.environ.get("WECHAT_PROXY_URL", ""))
+    if health_url:
+        threading.Thread(target=_ping_health, args=(health_url,), daemon=True).start()
 
 
 class WeChatProxyClient:
@@ -53,11 +63,7 @@ class WeChatProxyClient:
             response = requests.post(upload_url, files=files, headers=self._headers(), timeout=60)
 
         response.raise_for_status()
-        result = response.json()
-        if result.get("errcode", 0) != 0:
-            raise RuntimeError(
-                f"WeChat upload error {result.get('errcode')}: {result.get('errmsg')}"
-            )
+        result = _check_wechat_result(response.json(), "upload")
         return result.get("media_id") or None
 
     def create_draft(
@@ -87,18 +93,13 @@ class WeChatProxyClient:
 
         response = requests.post(url, json=payload, headers=headers, timeout=120)
         response.raise_for_status()
-        result = response.json()
-
-        # Check for WeChat API error in response
-        if result.get("errcode", 0) != 0:
-            raise RuntimeError(f"WeChat API error {result.get('errcode')}: {result.get('errmsg')}")
-
-        return result
+        return _check_wechat_result(response.json(), "API")
 
     def health_check(self) -> bool:
         """Check if proxy service is healthy."""
-        parsed = urlsplit(self.proxy_url)
-        health_url = f"{parsed.scheme}://{parsed.netloc}/health"
+        health_url = _health_url(self.proxy_url)
+        if not health_url:
+            return False
         try:
             resp = requests.get(health_url, timeout=30)
         except requests.RequestException as error:

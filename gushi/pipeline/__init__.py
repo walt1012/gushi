@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import argparse
 import json
-import re
 import shutil
 from collections import Counter
 from dataclasses import dataclass, field
@@ -28,6 +27,7 @@ from gushi.models.drafts import Draft
 from gushi.models.leads import Lead, candidate_text, editorial_pool, model_candidates
 from gushi.models.notices import Notice, confirmed_notices
 from gushi.models.story_index import filter_new_leads
+from gushi.providers.errors import strip_attempt_prefix
 from gushi.providers.routing import create_route, validate_routes
 from gushi.render import (
     issue_date,
@@ -280,7 +280,7 @@ def _log_phase(name: str, started: float, metrics: dict, detail: str = "") -> No
 
 def _short_error(error: str) -> str:
     first = error.split("|", 1)[0].strip()
-    return re.sub(r"^attempt \d+/\d+:\s*", "", first)
+    return strip_attempt_prefix(first)
 
 
 def _search_summary(checks, search_stats) -> str:

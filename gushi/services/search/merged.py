@@ -13,11 +13,11 @@ from __future__ import annotations
 import re
 from datetime import datetime
 from typing import Any
-from urllib.parse import urlsplit
 
 from gushi.config import CHINA, MERGED_SEARCH_TOTAL_SECONDS
 from gushi.models.leads import Lead
-from gushi.utils import clean, public_url
+from gushi.services.search.query import lead_from_model_item
+from gushi.utils import clean
 from gushi.utils.model_json import load_model_json
 
 # Business prompt for merged multi-intent search.
@@ -38,8 +38,7 @@ class MergedSearchService:
     Parameters
     ----------
     provider:
-        A provider instance (KiloProvider, OpenRouterProvider, ...) that
-        exposes the HTTP client attributes listed above.
+        A provider instance that exposes the HTTP client attributes listed here.
     system_prompt:
         The business prompt to use for merged search, supplied by the caller.
     """
@@ -71,12 +70,9 @@ class MergedSearchService:
         def parse_success(response, channel: str, stats: dict) -> list[Lead]:
             content = self.provider._parse_response(response)
             results = self._parse_merged_results(content, queries)
-            stats["hits"] += len(results)
-            self.provider.failures = 0
             self.provider.last_error = "" if results else "merged search returned no results"
             self.provider.error_kind = "" if results else "empty"
-            self.provider._rate_limiter_record(success=True)
-            return results
+            return self.provider.record_results(results, stats)
 
         return self.provider.post_query(
             "merged",
@@ -103,33 +99,23 @@ class MergedSearchService:
         for item in parsed:
             if not isinstance(item, dict):
                 continue
-            url = public_url(item.get("url", ""))
-            if not url or url in seen_urls:
+            lead = lead_from_model_item(item, published_on=_merged_date(item), channel="web")
+            if lead is None or lead["url"] in seen_urls:
                 continue
-            seen_urls.add(url)
+            seen_urls.add(lead["url"])
 
-            host = urlsplit(url).hostname
             category = clean(item.get("category")) or ""
-
-            channel = "web"
             for c, q in queries:
                 if category and q and (q in category or category in q):
-                    channel = c
+                    lead["channel"] = c
                     break
-
-            published_on = clean(item.get("published_on"))[:10]
-            if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", published_on):
-                published_on = str(datetime.now(CHINA).date())
-            results.append(
-                {
-                    "url": url,
-                    "host": host,
-                    "source": clean(item.get("source")) or host,
-                    "title": clean(item.get("title"))[:140],
-                    "text": clean(item.get("snippet"))[:500],
-                    "published_on": published_on,
-                    "channel": channel,
-                }
-            )
+            results.append(lead)
 
         return results
+
+
+def _merged_date(item: dict) -> str:
+    published_on = clean(item.get("published_on"))[:10]
+    if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", published_on):
+        return str(datetime.now(CHINA).date())
+    return published_on
