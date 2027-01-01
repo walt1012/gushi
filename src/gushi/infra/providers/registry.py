@@ -55,7 +55,6 @@ PROVIDERS: tuple[ProviderSpec, ...] = (
         env_key="GEMINI_API_KEY",
         endpoint=GEMINI_ENDPOINT,
         model=GEMINI_MODEL,
-        backend="gemini",
         supports_response_format=True,
     ),
     ProviderSpec(
@@ -64,7 +63,6 @@ PROVIDERS: tuple[ProviderSpec, ...] = (
         env_key="OPENROUTER_API_KEY",
         endpoint=OPENROUTER_ENDPOINT,
         model=OPENROUTER_MODEL,
-        backend="openrouter",
         supports_provider_param=True,
     ),
     ProviderSpec(
@@ -73,7 +71,6 @@ PROVIDERS: tuple[ProviderSpec, ...] = (
         env_key="KILO_API_KEY",
         endpoint=KILO_ENDPOINT,
         model=KILO_MODEL,
-        backend="kilo",
     ),
     ProviderSpec(
         id="groq",
@@ -81,7 +78,6 @@ PROVIDERS: tuple[ProviderSpec, ...] = (
         env_key="GROQ_API_KEY",
         endpoint=GROQ_ENDPOINT,
         model=GROQ_MODEL,
-        backend="groq",
     ),
     ProviderSpec(
         id="cloudflare",

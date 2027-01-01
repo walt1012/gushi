@@ -7,9 +7,7 @@ import requests
 
 from gushi.infra.providers import (
     CloudflareProvider,
-    GroqProvider,
-    KiloProvider,
-    OpenRouterProvider,
+    OpenAICompatProvider,
     QianfanProvider,
     create_provider,
     find_provider,
@@ -39,9 +37,9 @@ class ProviderRegistryTests(unittest.TestCase):
     )
     def test_factory_builds_provider_classes_from_registry(self):
         cases = (
-            ("openrouter", OpenRouterProvider, "or-key"),
-            ("kilo", KiloProvider, "kilo-key"),
-            ("groq", GroqProvider, "groq-key"),
+            ("openrouter", OpenAICompatProvider, "or-key"),
+            ("kilo", OpenAICompatProvider, "kilo-key"),
+            ("groq", OpenAICompatProvider, "groq-key"),
             ("qianfan", QianfanProvider, "qianfan-key"),
             ("cloudflare", CloudflareProvider, "cf-key"),
         )
@@ -99,7 +97,7 @@ class ProviderErrorTests(unittest.TestCase):
     def test_rate_limit_sets_error_kind(self, post):
         response = Mock(status_code=429, headers={"Retry-After": "5"})
         post.return_value = response
-        provider = GroqProvider("key")
+        provider = OpenAICompatProvider("key", require_provider("groq"))
         self.addCleanup(provider.session.close)
         provider.MAX_RETRIES = 0
 
@@ -112,7 +110,7 @@ class ProviderErrorTests(unittest.TestCase):
         response = Mock(status_code=500, headers={})
         response.raise_for_status.side_effect = requests.HTTPError(response=response)
         post.return_value = response
-        provider = GroqProvider("key")
+        provider = OpenAICompatProvider("key", require_provider("groq"))
         self.addCleanup(provider.session.close)
         provider.MAX_RETRIES = 0
 

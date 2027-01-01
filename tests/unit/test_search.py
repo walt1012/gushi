@@ -4,7 +4,8 @@ import unittest
 from datetime import date
 from unittest.mock import Mock, patch
 
-from gushi.infra.providers import CloudflareProvider, GroqProvider
+from gushi.infra.providers import CloudflareProvider, OpenAICompatProvider
+from gushi.infra.providers.registry import require_provider
 from gushi.services.fallback_search import FallbackSearch
 from gushi.services.news_discovery import find_news, news_queries
 from gushi.services.search_parsing import parse_history_results, parse_search_results
@@ -39,7 +40,7 @@ class _FakeSearch:
 class SearchTests(unittest.TestCase):
     @patch("gushi.infra.providers.base.post_with_timeout")
     def test_groq_parses_batch_of_events_without_urls(self, post):
-        provider = GroqProvider("test-key")
+        provider = OpenAICompatProvider("test-key", require_provider("groq"))
         self.addCleanup(provider.session.close)
         response = Mock()
         response.status_code = 200
@@ -155,7 +156,7 @@ class SearchTests(unittest.TestCase):
 
     @patch("gushi.infra.providers.base.post_with_timeout")
     def test_null_response_content_does_not_crash(self, post):
-        provider = GroqProvider("test-key")
+        provider = OpenAICompatProvider("test-key", require_provider("groq"))
         self.addCleanup(provider.session.close)
         response = Mock()
         response.status_code = 200
