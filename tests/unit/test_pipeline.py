@@ -47,7 +47,7 @@ class PipelineOutputTests(unittest.TestCase):
                         [SourceCheck("Test feed", "Fetched · 1 links · 1 leads", 1, False)],
                         [LEAD],
                         OnThisDayEvent(1978, "中美两国政府发表建交公报"),
-                        {"Kilo web": {"calls": 1, "hits": 1, "errors": 0}},
+                        {("Kilo", "web"): {"calls": 1, "hits": 1, "errors": 0}},
                         0,
                     ),
                 ),
@@ -82,11 +82,14 @@ class EditorialSummaryTests(unittest.TestCase):
     def test_summary_lists_provider_and_fallback_errors(self):
         drafts = {0: {"provider": "OpenRouter"}}
         attempts = [
-            EditorialAttempt("Google AI Studio", "gemini-3.8-flash", "HTTP 429 rate limited"),
+            EditorialAttempt(
+                "Google AI Studio", "gemini-3.8-flash", "HTTP 429 rate limited", drafted=False
+            ),
             EditorialAttempt(
                 "OpenRouter",
                 "openrouter/free",
                 "Drafted 1 stories with source excerpts for review · Model used test-model",
+                drafted=True,
             ),
         ]
 

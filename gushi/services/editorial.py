@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import re
+from collections.abc import Iterator
 from typing import Any, NamedTuple
 
 from gushi.config import (
@@ -58,10 +59,7 @@ class EditorialAttempt(NamedTuple):
     provider: str
     model: str
     status: str
-
-    @property
-    def drafted(self) -> bool:
-        return self.status.startswith("Drafted ")
+    drafted: bool
 
 
 class EditorialOutcome(NamedTuple):
@@ -81,17 +79,11 @@ def _editorial_provider_order() -> list[str]:
     return [spec.id for spec in route_specs("editorial")]
 
 
-def editorial_models(gemini_key: str, openrouter_key: str, kilo_key: str):
-    keys = {
-        "gemini": gemini_key,
-        "openrouter": openrouter_key,
-        "kilo": kilo_key,
-    }
+def editorial_models() -> Iterator[tuple[ProviderSpec, str]]:
     for name in _editorial_provider_order():
         spec = find_provider(name)
-        if spec is None or spec.id not in keys:
-            continue
-        yield spec, keys[spec.id]
+        if spec is not None:
+            yield spec, get_env(spec.env_key)
 
 
 def _build_batch(
@@ -137,11 +129,6 @@ def _build_editorial_schema() -> dict[str, Any]:
         "required": ["items"],
         "additionalProperties": False,
     }
-
-
-def _build_instruction(day: Any, count: int) -> str:
-    """Build the editorial instruction prompt."""
-    return EDITORIAL_INSTRUCTION_PROMPT.format(day=day.isoformat(), count=count)
 
 
 def _build_payload(
@@ -239,22 +226,20 @@ def _draft_with_provider(
         spec,
         max_total=EDITORIAL_PER_REQUEST_TOTAL_SECONDS,
         key=key,
+        retries=0,
     )
-    provider.MAX_RETRIES = 0
-    captured: dict[str, str] = {}
+    last_status = ""
 
     def parse_success(response, channel, stats):
-        drafts, status = _parse_draft_response(response, batch)
-        captured["status"] = status
+        nonlocal last_status
+        drafts, last_status = _parse_draft_response(response, batch)
         if not drafts:
-            provider.last_error = status
+            provider.last_error = last_status
             provider.error_kind = "parse"
             return []
-        stats["hits"] += len(drafts)
-        provider.failures = 0
         provider.last_error = ""
         provider.error_kind = ""
-        provider._rate_limiter_record(success=True)
+        provider.record_results(drafts, stats)
         return [drafts]
 
     try:
@@ -267,9 +252,8 @@ def _draft_with_provider(
     finally:
         provider.session.close()
     if results:
-        return results[0], captured.get("status", "")
-    status = captured.get("status") or provider.last_error or "no drafts"
-    return {}, strip_attempt_prefix(status)
+        return results[0], last_status
+    return {}, strip_attempt_prefix(last_status or provider.last_error or "no drafts")
 
 
 def prepare_drafts(
@@ -277,10 +261,6 @@ def prepare_drafts(
     confirmed: list[Notice],
     day: Any,
     indices: list[int],
-    *,
-    gemini_key: str,
-    openrouter_key: str,
-    kilo_key: str,
 ) -> EditorialOutcome:
     remaining = ISSUE_STORY_TARGET - len(confirmed)
     batch = _build_batch(leads, indices, remaining)
@@ -328,30 +308,27 @@ def prepare_drafts(
         best[index] = {**draft, "provider": provider, "model": model}
         return True
 
-    for spec, key in editorial_models(
-        gemini_key,
-        openrouter_key,
-        kilo_key,
-    ):
+    for spec, key in editorial_models():
         provider_name = spec.name
         model = spec.model
         pending = {i: row for i, row in batch.items() if i not in best and i not in repeated}
         if not pending:
             break
-        prompt = _build_instruction(day, needed)
+        prompt = EDITORIAL_INSTRUCTION_PROMPT.format(day=day.isoformat(), count=needed)
         data = [{**row, "body": row["body"][:EDITORIAL_BODY_LIMIT]} for row in pending.values()]
-        prompt_batch = prompt
         provider_request = dict(request)
         if not spec.supports_response_format:
             provider_request.pop("response_format", None)
-        payload = _build_payload(provider_request, spec, data, prompt_batch)
+        payload = _build_payload(provider_request, spec, data, prompt)
         drafts_from_chat_result, status = _draft_with_provider(
             spec,
             key,
             payload,
             pending,
         )
-        attempts.append(EditorialAttempt(provider_name, model, status))
+        attempts.append(
+            EditorialAttempt(provider_name, model, status, bool(drafts_from_chat_result))
+        )
         for index, draft in drafts_from_chat_result.items():
             if needed <= 0:
                 break

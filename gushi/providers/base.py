@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from time import sleep
-from typing import Any
+from typing import Any, TypedDict
 
 import requests
 
@@ -12,8 +12,32 @@ from gushi.config import (
     TIMEOUT_FAILURE_THRESHOLD,
     USER_AGENT,
 )
-from gushi.utils import RequestTimeout, post_with_timeout
+from gushi.utils import RequestTimeout, post_with_timeout, response_status
 from gushi.utils.ratelimit import shared_rate_limiter
+
+
+class ProviderStats(TypedDict, total=False):
+    """Per-channel request counters; ``error`` is added only in report copies."""
+
+    calls: int
+    hits: int
+    errors: int
+    error: str
+
+
+def _error_kind_for_status(status: int | None, error: BaseException | None = None) -> str:
+    """Classify a failed request from its HTTP status or transport error."""
+    if isinstance(error, requests.ConnectionError):
+        return "connection"
+    if status == 429:
+        return "rate_limit"
+    if status in (401, 403):
+        return "auth"
+    if isinstance(status, int) and status >= 500:
+        return "server"
+    if isinstance(status, int) and 400 <= status < 500:
+        return "invalid_request"
+    return "connection"
 
 
 class BaseProvider:
@@ -27,13 +51,15 @@ class BaseProvider:
     # Number of retries for transient errors (timeout / 5xx)
     MAX_RETRIES: int = 1
 
-    def __init__(self, key: str, *, max_total: float = 120.0) -> None:
+    def __init__(self, key: str, *, max_total: float = 120.0, retries: int | None = None) -> None:
         self.key = key
         # Business-level cap on total time for one request.
         self.max_total = max_total
+        if retries is not None:
+            self.MAX_RETRIES = retries
         self.failures = 0
         self.stopped = False
-        self.stats: dict[str, dict[str, int]] = {}
+        self.stats: dict[str, ProviderStats] = {}
         self.last_error = ""
         self.last_finish_reason = ""
         self.error_kind = ""
@@ -55,7 +81,7 @@ class BaseProvider:
         """Record request outcome for rate-limit tracking."""
         self._rate_limiter.record(success=success, retry_after=retry_after)
 
-    def record_results(self, results: list[Any], stats: dict) -> list[Any]:
+    def record_results(self, results: list[Any], stats: ProviderStats) -> list[Any]:
         """Record a successful parse outcome in stats and the rate limiter."""
         stats["hits"] = stats.get("hits", 0) + len(results)
         self.failures = 0
@@ -137,7 +163,7 @@ class BaseProvider:
             self.last_error = " | ".join(attempt_errors)
         return []
 
-    def _rate_limit_check(self, channel: str, stats: dict) -> bool:
+    def _rate_limit_check(self, channel: str, stats: ProviderStats) -> bool:
         """Enforce per-endpoint RPM quota. Returns True if request may proceed."""
         if self.stopped:
             return False
@@ -152,7 +178,7 @@ class BaseProvider:
         channel: str,
         payload: dict,
         headers: dict,
-        stats: dict,
+        stats: ProviderStats,
         parse_success,
         *,
         max_total: float | None = None,
@@ -168,15 +194,12 @@ class BaseProvider:
                 max_total=max_total if max_total is not None else self.max_total,
                 connect_timeout=CONNECT_TIMEOUT,
             )
-            status_code = getattr(response, "status_code", 0)
-            try:
-                status_code = int(status_code)
-            except (TypeError, ValueError):
-                status_code = 0
-            if status_code == 429:
+            status_code = response_status(response)
+            kind = _error_kind_for_status(status_code)
+            if kind == "rate_limit":
                 self._handle_429(response, stats)
                 return []
-            if status_code in (401, 403):
+            if kind == "auth":
                 self._handle_auth_error(status_code, stats)
                 return []
             response.raise_for_status()
@@ -202,7 +225,7 @@ class BaseProvider:
         self,
         kind: str,
         message: str,
-        stats: dict,
+        stats: ProviderStats,
         *,
         retry_after: str | None = None,
     ) -> None:
@@ -212,7 +235,7 @@ class BaseProvider:
         stats["errors"] = stats.get("errors", 0) + 1
         self._rate_limiter_record(success=False, retry_after=retry_after)
 
-    def _handle_429(self, response, stats: dict) -> None:
+    def _handle_429(self, response, stats: ProviderStats) -> None:
         self._record_failure(
             "rate_limit",
             "HTTP 429 rate limited",
@@ -221,34 +244,22 @@ class BaseProvider:
         )
         self._rate_limited = True
 
-    def _handle_auth_error(self, status_code: int, stats: dict) -> None:
+    def _handle_auth_error(self, status_code: int, stats: ProviderStats) -> None:
         self._record_failure("auth", f"HTTP {status_code} auth error", stats)
         self.stopped = True
 
-    def _handle_timeout(self, stats: dict, reason: str = "timeout") -> None:
+    def _handle_timeout(self, stats: ProviderStats, reason: str = "timeout") -> None:
         self._record_failure("timeout", f"timeout: {reason}", stats)
         self.stopped |= self.failures >= self.TIMEOUT_FAILURE_THRESHOLD
 
-    def _handle_request_error(self, error, stats: dict) -> None:
+    def _handle_request_error(self, error, stats: ProviderStats) -> None:
         response = getattr(error, "response", None)
         status = getattr(response, "status_code", None)
-        if isinstance(error, requests.ConnectionError):
-            kind = "connection"
-        elif status == 429:
-            kind = "rate_limit"
-        elif status in (401, 403):
-            kind = "auth"
-        elif isinstance(status, int) and status >= 500:
-            kind = "server"
-        elif isinstance(status, int) and 400 <= status < 500:
-            kind = "invalid_request"
-        else:
-            kind = "connection"
         retry_after = (
             getattr(response, "headers", {}).get("Retry-After", "") if response is not None else ""
         )
         self._record_failure(
-            kind,
+            _error_kind_for_status(status, error),
             f"{type(error).__name__} (HTTP {status})",
             stats,
             retry_after=retry_after,

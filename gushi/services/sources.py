@@ -5,6 +5,7 @@ import re
 import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import date, timedelta
+from enum import Enum, auto
 from pathlib import Path
 from typing import NamedTuple
 from urllib.parse import urljoin, urlsplit
@@ -26,6 +27,19 @@ class SourceCheck(NamedTuple):
     status: str
     leads: int = 0
     failed: bool = False
+
+
+class EntryOutcome(Enum):
+    OK = auto()
+    STALE = auto()
+    UNVERIFIED = auto()
+
+
+class DiscoveryResult(NamedTuple):
+    scanned: int
+    entries: list[dict]
+    unverified_dates: int
+    stale_entries: int
 
 
 def load_sources(path: Path | None = None) -> list[dict]:
@@ -102,7 +116,7 @@ def fetch_listing(source: dict) -> tuple[str, str, str, list]:
 
 def _fetch_entry(
     entry: dict, source: dict, origin: str, cutoff: date, today: date
-) -> tuple[dict | None, str | None]:
+) -> tuple[dict | None, EntryOutcome]:
     published = entry.pop("date")
     article = None
     if source.get("article_selector") or source.get("date_selector"):
@@ -114,9 +128,9 @@ def _fetch_entry(
         published = publication_date(article, source["date_selector"]) or published
     if source.get("date_selector") or source.get("date_in_listing"):
         if published is None:
-            return None, "unverified"
+            return None, EntryOutcome.UNVERIFIED
         if not cutoff <= published <= today:
-            return None, "stale"
+            return None, EntryOutcome.STALE
         entry["published_on"] = str(published)
     if article is not None and source.get("article_selector"):
         try:
@@ -131,10 +145,10 @@ def _fetch_entry(
     if article is not None and (selector := source.get("publisher_selector")):
         if node := article.select_one(selector):
             entry["publisher"] = clean(node.get_text(" ", strip=True))
-    return entry, None
+    return entry, EntryOutcome.OK
 
 
-def discover(source: dict, today: date) -> tuple[int, list[dict], int, int]:
+def discover(source: dict, today: date) -> DiscoveryResult:
     base_url, final_url, origin, links = fetch_listing(source)
     listing_date = source.get("date_in_listing")
     regions = source.get("region", ["固始"])
@@ -178,17 +192,16 @@ def discover(source: dict, today: date) -> tuple[int, list[dict], int, int]:
         }
         for future in as_completed(futures):
             try:
-                result, reason = future.result()
-            except Exception as error:
-                result, reason = None, f"error:{type(error).__name__}"
-            if result is None:
-                if reason == "stale":
-                    stale_entries += 1
-                else:
-                    unverified_dates += 1
-                continue
-            entries.append(result)
-    return len(links), entries, unverified_dates, stale_entries
+                result, outcome = future.result()
+            except Exception:
+                result, outcome = None, EntryOutcome.UNVERIFIED
+            if outcome is EntryOutcome.STALE:
+                stale_entries += 1
+            elif outcome is EntryOutcome.UNVERIFIED:
+                unverified_dates += 1
+            elif result is not None:
+                entries.append(result)
+    return DiscoveryResult(len(links), entries, unverified_dates, stale_entries)
 
 
 def collect(sources: list[dict], today: date) -> tuple[list[SourceCheck], list[dict]]:
@@ -198,12 +211,15 @@ def collect(sources: list[dict], today: date) -> tuple[list[SourceCheck], list[d
         pending = [pool.submit(discover, source, today) for source in sources]
         for source, result in zip(sources, pending):
             try:
-                scanned, matches, unverified, stale = result.result()
-                status = f"Fetched · {scanned} links · {len(matches)} leads"
-                if unverified or stale:
-                    status += f" · {unverified} unverified dates · {stale} outside the date range"
-                checks.append(SourceCheck(source["name"], status, len(matches), False))
-                for match in matches:
+                found = result.result()
+                status = f"Fetched · {found.scanned} links · {len(found.entries)} leads"
+                if found.unverified_dates or found.stale_entries:
+                    status += (
+                        f" · {found.unverified_dates} unverified dates"
+                        f" · {found.stale_entries} outside the date range"
+                    )
+                checks.append(SourceCheck(source["name"], status, len(found.entries), False))
+                for match in found.entries:
                     leads.append(
                         {
                             **match,

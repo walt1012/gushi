@@ -33,7 +33,8 @@ class FallbackSearch:
     is stopped (auth/quota failure), fallbacks are tried in order. Callers
     can also opt into trying fallbacks after an empty result.
 
-    When ``use_merged`` is True, callers replay empty/failed queries through
+    When ``use_merged`` is True, ``query()`` never calls the fallbacks itself:
+    it returns an empty result and callers replay empty/failed queries through
     ``fallback_queries()`` so all of them are submitted in one merged LLM
     request instead of one request per query.
 
@@ -42,7 +43,8 @@ class FallbackSearch:
     primary:
         The first search provider to try.
     *fallbacks:
-        Additional providers tried when the primary is exhausted.
+        Additional providers tried when the primary is exhausted. ``None``
+        entries are ignored.
     fallback_on_empty:
         If True, allow fallback when the primary returns an empty result.
     merged_search_prompt:
@@ -61,7 +63,7 @@ class FallbackSearch:
         use_merged: bool = True,
     ) -> None:
         self.primary = primary
-        self.fallbacks = list(fallbacks)
+        self.fallbacks = [fallback for fallback in fallbacks if fallback is not None]
         self.fallback_on_empty = fallback_on_empty
         self.merged_search_prompt = merged_search_prompt
         self.use_merged = use_merged
@@ -77,13 +79,9 @@ class FallbackSearch:
         results = _query_target(self.primary, channel, query, system_prompt)
         if results:
             return results
-        if not self._should_fallback():
-            return []
-        if self.use_merged:
+        if self.use_merged or not self._should_fallback():
             return []
         for fallback in self.fallbacks:
-            if fallback is None:
-                continue
             more = _query_target(fallback, channel, query, system_prompt)
             if more:
                 return more
@@ -98,8 +96,6 @@ class FallbackSearch:
         results: list[dict[str, Any]] = []
         for channel, query in queries:
             for fallback in self.fallbacks:
-                if fallback is None:
-                    continue
                 more = _query_target(fallback, channel, query)
                 if more:
                     results.extend(more)
@@ -108,8 +104,6 @@ class FallbackSearch:
 
     def _run_merged(self, queries: list[tuple[str, str]]) -> list[dict[str, Any]]:
         for fallback in self.fallbacks:
-            if fallback is None:
-                continue
             service = MergedSearchService(fallback, self.merged_search_prompt or "")
             results = service.query_merged(queries)
             if results:

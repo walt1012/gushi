@@ -11,6 +11,7 @@ from gushi.config import (
     MAX_WORD_SET_SIZE,
     MIN_LEAD_TEXT_LEN,
     MODEL_CANDIDATE_LIMIT,
+    NON_PLACE_NAMES,
     PUBLIC_SERVICE_PATTERN,
     RECRUIT_PATTERN,
     ROUTINE_PATTERN,
@@ -18,22 +19,9 @@ from gushi.config import (
     SOURCE_LIMIT,
     TOWNSHIP_LIMIT,
 )
-from gushi.utils import canonical_url, grams, story_title_key
+from gushi.utils import canonical_url, grams, is_similar_passage, normalized, story_title_key
 
 _PLACE_PATTERN = re.compile(r"(?:^|[，。、；：\s“”\"'（(])([\u4e00-\u9fff]{2,4}(?:乡|镇|街道|村))")
-_PLACE_EXCLUDE = {
-    "家乡",
-    "返乡",
-    "下乡",
-    "老乡",
-    "同乡",
-    "城乡",
-    "城镇",
-    "乡镇",
-    "农村",
-    "乡村",
-    "新村",
-}
 
 
 class LeadRequired(TypedDict):
@@ -65,8 +53,8 @@ def model_candidates(
     confirmed: list[Any],
 ) -> list[int]:
     """Select candidate indices for editorial review."""
-    published_urls = {canonical_url(item.url) for item in confirmed}
-    published_titles = {story_title_key(item.title) for item in confirmed}
+    seen_urls = {canonical_url(item.url) for item in confirmed}
+    seen_titles = {story_title_key(item.title) for item in confirmed}
     feeds = defaultdict(list)
     seen = []
     for index, lead in enumerate(leads):
@@ -74,22 +62,22 @@ def model_candidates(
             lead.get("detail", "search_snippet") not in ("article_read", "search_snippet")
             or not lead.get("published_on")
             or len(lead["text"]) < MIN_LEAD_TEXT_LEN
-            or canonical_url(lead["url"]) in published_urls
+            or canonical_url(lead["url"]) in seen_urls
         ):
             continue
         text = candidate_text(lead)
         title = story_title_key(lead["title"])
         if text != lead["text"]:
             title += story_title_key(text[:55])
-        if not title or title in published_titles:
+        if not title or title in seen_titles:
             continue
-        words = grams(text[:1100], 7)
+        words = grams(normalized(text[:1100]), 7)
         if len(words) > MAX_WORD_SET_SIZE:
-            if any(len(words & other) > 0.54 * min(len(words), len(other)) for other in seen):
+            if any(is_similar_passage(words, other) for other in seen):
                 continue
             seen.append(words)
-        published_urls.add(canonical_url(lead["url"]))
-        published_titles.add(title)
+        seen_urls.add(canonical_url(lead["url"]))
+        seen_titles.add(title)
         feeds[lead.get("channel") or lead["feed"]].append(index)
     mixed = [index for row in zip_longest(*feeds.values()) for index in row if index is not None]
     return mixed[:MODEL_CANDIDATE_LIMIT]
@@ -103,7 +91,7 @@ def township_of(row: Lead) -> str:
                 return township
     for haystack in (row.get("title", ""), row.get("text", "")[:160]):
         match = _PLACE_PATTERN.search(re.sub(r"固始县?", "", haystack))
-        if match and match.group(1) not in _PLACE_EXCLUDE:
+        if match and match.group(1) not in NON_PLACE_NAMES:
             return match.group(1)
     return ""
 
@@ -141,7 +129,7 @@ def editorial_pool(leads: list[Lead], indices: list[int]) -> list[int]:
             group = "procurement"
         township = township_of(row)
         feed = row.get("feed") or ""
-        if group and topics[group] >= limits.get(group, 2):
+        if group and topics[group] >= limits[group]:
             continue
         if township and townships[township] >= TOWNSHIP_LIMIT:
             continue

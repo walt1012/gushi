@@ -62,35 +62,31 @@ def _get_history_json(url: str):
     return response.json()
 
 
+def _parse_events(rows: object, text_key: str, day: date) -> list[tuple[int, str]]:
+    events = []
+    for row in rows if isinstance(rows, list) else []:
+        if not isinstance(row, dict):
+            continue
+        year = _valid_year(row.get("year"), day)
+        text = _clean_html(row.get(text_key) or "")
+        if year is not None and text:
+            events.append((year, text))
+    return events
+
+
 def _baidu_events(day: date) -> list[tuple[int, str]]:
     data = _get_history_json(BAIDU_HISTORY_URL.format(month=day.month))
     if not isinstance(data, dict):
         return []
     month_key = f"{day.month:02d}"
     rows = data.get(month_key, {}).get(f"{month_key}{day.day:02d}", [])
-    events = []
-    for row in rows if isinstance(rows, list) else []:
-        if not isinstance(row, dict):
-            continue
-        year = _valid_year(row.get("year"), day)
-        title = _clean_html(row.get("title") or "")
-        if year is not None and title:
-            events.append((year, title))
-    return events
+    return _parse_events(rows, "title", day)
 
 
 def _wiki_events(day: date) -> list[tuple[int, str]]:
     data = _get_history_json(WIKI_HISTORY_URL.format(month=day.month, day=day.day))
     rows = data.get("events", []) if isinstance(data, dict) else []
-    events = []
-    for row in rows if isinstance(rows, list) else []:
-        if not isinstance(row, dict):
-            continue
-        year = _valid_year(row.get("year"), day)
-        text = _clean_html(row.get("text") or "")
-        if year is not None and text:
-            events.append((year, text))
-    return events
+    return _parse_events(rows, "text", day)
 
 
 def _fetch_history_candidates(day: date) -> list[tuple[int, str]]:

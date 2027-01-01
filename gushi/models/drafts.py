@@ -5,6 +5,8 @@ from __future__ import annotations
 import re
 from typing import TypedDict
 
+from gushi.config import NON_PLACE_NAMES
+
 
 class DraftRequired(TypedDict):
     headline: str
@@ -31,7 +33,7 @@ def supported_details(headline: str, paragraphs: list[str], report: dict) -> boo
     ):
         return False
     for name in re.findall(r"[\u4e00-\u9fff]{2}(?:镇|乡|街道)", output):
-        if name.endswith(("城乡", "家乡", "返乡", "下乡", "老乡", "同乡", "城镇", "乡镇")):
+        if name.endswith(tuple(NON_PLACE_NAMES)):
             continue
         if name not in source:
             return False

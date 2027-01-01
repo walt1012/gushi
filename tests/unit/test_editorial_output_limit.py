@@ -25,16 +25,13 @@ class EditorialOutputLimitTests(unittest.TestCase):
             "text": "Verified source text about a local story.",
         }
 
-        with self.assertRaises(RuntimeError):
-            prepare_drafts(
-                [lead],
-                [],
-                date(2026, 12, 20),
-                [0],
-                gemini_key="gemini-key",
-                openrouter_key="openrouter-key",
-                kilo_key="kilo-key",
-            )
+        keys = {
+            "GEMINI_API_KEY": "gemini-key",
+            "OPENROUTER_API_KEY": "openrouter-key",
+            "KILO_API_KEY": "kilo-key",
+        }
+        with patch.dict("os.environ", keys), self.assertRaises(RuntimeError):
+            prepare_drafts([lead], [], date(2026, 12, 20), [0])
 
         requests = [
             (call.args[1], call.kwargs["json"]["max_tokens"]) for call in post.call_args_list

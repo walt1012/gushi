@@ -12,6 +12,7 @@ def create_provider(
     *,
     max_total: float = 120.0,
     key: str | None = None,
+    retries: int | None = None,
 ) -> BaseProvider:
     """Create one provider using its registry spec and environment keys."""
     spec = identifier if isinstance(identifier, ProviderSpec) else require_provider(identifier)
@@ -23,14 +24,15 @@ def create_provider(
             resolved_key,
             get_env(spec.account_env_key),
             max_total=max_total,
+            retries=retries,
         )
     if spec.backend == "qianfan":
         from gushi.providers.qianfan import QianfanProvider
 
-        return QianfanProvider(resolved_key, max_total=max_total)
+        return QianfanProvider(resolved_key, max_total=max_total, retries=retries)
     from gushi.providers.openai_compat import OpenAICompatProvider
 
-    return OpenAICompatProvider(resolved_key, spec, max_total=max_total)
+    return OpenAICompatProvider(resolved_key, spec, max_total=max_total, retries=retries)
 
 
 __all__ = ["create_provider"]

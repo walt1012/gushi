@@ -1,10 +1,14 @@
-"""HTTP requests with a total wall-clock timeout for streaming LLM APIs.
+"""HTTP POST with a total wall-clock timeout, read as a plain response body.
 
-Streaming responses are read chunk by chunk; the whole request is allowed to
-run up to ``max_total`` seconds and then aborted. The same value is used as
-the socket read timeout so a stalled server cannot hang forever.
+``requests``' ``timeout`` only bounds connect and a single socket read, so a
+slow or trickling server can exceed it indefinitely. To bound the whole call,
+the body is downloaded chunk by chunk (``stream=True`` here only defers the
+body read out of ``session.post``; it is unrelated to LLM token streaming,
+which this project does not use) and the request is aborted once ``max_total``
+seconds have elapsed. The chunks are then reassembled on the response so
+callers see a normal non-streaming response and can call ``.json()``.
 
-Immediate error responses (4xx/5xx) are returned without waiting.
+Immediate error responses (4xx/5xx) are returned without reading a body.
 """
 
 from __future__ import annotations
@@ -13,6 +17,8 @@ from time import monotonic
 from typing import Any
 
 import requests
+
+from gushi.utils.http import response_status
 
 
 class RequestTimeout(requests.Timeout):
@@ -52,16 +58,10 @@ def post_with_timeout(
     response = session.post(url, **kwargs)
 
     # Immediate error responses: don't wait for a body.
-    status_code = getattr(response, "status_code", 0)
-    try:
-        status_code = int(status_code)
-    except (TypeError, ValueError):
-        # Mock object or non-standard response - pass through unchanged
-        return response
-    if status_code >= 400:
+    if response_status(response) >= 400:
         return response
 
-    # Non-streaming responses (e.g. in tests with Mock objects) lack iter_content.
+    # Responses without iter_content (e.g. test mocks) pass through unchanged.
     if not hasattr(response, "iter_content"):
         return response
 

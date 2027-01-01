@@ -2,36 +2,39 @@
 
 import json
 import random
+from datetime import date
 from html import escape
 from string import Template
 from urllib.parse import urlsplit
 
 from gushi.config import INK, LINK, MASTHEAD, MASTHEAD_FONT, MUTED, PROJECT_ROOT, RULE, TEXT_FONT
+from gushi.models.notices import Notice
+from gushi.services.search.on_this_day import OnThisDayEvent
 
 ASSETS = PROJECT_ROOT / "assets"
 
 
-def issue_date(day):
+def issue_date(day: date) -> str:
     return f"{day.year}年{day.month}月{day.day}日"
 
 
-def random_cover():
+def random_cover() -> dict:
     catalog = json.loads((ASSETS / "covers.json").read_text(encoding="utf-8"))
     photos = catalog["rotation"] + catalog.get("weekly_photos", [])
     return random.choice(photos)
 
 
-def _is_wechat(url):
+def _is_wechat(url: str) -> bool:
     return (urlsplit(url).hostname or "").lower() == "mp.weixin.qq.com"
 
 
-def _link_text(url):
+def _link_text(url: str) -> str:
     if _is_wechat(url):
         return "点击查看原文"
     return escape(url)
 
 
-def _meta_line(story):
+def _meta_line(story: Notice) -> str:
     parts = []
     if story.posted_on:
         parts.append(story.posted_on.isoformat())
@@ -40,7 +43,7 @@ def _meta_line(story):
     return " · ".join(parts)
 
 
-def render_stories(stories):
+def render_stories(stories: list[Notice]) -> str:
     if not stories:
         return f'<p style="color:{MUTED}">本期暂无可入稿的消息。</p>'
 
@@ -93,12 +96,12 @@ def render_stories(stories):
     return "\n".join(sections)
 
 
-def history_date(day, event):
+def history_date(day: date, event: OnThisDayEvent) -> str:
     year = f"公元前{-event.year}" if event.year < 0 else str(event.year)
     return f"{year}年{day.month}月{day.day}日"
 
 
-def render_history(day, event):
+def render_history(day: date, event: OnThisDayEvent) -> str:
     return (
         f'<section class="history" style="margin:44px 0 0;padding:32px 0 0;border-top:1px solid #e3eaec">'
         f'<h2 style="margin:0 0 10px;color:{INK};font-family:{MASTHEAD_FONT};'
@@ -108,7 +111,7 @@ def render_history(day, event):
     )
 
 
-def browser_section(story, anchor, number=None):
+def browser_section(story: Notice, anchor: str, number: int | None = None) -> str:
     meta_line = _meta_line(story)
     number_html = f'<span class="story-number">{number:02d}</span>' if number else ""
     meta_html = (
@@ -131,7 +134,7 @@ def browser_section(story, anchor, number=None):
     )
 
 
-def browser_history(day, history):
+def browser_history(day: date, history: OnThisDayEvent) -> str:
     return (
         '  <section class="history" id="history-today" tabindex="-1" aria-labelledby="history-title">\n'
         '    <h2 id="history-title">历史上的今天</h2>\n'
@@ -140,7 +143,9 @@ def browser_history(day, history):
     )
 
 
-def preview_html(day, stories, history, cover):
+def preview_html(
+    day: date, stories: list[Notice], history: OnThisDayEvent | None, cover: dict
+) -> str:
     sections = []
     links = []
     for number, story in enumerate(stories, 1):
@@ -182,7 +187,7 @@ def preview_html(day, stories, history, cover):
     )
 
 
-def wechat_html(day, content):
+def wechat_html(day: date, content: str) -> str:
     edition = issue_date(day)
     return f"""<!doctype html>
 <html lang="zh-CN">

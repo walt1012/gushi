@@ -60,11 +60,11 @@ class RateLimiter:
             Value of the ``Retry-After`` response header (seconds), if any.
         """
         now = monotonic()
+        self._timestamps = [stamp for stamp in self._timestamps if now - stamp < 60.0]
         self._timestamps.append(now)
 
         if not success:
-            recent = sum(1 for t in self._timestamps if now - t < 60.0)
-            delay = RATE_LIMIT_BACKOFF[min(recent, len(RATE_LIMIT_BACKOFF) - 1)]
+            delay = RATE_LIMIT_BACKOFF[min(len(self._timestamps), len(RATE_LIMIT_BACKOFF) - 1)]
             if retry_after:
                 retry_after_str = str(retry_after)
                 if retry_after_str.isdecimal():

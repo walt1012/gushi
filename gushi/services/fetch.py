@@ -5,8 +5,9 @@ from urllib.parse import urljoin, urlsplit
 
 import requests
 from bs4 import BeautifulSoup
+from bs4.element import Tag
 
-from gushi.config import USER_AGENT
+from gushi.config import USER_AGENT, WECHAT_GENERIC_SOURCES
 from gushi.services.web import fetch_html
 from gushi.utils import clean, public_url
 from gushi.utils.dates import parse_date
@@ -14,7 +15,7 @@ from gushi.utils.dates import parse_date
 MIN_PARAGRAPH_LEN = 14
 
 
-WECHAT_PLATFORM_NAMES = {"微信", "微信公众平台", "微信公众号", "腾讯网", "腾讯"}
+WECHAT_PLATFORM_NAMES = WECHAT_GENERIC_SOURCES | {"腾讯"}
 
 
 def _wechat_account(page: BeautifulSoup) -> str:
@@ -136,7 +137,7 @@ IMAGE_CONTENT_SELECTOR = (
 )
 
 
-def _is_placeholder_image(tag: BeautifulSoup) -> bool:
+def _is_placeholder_image(tag: Tag) -> bool:
     values = [
         str(tag.get(attribute, "")) for attribute in ("src", "data-src", "class", "alt", "id")
     ]
@@ -150,14 +151,14 @@ def _is_placeholder_image(tag: BeautifulSoup) -> bool:
     return False
 
 
-def _in_chrome(tag: BeautifulSoup) -> bool:
+def _in_chrome(tag: Tag) -> bool:
     """True when an image sits in site navigation, carousels, or other chrome."""
     for parent in tag.parents:
-        name = getattr(parent, "name", "")
-        if name in {"header", "nav", "footer", "aside"}:
+        if not isinstance(parent, Tag):
+            continue
+        if parent.name in {"header", "nav", "footer", "aside"}:
             return True
-        classes = " ".join(parent.get("class", [])) if hasattr(parent, "get") else ""
-        marker = f"{parent.get('id', '') if hasattr(parent, 'get') else ''} {classes}".lower()
+        marker = f"{parent.get('id', '')} {' '.join(parent.get('class', []))}".lower()
         if any(keyword in marker for keyword in IMAGE_CHROME_KEYWORDS):
             return True
     return False

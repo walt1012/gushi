@@ -14,9 +14,14 @@ class CloudflareProvider(BaseProvider):
     PROVIDER_NAME = "Cloudflare"
 
     def __init__(
-        self, key: str, account_id: str | None = None, *, max_total: float = 120.0
+        self,
+        key: str,
+        account_id: str | None = None,
+        *,
+        max_total: float = 120.0,
+        retries: int | None = None,
     ) -> None:
-        super().__init__(key, max_total=max_total)
+        super().__init__(key, max_total=max_total, retries=retries)
         self.account_id = account_id or ""
 
     def _endpoint(self) -> str:

@@ -5,7 +5,7 @@ from datetime import date
 from typing import Any
 
 from gushi.config import MIN_PASSAGE_WORDS
-from gushi.utils import canonical_url, grams, normalized, title_key
+from gushi.utils import canonical_url, grams, is_similar_passage, normalized, title_key
 
 
 def filter_new_leads(leads: list[dict], seen_stories: "StoryIndex | None", day: date):
@@ -75,6 +75,6 @@ class StoryIndex:
             other, status, day = self.passages[idx]
             if today is not None and day == str(today):
                 continue
-            if status == cancelled and len(words & other) >= 0.55 * min(len(words), len(other)):
+            if status == cancelled and is_similar_passage(words, other):
                 return day
         return None

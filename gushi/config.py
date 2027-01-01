@@ -28,8 +28,28 @@ PARAGRAPH_LEN_MIN = 10
 PARAGRAPH_LEN_MAX = 360
 STORY_LEN_MIN = 30
 MIN_PASSAGE_WORDS = 20
+# Minimum share of the shorter passage's n-grams that must appear in the other.
+# Empirical: reprints score near 1.0, same-event rewrites around 0.4.
+PASSAGE_SIMILARITY = 0.55
 TOWNSHIP_LIMIT = 2
 SOURCE_LIMIT = 2
+
+# Words ending in 乡/镇/村 that describe a place type rather than a place name.
+NON_PLACE_NAMES = frozenset(
+    {
+        "城乡",
+        "城镇",
+        "乡镇",
+        "家乡",
+        "返乡",
+        "下乡",
+        "老乡",
+        "同乡",
+        "农村",
+        "乡村",
+        "新村",
+    }
+)
 
 # Gushi County township-level divisions, used for regional diversity.
 GUSHI_TOWNSHIPS = (

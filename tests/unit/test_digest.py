@@ -77,15 +77,13 @@ class EditorialProviderTests(unittest.TestCase):
         return result
 
     def generate(self, primary="primary", backup="backup", kilo=""):
-        return prepare_drafts(
-            self.leads,
-            [],
-            DAY,
-            list(range(7)),
-            gemini_key=primary,
-            openrouter_key=backup,
-            kilo_key=kilo,
-        )
+        keys = {
+            "GEMINI_API_KEY": primary,
+            "OPENROUTER_API_KEY": backup,
+            "KILO_API_KEY": kilo,
+        }
+        with patch.dict("os.environ", keys):
+            return prepare_drafts(self.leads, [], DAY, list(range(7)))
 
     def test_gemini_only_when_complete(self, post):
         post.return_value = self.reply(self.rows)

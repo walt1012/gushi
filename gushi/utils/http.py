@@ -4,9 +4,17 @@ import re
 import unicodedata
 from urllib.parse import parse_qsl, urlencode, urlsplit
 
-from gushi.config import SITES, SOURCE_NAMES, WECHAT_GENERIC_SOURCES
+from gushi.config import PASSAGE_SIMILARITY, SITES, SOURCE_NAMES, WECHAT_GENERIC_SOURCES
 
 BARE_HOST = re.compile(r"[A-Za-z0-9.-]+\.[A-Za-z]{2,}")
+
+
+def response_status(response: object) -> int:
+    """Return an HTTP status code as int, tolerating mock or non-standard responses."""
+    try:
+        return int(getattr(response, "status_code", 0))
+    except (TypeError, ValueError):
+        return 0
 
 
 def clean(value: str | None) -> str:
@@ -169,3 +177,12 @@ def grams(text: str, n: int = 5) -> set[str]:
     """Generate n-grams for text similarity comparison."""
     text = re.sub(r"\W+", "", text)
     return {text[i : i + n] for i in range(len(text) - n + 1)}
+
+
+def is_similar_passage(
+    words: set[str], other: set[str], threshold: float = PASSAGE_SIMILARITY
+) -> bool:
+    """True when the shorter n-gram set is covered by the other above ``threshold``."""
+    if not words or not other:
+        return False
+    return len(words & other) >= threshold * min(len(words), len(other))

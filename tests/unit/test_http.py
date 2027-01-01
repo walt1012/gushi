@@ -4,8 +4,20 @@ import time
 import unittest
 from unittest.mock import Mock
 
-from gushi.utils import RequestTimeout, site_name
+from gushi.utils import RequestTimeout, grams, is_similar_passage, site_name
 from gushi.utils.httptimeout import post_with_timeout
+
+
+class PassageSimilarityTests(unittest.TestCase):
+    def test_contained_excerpt_matches(self):
+        passage = grams("县总工会举行线上招聘会，54家企业提供1365个岗位。", 5)
+        excerpt = grams("54家企业提供1365个岗位", 5)
+        self.assertTrue(is_similar_passage(passage, excerpt))
+
+    def test_different_reports_do_not_match(self):
+        first = grams("县总工会举行线上招聘会，54家企业提供1365个岗位。", 5)
+        second = grams("县水利局启动河道清淤工程，施工机械在两岸有序作业。", 5)
+        self.assertFalse(is_similar_passage(first, second))
 
 
 class SiteNameTests(unittest.TestCase):

@@ -6,6 +6,7 @@ import argparse
 import json
 import shutil
 from collections import Counter
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import date, datetime, time
 from html import escape
@@ -27,6 +28,7 @@ from gushi.models.drafts import Draft
 from gushi.models.leads import Lead, candidate_text, editorial_pool, model_candidates
 from gushi.models.notices import Notice, confirmed_notices
 from gushi.models.story_index import filter_new_leads
+from gushi.providers.base import BaseProvider, ProviderStats
 from gushi.providers.errors import strip_attempt_prefix
 from gushi.providers.routing import create_route, validate_routes
 from gushi.render import (
@@ -38,7 +40,12 @@ from gushi.render import (
     wechat_html,
 )
 from gushi.services.cover import build_cover
-from gushi.services.editorial import draft_stories, prepare_drafts
+from gushi.services.editorial import (
+    EditorialAttempt,
+    EditorialOutcome,
+    draft_stories,
+    prepare_drafts,
+)
 from gushi.services.normalize import normalize_leads
 from gushi.services.search.discovery import find_news
 from gushi.services.search.fallback import FallbackSearch
@@ -47,9 +54,10 @@ from gushi.services.search.on_this_day import OnThisDayEvent, on_this_day_event
 from gushi.services.sources import SourceCheck, collect, load_list, load_sources
 from gushi.services.story_history import FILENAME, StoryIndex, previous, record, write_history_file
 from gushi.utils import canonical_url
-from gushi.utils.env import get_env
 from gushi.utils.logging import get_logger
 from gushi.utils.wechat_client import wake_proxy
+
+SearchStats = dict[tuple[str, str], ProviderStats]
 
 
 class StageFailure(RuntimeError):
@@ -78,7 +86,7 @@ class EditionResult:
     selected: set[int]
     candidates: list[int]
     story_drafts: dict[int, Draft]
-    search_stats: dict[str, dict]
+    search_stats: SearchStats
     checks: list[SourceCheck]
     leads: list[Lead]
     problems: list[str]
@@ -97,7 +105,15 @@ class EditionResult:
     out_dir: Path
 
 
-def review_text(checks, leads, problems, model_status, story_drafts, selected, candidates):
+def review_text(
+    checks: list[SourceCheck],
+    leads: list[Lead],
+    problems: list[str],
+    model_status: str,
+    story_drafts: dict[int, Draft],
+    selected: set[int],
+    candidates: list[int],
+) -> str:
     lines = ["# 采集与核对", "", model_status, "", "## 栏目状态", ""]
     for check in checks:
         lines.extend([f"{check.name} · {check.status}", ""])
@@ -132,7 +148,9 @@ def review_text(checks, leads, problems, model_status, story_drafts, selected, c
     return "\n".join(lines) + "\n"
 
 
-def _load_confirmed(options, now):
+def _load_confirmed(
+    options: PipelineOptions, now: datetime
+) -> tuple[list[Notice], list[str], StoryIndex, list[dict], int, list[dict]]:
     confirmed, problems = confirmed_notices(load_list(PROJECT_ROOT / "assets" / "inbox.json"), now)
 
     archive = options.story_history or options.out / FILENAME
@@ -152,37 +170,39 @@ def _load_confirmed(options, now):
     return items, problems, seen_stories, prior, skipped_notices, records
 
 
-def _close_sessions(providers):
+def _close_sessions(providers: list[BaseProvider | None]) -> None:
     for p in providers:
         if p is not None:
             p.session.close()
 
 
-def _run_search_phase(options, now, fixed_sources, seen_stories=None):
-    checks, leads = [], []
+def _run_search_phase(
+    now: datetime,
+    fixed_sources: list[dict],
+    seen_stories: StoryIndex,
+) -> tuple[list[SourceCheck], list[Lead], OnThisDayEvent | None, SearchStats, int]:
+    checks: list[SourceCheck] = []
+    leads: list[Lead] = []
     history = None
     news_stats: dict[str, int] = {}
 
     news_providers = create_route("news", max_total=SEARCH_MAX_TOTAL_SECONDS)
     history_providers = create_route("history", max_total=ON_THIS_DAY_MAX_TOTAL_SECONDS)
-    qianfan_news, openrouter, kilo = news_providers
-    groq, cloudflare_history = history_providers
 
     try:
         history_search = FallbackSearch(
-            groq,
-            cloudflare_history,
+            history_providers[0],
+            *history_providers[1:],
             fallback_on_empty=True,
             use_merged=False,
         )
         history = on_this_day_event(now.date(), history_search)
 
-        # Qianfan multi-route search first; if no route yields results,
-        # one merged LLM search fallback (OpenRouter first, then Kilo).
+        # Primary route search first; if no route yields results, one merged
+        # LLM search fallback built from the remaining route providers.
         news_search = FallbackSearch(
-            qianfan_news,
-            openrouter,
-            kilo,
+            news_providers[0],
+            *news_providers[1:],
             fallback_on_empty=True,
             merged_search_prompt=MERGED_SEARCH_PROMPT,
         )
@@ -190,7 +210,7 @@ def _run_search_phase(options, now, fixed_sources, seen_stories=None):
     finally:
         _close_sessions([*news_providers, *history_providers])
 
-    search_stats = _collect_search_stats(qianfan_news, groq, kilo, openrouter, cloudflare_history)
+    search_stats = _collect_search_stats(*news_providers, *history_providers)
 
     # Collect from fixed HTTP sources (sources.json) and merge with
     # LLM-search leads so both feed the same downstream editorial pipeline.
@@ -221,47 +241,35 @@ def _run_search_phase(options, now, fixed_sources, seen_stories=None):
     return checks, leads, history, search_stats, skipped
 
 
-def _collect_search_stats(qianfan_news, groq, kilo, openrouter, cloudflare_history=None):
-    search_stats = {}
-    for provider, label in (
-        (qianfan_news, "Qianfan news"),
-        (groq, "Groq"),
-        (kilo, "Kilo"),
-        (openrouter, "OpenRouter"),
-        (cloudflare_history, "Cloudflare history"),
-    ):
+def _collect_search_stats(*providers: BaseProvider | None) -> SearchStats:
+    search_stats: SearchStats = {}
+    for provider in providers:
         if provider is None:
             continue
         for channel, stats in provider.stats.items():
-            entry = dict(stats)
+            entry: ProviderStats = dict(stats)
             if provider.last_error:
                 entry["error"] = provider.last_error
-            search_stats[f"{label} {channel}"] = entry
+            search_stats[(provider.PROVIDER_NAME, channel)] = entry
     return search_stats
 
 
-def _run_cover_phase(items, day, out_dir):
-    urls = [item.url for item in items if getattr(item, "url", "")]
+def _run_cover_phase(items: list[Notice], day: date, out_dir: Path) -> dict:
+    urls = [item.url for item in items if item.url]
     return build_cover(urls, day, out_dir) or random_cover()
 
 
-def _run_editorial_phase(leads, items, now):
+def _run_editorial_phase(
+    leads: list[Lead], items: list[Notice], now: datetime
+) -> tuple[EditorialOutcome, list[int], list[int]]:
     indices = model_candidates(leads, items)
     candidates = list(indices)
     pool = editorial_pool(leads, indices)
-    outcome = prepare_drafts(
-        leads,
-        items,
-        now.date(),
-        pool,
-        gemini_key=get_env("GEMINI_API_KEY"),
-        openrouter_key=get_env("OPENROUTER_API_KEY"),
-        kilo_key=get_env("KILO_API_KEY"),
-    )
+    outcome = prepare_drafts(leads, items, now.date(), pool)
     return outcome, pool, candidates
 
 
-def _stage(name: str, func, *args, **kwargs):
+def _stage(name: str, func: Callable[..., Any], *args: Any, **kwargs: Any) -> Any:
     """Run a pipeline stage, logging its traceback exactly once on failure."""
     started = monotonic()
     try:
@@ -283,12 +291,9 @@ def _short_error(error: str) -> str:
     return strip_attempt_prefix(first)
 
 
-def _search_summary(checks, search_stats) -> str:
+def _search_summary(checks: list[SourceCheck], search_stats: SearchStats) -> str:
     grouped: dict[str, list[tuple[str, dict]]] = {}
-    for label, stats in search_stats.items():
-        provider, _, channel = label.rpartition(" ")
-        if not provider:
-            provider, channel = label, ""
+    for (provider, channel), stats in search_stats.items():
         grouped.setdefault(provider, []).append((channel, stats))
 
     news_parts = []
@@ -325,7 +330,7 @@ def _search_summary(checks, search_stats) -> str:
     return " | ".join(parts) if parts else "no sources"
 
 
-def _editorial_summary(drafts, attempts) -> str:
+def _editorial_summary(drafts: dict[int, Draft], attempts: list[EditorialAttempt]) -> str:
     counts = Counter(draft["provider"] for draft in drafts.values())
     summary = (
         "provider=" + " ".join(f"{name}({count})" for name, count in counts.items())
@@ -347,23 +352,19 @@ def _editorial_summary(drafts, attempts) -> str:
     return summary
 
 
-def build_edition(options: PipelineOptions | Any, now) -> EditionResult:
+def build_edition(options: PipelineOptions, now: datetime) -> EditionResult:
     fixed_sources = load_sources()
     items, problems, seen_stories, prior, skipped_notices, records = _load_confirmed(options, now)
     search_started = monotonic()
     checks, leads, history, search_stats, search_repeats = _stage(
-        "Search", _run_search_phase, options, now, fixed_sources, seen_stories
+        "Search", _run_search_phase, now, fixed_sources, seen_stories
     )
     total_errors = sum(s.get("errors", 0) for s in search_stats.values())
     news_hits = sum(
-        s.get("hits", 0)
-        for label, s in search_stats.items()
-        if label.rsplit(" ", 1)[-1] != "history"
+        s.get("hits", 0) for (_, channel), s in search_stats.items() if channel != "history"
     )
     history_hits = sum(
-        s.get("hits", 0)
-        for label, s in search_stats.items()
-        if label.rsplit(" ", 1)[-1] == "history"
+        s.get("hits", 0) for (_, channel), s in search_stats.items() if channel == "history"
     )
     source_leads = sum(check.leads for check in checks)
     duplicate_count = skipped_notices + search_repeats
@@ -474,7 +475,7 @@ def build_edition(options: PipelineOptions | Any, now) -> EditionResult:
     )
 
 
-def _write_outputs(edition: EditionResult, now: datetime):
+def _write_outputs(edition: EditionResult, now: datetime) -> None:
     wake_proxy()
     output_started = monotonic()
     out_dir = edition.out_dir
@@ -539,7 +540,10 @@ def _write_outputs(edition: EditionResult, now: datetime):
                 "editorial_failed": edition.editorial_failed,
                 "story_history": len(edition.prior),
                 "duplicates": edition.duplicate_count,
-                "search": edition.search_stats,
+                "search": {
+                    f"{provider} {channel}": stats
+                    for (provider, channel), stats in edition.search_stats.items()
+                },
                 "providers": dict(edition.providers),
                 "cover": edition.cover["file"],
             },
@@ -560,7 +564,7 @@ def _write_outputs(edition: EditionResult, now: datetime):
     )
 
 
-def main():
+def main() -> None:
     validate_config()
     validate_routes()
     parser = argparse.ArgumentParser(description=__doc__)

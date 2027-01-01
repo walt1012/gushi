@@ -111,7 +111,6 @@ def _story_images(story_url: str) -> tuple[str, list[str]]:
 def build_cover(story_urls: list[str], day: date, dest_dir: Path) -> dict | None:
     """Fetch candidate images from story URLs and save one directly as cover.jpg."""
     image_sources: dict[str, str] = {}
-    image_urls: list[str] = []
     if story_urls:
         with ThreadPoolExecutor(max_workers=min(6, len(story_urls))) as pool:
             story_results = list(pool.map(_story_images, story_urls))
@@ -119,10 +118,9 @@ def build_cover(story_urls: list[str], day: date, dest_dir: Path) -> dict | None
         story_results = []
     for story_url, images in story_results:
         for image_url in images:
-            if image_url not in image_sources:
-                image_sources[image_url] = story_url
-                image_urls.append(image_url)
+            image_sources.setdefault(image_url, story_url)
 
+    image_urls = list(image_sources)
     random.shuffle(image_urls)
     dest = dest_dir / "cover.jpg"
     for image_url in image_urls:

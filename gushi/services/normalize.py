@@ -44,10 +44,6 @@ def _complete(lead: Lead) -> bool:
     return all(str(lead.get(field) or "").strip() for field in REQUIRED_FIELDS)
 
 
-def _needs_completion(lead: Lead) -> bool:
-    return not _complete(lead)
-
-
 def _enrich_lead(lead: Lead) -> Lead:
     if not lead.get("url"):
         return dict(lead)
@@ -67,7 +63,7 @@ def _enrich_lead(lead: Lead) -> Lead:
 
 def _prepare_leads(leads: list[Lead]) -> list[Lead]:
     def prepare(lead: Lead) -> Lead:
-        return _enrich_lead(lead) if _needs_completion(lead) else dict(lead)
+        return dict(lead) if _complete(lead) else _enrich_lead(lead)
 
     with ThreadPoolExecutor(max_workers=6) as pool:
         return list(pool.map(prepare, leads))
@@ -85,20 +81,16 @@ def _normalize_batch(leads: list[Lead]) -> tuple[list[Lead], str, str]:
     failures: list[str] = []
     for name, provider in _build_providers():
         started = monotonic()
-        results = _normalize_with(provider, prompt)
+        try:
+            results = query_provider(provider, "web", prompt)
+        finally:
+            provider.session.close()
         duration = monotonic() - started
         if results:
             return _merge_results(results, leads), name, " | ".join(failures)
         error = provider.last_error or "no usable leads"
         failures.append(f"{name} ({duration:.1f}s): {error}")
     raise RuntimeError("Lead normalization failed: " + " | ".join(failures))
-
-
-def _normalize_with(provider, prompt: str) -> list[Lead]:
-    try:
-        return query_provider(provider, "web", prompt)
-    finally:
-        provider.session.close()
 
 
 def _merge_results(results: list[Lead], leads: list[Lead]) -> list[Lead]:
