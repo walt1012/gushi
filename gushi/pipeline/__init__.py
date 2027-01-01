@@ -1,15 +1,18 @@
 """Main orchestration pipeline."""
 
+from __future__ import annotations
+
 import argparse
 import json
 import re
 import shutil
 from collections import Counter
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import date, datetime, time
 from html import escape
 from pathlib import Path
 from time import monotonic
+from typing import Any
 
 from gushi.config import (
     CHINA,
@@ -21,8 +24,9 @@ from gushi.config import (
     SEARCH_MAX_TOTAL_SECONDS,
     validate_config,
 )
-from gushi.models.leads import candidate_text, editorial_pool, model_candidates
-from gushi.models.notices import confirmed_notices
+from gushi.models.drafts import Draft
+from gushi.models.leads import Lead, candidate_text, editorial_pool, model_candidates
+from gushi.models.notices import Notice, confirmed_notices
 from gushi.models.story_index import filter_new_leads
 from gushi.providers.routing import create_route, validate_routes
 from gushi.render import (
@@ -40,7 +44,7 @@ from gushi.services.search.discovery import find_news
 from gushi.services.search.fallback import FallbackSearch
 from gushi.services.search.merged import MERGED_SEARCH_PROMPT
 from gushi.services.search.on_this_day import OnThisDayEvent, on_this_day_event
-from gushi.services.sources import collect, load_list, load_sources
+from gushi.services.sources import SourceCheck, collect, load_list, load_sources
 from gushi.services.story_history import FILENAME, StoryIndex, previous, record, write_history_file
 from gushi.utils import canonical_url
 from gushi.utils.env import get_env
@@ -61,16 +65,23 @@ logger = get_logger("pipeline")
 
 
 @dataclass
+class PipelineOptions:
+    date: date | None = None
+    story_history: Path | None = None
+    out: Path = field(default_factory=lambda: PROJECT_ROOT / "dist")
+
+
+@dataclass
 class EditionResult:
-    items: list
-    model_items: list
-    selected: set
-    candidates: list
-    story_drafts: dict
-    search_stats: dict
-    checks: list
-    leads: list
-    problems: list
+    items: list[Notice]
+    model_items: list[Notice]
+    selected: set[int]
+    candidates: list[int]
+    story_drafts: dict[int, Draft]
+    search_stats: dict[str, dict]
+    checks: list[SourceCheck]
+    leads: list[Lead]
+    problems: list[str]
     history: OnThisDayEvent | None
     cover: dict
     headline: str
@@ -78,11 +89,11 @@ class EditionResult:
     providers: Counter
     editorial_failed: bool
     duplicate_count: int
-    records: list
-    prior: list
+    records: list[dict]
+    prior: list[dict]
     skipped_notices: int
     model_status: str
-    audit: list
+    audit: list[dict]
     out_dir: Path
 
 
@@ -336,7 +347,7 @@ def _editorial_summary(drafts, attempts) -> str:
     return summary
 
 
-def build_edition(options, now) -> EditionResult:
+def build_edition(options: PipelineOptions | Any, now) -> EditionResult:
     fixed_sources = load_sources()
     items, problems, seen_stories, prior, skipped_notices, records = _load_confirmed(options, now)
     search_started = monotonic()
@@ -558,7 +569,8 @@ def main():
     )
     parser.add_argument("--story-history", type=Path, help="Selected stories from prior editions")
     parser.add_argument("--out", type=Path, default=PROJECT_ROOT / "dist")
-    options = parser.parse_args()
+    args = parser.parse_args()
+    options = PipelineOptions(date=args.date, story_history=args.story_history, out=args.out)
 
     now = datetime.now(CHINA)
     if options.date:

@@ -1,14 +1,13 @@
 """Web page fetching and article body extraction."""
 
-import ipaddress
 import re
-import socket
 from urllib.parse import urljoin, urlsplit
 
 import requests
 from bs4 import BeautifulSoup
 
 from gushi.config import USER_AGENT
+from gushi.services.web import fetch_html
 from gushi.utils import clean, public_url
 
 MIN_PARAGRAPH_LEN = 14
@@ -95,35 +94,11 @@ WECHAT_UA = (
 
 def _download(url: str, http_session: requests.Session, user_agent: str) -> bytes:
     """Download HTML, following only same-host HTTPS redirects (e.g. WeChat)."""
-    current = url
-    origin = urlsplit(url).hostname
-    for _ in range(3):
-        with http_session.get(
-            current,
-            headers={"User-Agent": user_agent},
-            allow_redirects=False,
-            stream=True,
-            timeout=(3, 5),
-        ) as response:
-            if response.status_code in {301, 302, 303, 307, 308} and (
-                location := response.headers.get("Location")
-            ):
-                target = urljoin(current, location)
-                if urlsplit(target).hostname != origin or not public_url(target):
-                    return b""
-                current = target
-                continue
-            if response.status_code != 200 or "html" not in response.headers.get(
-                "Content-Type", ""
-            ):
-                return b""
-            data = bytearray()
-            for chunk in response.iter_content(32768):
-                data.extend(chunk)
-                if len(data) > 1800000:
-                    break
-            return bytes(data)
-    return b""
+    try:
+        data, _ = fetch_html(url, session=http_session, user_agent=user_agent)
+        return data
+    except (requests.RequestException, ValueError):
+        return b""
 
 
 IMAGE_KEYWORDS = (
@@ -234,12 +209,6 @@ def article_page(
         return "", {}
     try:
         host = urlsplit(url).hostname
-        # Use per-call timeout instead of modifying global socket default timeout.
-        # socket.getdefaulttimeout/setdefaulttimeout are process-global and not
-        # thread-safe when multiple threads call article_body concurrently.
-        records = socket.getaddrinfo(host, 443, type=socket.SOCK_STREAM)
-        if not records or any(not ipaddress.ip_address(r[4][0]).is_global for r in records):
-            return "", {}
         http_session = session or requests.Session()
         try:
             data = _download(url, http_session, USER_AGENT)

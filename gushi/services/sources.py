@@ -13,6 +13,7 @@ import requests
 from bs4 import BeautifulSoup
 
 from gushi.config import PROJECT_ROOT
+from gushi.services.web import FetchError, fetch_html
 from gushi.utils import clean, public_url
 from gushi.utils.exceptions import InvalidListFormat
 
@@ -42,30 +43,18 @@ def load_list(path: Path) -> list[dict]:
 
 
 def fetch_page(url: str, origin: str) -> tuple[BeautifulSoup, str]:
-    response = requests.get(
+    data, final_url = fetch_html(
         url,
+        user_agent="GushiLifeDigest/1.0 (public notices)",
         timeout=(5, 10),
-        headers={"User-Agent": "GushiLifeDigest/1.0 (public notices)"},
-        stream=True,
+        max_bytes=2_000_000,
     )
-    try:
-        response.raise_for_status()
-        final = urlsplit(response.url)
-        if final.netloc.lower() != origin:
-            raise ValueError("The page redirected to a different host")
-        if final.scheme != "https":
-            raise ValueError("The page redirected to an insecure scheme")
-        content_type = response.headers.get("Content-Type", "")
-        if content_type and "html" not in content_type.lower():
-            raise ValueError(f"Unexpected content type: {content_type}")
-        data = bytearray()
-        for chunk in response.iter_content(65536):
-            data.extend(chunk)
-            if len(data) > 2_000_000:
-                raise ValueError("The page exceeds the size limit")
-        return BeautifulSoup(bytes(data), "html.parser"), response.url
-    finally:
-        response.close()
+    final = urlsplit(final_url)
+    if final.netloc.lower() != origin:
+        raise FetchError("The page redirected to a different host")
+    if final.scheme != "https":
+        raise FetchError("The page redirected to an insecure scheme")
+    return BeautifulSoup(data, "html.parser"), final_url
 
 
 def publication_date(page: BeautifulSoup, selector: str | None) -> date | None:
