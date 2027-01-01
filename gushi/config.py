@@ -151,6 +151,7 @@ SOURCE_NAMES = {
     "weibo.com": "微博",
     "ifeng.com": "凤凰网",
     "sina.com.cn": "新浪网",
+    "sina.cn": "新浪网",
     "cnr.cn": "央广网",
     "cctv.com": "央视网",
     "eol.cn": "中国教育在线",
