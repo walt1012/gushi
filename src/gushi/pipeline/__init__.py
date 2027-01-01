@@ -150,7 +150,7 @@ def _close_sessions(providers):
 def _run_search_phase(options, now, fixed_sources, seen_stories=None):
     checks, leads = [], []
     history = None
-    search_stats = {}
+    news_stats: dict[str, int] = {}
 
     news_providers = create_route("news", max_total=SEARCH_MAX_TOTAL_SECONDS)
     history_providers = create_route("history", max_total=ON_THIS_DAY_MAX_TOTAL_SECONDS)
@@ -175,7 +175,7 @@ def _run_search_phase(options, now, fixed_sources, seen_stories=None):
             fallback_on_empty=True,
             merged_search_prompt=MERGED_SEARCH_PROMPT,
         )
-        leads = find_news(news_search, now.date())
+        leads = find_news(news_search, now.date(), stats=news_stats)
     finally:
         _close_sessions([*news_providers, *history_providers])
 
@@ -206,6 +206,7 @@ def _run_search_phase(options, now, fixed_sources, seen_stories=None):
                 seen_urls.add(url)
 
     leads, skipped = filter_new_leads(leads, seen_stories, now.date())
+    skipped += news_stats.get("duplicates", 0)
     return checks, leads, history, search_stats, skipped
 
 

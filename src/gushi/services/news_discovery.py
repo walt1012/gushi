@@ -45,8 +45,17 @@ def news_queries(day: date):
     yield "web", " OR ".join(dict.fromkeys((rotation[first], rotation[second])))
 
 
-def _add_result(results: dict, row: Lead, day: date) -> None:
+def _add_result(
+    results: dict,
+    row: Lead,
+    day: date,
+    stats: dict[str, int] | None = None,
+) -> None:
     """Register a search result; keep incomplete dates for normalization to fill."""
+    if row.get("url") in results:
+        if stats is not None:
+            stats["duplicates"] = stats.get("duplicates", 0) + 1
+        return
     posted = None
     if row.get("published_on"):
         try:
@@ -81,12 +90,17 @@ def _run_queries(search: Any, routes: list[tuple[str, str]], day: date) -> list[
     return results
 
 
-def find_news(search: Any, day: date) -> list[Lead]:
+def find_news(
+    search: Any,
+    day: date,
+    *,
+    stats: dict[str, int] | None = None,
+) -> list[Lead]:
     records: dict[str, Lead] = {}
 
     def add_results(results):
         for row in results:
-            _add_result(records, row, day)
+            _add_result(records, row, day, stats)
 
     routes = list(news_queries(day))
     add_results(_run_queries(search, routes, day))
