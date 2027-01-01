@@ -12,10 +12,11 @@ from urllib.parse import urljoin, urlsplit
 import requests
 from bs4 import BeautifulSoup
 
+from gushi.infra.config import PROJECT_ROOT
 from gushi.infra.utils import clean, public_url
 from gushi.infra.utils.exceptions import InvalidListFormat
 
-ASSETS = Path(__file__).resolve().parent.parent.parent.parent / "assets"
+ASSETS = PROJECT_ROOT / "assets"
 
 
 class SourceCheck(NamedTuple):

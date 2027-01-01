@@ -8,8 +8,7 @@ from gushi.infra.providers import CloudflareProvider, OpenAICompatProvider
 from gushi.infra.providers.registry import require_provider
 from gushi.services.fallback_search import FallbackSearch
 from gushi.services.news_discovery import find_news, news_queries
-from gushi.services.search_parsing import parse_history_results, parse_search_results
-from gushi.services.search_query import query_provider
+from gushi.services.search import parse_history_results, parse_search_results, query_provider
 
 ROW = {
     "url": "https://example.org/news/1",

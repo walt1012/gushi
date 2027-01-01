@@ -9,10 +9,10 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 from gushi.infra.config import CHINA
-from gushi.infra.sources import SourceCheck
 from gushi.pipeline import _editorial_summary, _write_outputs, build_edition
 from gushi.services.editorial import EditorialAttempt, EditorialOutcome
 from gushi.services.on_this_day import OnThisDayEvent
+from gushi.services.sources import SourceCheck
 
 DAY = datetime(2026, 12, 16, 7, 0, tzinfo=CHINA)
 LEAD = {

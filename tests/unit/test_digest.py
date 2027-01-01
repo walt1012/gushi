@@ -21,7 +21,7 @@ from gushi.models.leads import editorial_pool, model_candidates, township_of
 from gushi.pipeline import main
 from gushi.services.editorial import _parse_draft_response, prepare_drafts
 from gushi.services.news_discovery import news_queries
-from gushi.services.search_query import query_provider
+from gushi.services.search import query_provider
 
 DAY = date(2026, 12, 16)
 

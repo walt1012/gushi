@@ -10,7 +10,7 @@ from typing import Any
 from gushi.infra.providers.base import BaseProvider
 from gushi.infra.providers.errors import should_fallback
 from gushi.services.merged_search import MergedSearchService
-from gushi.services.search_query import query_provider
+from gushi.services.search import query_provider
 
 
 def _query_target(

@@ -15,7 +15,7 @@ from gushi.infra.providers import (
 from gushi.infra.providers.errors import should_fallback
 from gushi.infra.providers.registry import require_provider
 from gushi.infra.providers.routing import route_specs, validate_routes
-from gushi.services.search_query import query_provider
+from gushi.services.search import query_provider
 
 
 class ProviderRegistryTests(unittest.TestCase):

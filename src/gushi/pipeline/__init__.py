@@ -30,7 +30,6 @@ from gushi.infra.render import (
     render_stories,
     wechat_html,
 )
-from gushi.infra.sources import collect, load_list, load_sources
 from gushi.infra.utils import canonical_url
 from gushi.infra.utils.env import get_env
 from gushi.infra.utils.logging import get_logger
@@ -45,6 +44,7 @@ from gushi.services.merged_search import MERGED_SEARCH_PROMPT
 from gushi.services.news_discovery import find_news
 from gushi.services.normalize import normalize_leads
 from gushi.services.on_this_day import OnThisDayEvent, on_this_day_event
+from gushi.services.sources import collect, load_list, load_sources
 from gushi.services.story_history import FILENAME, StoryIndex, previous, record, write_history_file
 
 
