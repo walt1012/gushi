@@ -16,7 +16,9 @@ class QianfanProvider(BaseProvider):
     MODEL = ""
     PROVIDER_NAME = "Qianfan"
 
-    def _query_payload(self, channel: str, query: str, system_prompt: str | None) -> dict[str, Any]:
+    def build_query_payload(
+        self, channel: str, query: str, system_prompt: str | None
+    ) -> dict[str, Any]:
         messages = [{"role": "user", "content": query}]
         if system_prompt:
             messages.insert(0, {"role": "system", "content": system_prompt})
@@ -32,7 +34,7 @@ class QianfanProvider(BaseProvider):
             payload["search_filter"] = {"match": {"site": [SITES[channel]]}}
         return payload
 
-    def _parse_query_success(self, response, channel: str, stats: dict) -> list[dict[str, Any]]:
+    def parse_query_response(self, response, channel: str, stats: dict) -> list[dict[str, Any]]:
         data = response.json()
         if (
             not isinstance(data, dict)

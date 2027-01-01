@@ -13,6 +13,7 @@ from gushi.infra.providers.routing import create_route
 from gushi.infra.utils import canonical_url, normalize_lead_source
 from gushi.models.leads import Lead
 from gushi.services.fetch import article_page
+from gushi.services.search_query import query_provider
 
 REQUIRED_FIELDS = ("url", "title", "text", "published_on", "source")
 PREFETCH_TEXT_LIMIT = 2000
@@ -95,7 +96,7 @@ def _normalize_batch(leads: list[Lead]) -> tuple[list[Lead], str, str]:
 
 def _normalize_with(provider, prompt: str) -> list[Lead]:
     try:
-        return provider.query("web", prompt)
+        return query_provider(provider, "web", prompt)
     finally:
         provider.session.close()
 

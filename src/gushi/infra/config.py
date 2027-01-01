@@ -2,6 +2,10 @@
 
 import re
 from datetime import timedelta, timezone
+from pathlib import Path
+
+# Repository root (src/gushi/infra/config.py -> repo root).
+PROJECT_ROOT = Path(__file__).resolve().parents[3]
 
 # Timezone
 CHINA = timezone(timedelta(hours=8))

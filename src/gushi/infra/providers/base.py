@@ -12,7 +12,6 @@ from gushi.infra.config import (
     TIMEOUT_FAILURE_THRESHOLD,
     USER_AGENT,
 )
-from gushi.infra.providers.parsing import parse_results
 from gushi.infra.utils import RequestTimeout, post_with_timeout
 from gushi.infra.utils.ratelimit import shared_rate_limiter
 
@@ -81,43 +80,11 @@ class BaseProvider:
         content = message.get("content") if isinstance(message, dict) else None
         return content if isinstance(content, str) else "{}"
 
-    def _query_payload(self, channel: str, query: str, system_prompt: str | None) -> dict[str, Any]:
+    def build_query_payload(
+        self, channel: str, query: str, system_prompt: str | None
+    ) -> dict[str, Any]:
         """Build this provider's payload. Subclasses can override for custom APIs."""
         return self._make_payload(self.MODEL, system_prompt or "", query)
-
-    def _parse_query_success(
-        self, response: requests.Response, channel: str, stats: dict
-    ) -> list[dict[str, Any]]:
-        """Parse a successful response and update stats. Subclasses can override."""
-        content = self._parse_response(response)
-        results, error, error_kind = parse_results(
-            content, channel, finish_reason=self.last_finish_reason
-        )
-        if results:
-            self.last_error = ""
-            self.error_kind = ""
-        elif error:
-            self.last_error = error
-            self.error_kind = error_kind or "parse"
-        elif not self.last_error:
-            self.error_kind = "empty"
-            self.last_error = (
-                f"model returned no usable results (length={len(content or '')}, "
-                f"finish_reason={self.last_finish_reason or 'unknown'})"
-            )
-        stats["hits"] += len(results)
-        self.failures = 0
-        self._rate_limiter_record(success=True)
-        return results
-
-    def query(
-        self, channel: str, query: str, system_prompt: str | None = None
-    ) -> list[dict[str, Any]]:
-        return self.post_query(
-            channel,
-            self._query_payload(channel, query, system_prompt),
-            self._parse_query_success,
-        )
 
     def post_query(
         self,

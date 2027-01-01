@@ -17,6 +17,7 @@ from gushi.infra.config import (
     LEAD_DETAIL_LABELS,
     MASTHEAD,
     ON_THIS_DAY_MAX_TOTAL_SECONDS,
+    PROJECT_ROOT,
     SEARCH_MAX_TOTAL_SECONDS,
     validate_config,
 )
@@ -55,8 +56,6 @@ class StageFailure(RuntimeError):
         self.cause = cause
         super().__init__(f"{stage} phase failed: {cause}")
 
-
-PROJECT_ROOT = Path(__file__).resolve().parent.parent.parent.parent
 
 logger = get_logger("pipeline")
 

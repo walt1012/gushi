@@ -5,9 +5,10 @@ from datetime import date
 from unittest.mock import Mock, patch
 
 from gushi.infra.providers import CloudflareProvider, GroqProvider
-from gushi.infra.providers.parsing import parse_history_results, parse_search_results
 from gushi.services.fallback_search import FallbackSearch
 from gushi.services.news_discovery import find_news, news_queries
+from gushi.services.search_parsing import parse_history_results, parse_search_results
+from gushi.services.search_query import query_provider
 
 ROW = {
     "url": "https://example.org/news/1",
@@ -56,7 +57,7 @@ class SearchTests(unittest.TestCase):
         }
         post.return_value = response
 
-        results = provider.query("history", "12月16日 历史上的今天")
+        results = query_provider(provider, "history", "12月16日 历史上的今天")
 
         self.assertEqual(
             results,
@@ -162,7 +163,7 @@ class SearchTests(unittest.TestCase):
         response.iter_content.return_value = []
         post.return_value = response
 
-        self.assertEqual(provider.query("web", "固始"), [])
+        self.assertEqual(query_provider(provider, "web", "固始"), [])
         self.assertTrue(provider.last_error)
 
     def test_find_news_runs_all_routes_before_returning(self):

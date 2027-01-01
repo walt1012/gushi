@@ -21,6 +21,7 @@ from gushi.models.leads import editorial_pool, model_candidates, township_of
 from gushi.pipeline import main
 from gushi.services.editorial import _parse_draft_response, prepare_drafts
 from gushi.services.news_discovery import news_queries
+from gushi.services.search_query import query_provider
 
 DAY = date(2026, 12, 16)
 
@@ -183,7 +184,7 @@ class SearchTests(unittest.TestCase):
         response.status_code = 200
         response.json.return_value = {"references": [{"url": "https://mp.weixin.qq.com/s/example"}]}
         response.iter_content.return_value = [b'{"references": []}']
-        self.assertEqual(len(search.query("wechat", "test")), 1)
+        self.assertEqual(len(query_provider(search, "wechat", "test")), 1)
         body = search.session.post.call_args.kwargs["json"]
         self.assertEqual(body["search_filter"]["match"]["site"], ["mp.weixin.qq.com"])
         self.assertEqual(body["search_recency_filter"], "week")

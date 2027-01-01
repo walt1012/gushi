@@ -21,10 +21,10 @@ from gushi.infra.config import (
     STORY_LEN_MIN,
 )
 from gushi.infra.providers.factory import create_provider
-from gushi.infra.providers.parsing import load_model_json
 from gushi.infra.providers.registry import ProviderSpec, find_provider
 from gushi.infra.providers.routing import route_specs
 from gushi.infra.utils import clean, get_env, story_title_key
+from gushi.infra.utils.model_json import load_model_json
 from gushi.models.drafts import Draft, clean_draft_copy, supported_details
 from gushi.models.leads import Lead, candidate_text
 from gushi.models.notices import Notice

@@ -16,8 +16,8 @@ from typing import Any
 from urllib.parse import urlsplit
 
 from gushi.infra.config import CHINA, MERGED_SEARCH_TOTAL_SECONDS
-from gushi.infra.providers.parsing import load_model_json
 from gushi.infra.utils import clean, public_url
+from gushi.infra.utils.model_json import load_model_json
 from gushi.models.leads import Lead
 
 # Business prompt for merged multi-intent search.

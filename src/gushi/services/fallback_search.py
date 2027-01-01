@@ -7,8 +7,23 @@ from __future__ import annotations
 
 from typing import Any
 
+from gushi.infra.providers.base import BaseProvider
 from gushi.infra.providers.errors import should_fallback
 from gushi.services.merged_search import MergedSearchService
+from gushi.services.search_query import query_provider
+
+
+def _query_target(
+    target: Any,
+    channel: str,
+    query: str,
+    system_prompt: str | None = None,
+) -> list[dict[str, Any]]:
+    if target is None:
+        return []
+    if isinstance(target, BaseProvider):
+        return query_provider(target, channel, query, system_prompt)
+    return target.query(channel, query, system_prompt=system_prompt)
 
 
 class FallbackSearch:
@@ -59,11 +74,7 @@ class FallbackSearch:
     def query(
         self, channel: str, query: str, system_prompt: str | None = None
     ) -> list[dict[str, Any]]:
-        results = (
-            self.primary.query(channel, query, system_prompt=system_prompt)
-            if self.primary is not None
-            else []
-        )
+        results = _query_target(self.primary, channel, query, system_prompt)
         if results:
             return results
         if not self._should_fallback():
@@ -73,7 +84,7 @@ class FallbackSearch:
         for fallback in self.fallbacks:
             if fallback is None:
                 continue
-            more = fallback.query(channel, query, system_prompt=system_prompt)
+            more = _query_target(fallback, channel, query, system_prompt)
             if more:
                 return more
         return []
@@ -89,7 +100,7 @@ class FallbackSearch:
             for fallback in self.fallbacks:
                 if fallback is None:
                     continue
-                more = fallback.query(channel, query)
+                more = _query_target(fallback, channel, query)
                 if more:
                     results.extend(more)
                     break

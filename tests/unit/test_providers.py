@@ -17,6 +17,7 @@ from gushi.infra.providers import (
 from gushi.infra.providers.errors import should_fallback
 from gushi.infra.providers.registry import require_provider
 from gushi.infra.providers.routing import route_specs, validate_routes
+from gushi.services.search_query import query_provider
 
 
 class ProviderRegistryTests(unittest.TestCase):
@@ -102,7 +103,7 @@ class ProviderErrorTests(unittest.TestCase):
         self.addCleanup(provider.session.close)
         provider.MAX_RETRIES = 0
 
-        self.assertEqual(provider.query("web", "固始"), [])
+        self.assertEqual(query_provider(provider, "web", "固始"), [])
         self.assertEqual(provider.error_kind, "rate_limit")
         self.assertTrue(provider.stopped)
 
@@ -115,7 +116,7 @@ class ProviderErrorTests(unittest.TestCase):
         self.addCleanup(provider.session.close)
         provider.MAX_RETRIES = 0
 
-        provider.query("web", "固始")
+        query_provider(provider, "web", "固始")
         self.assertEqual(provider.error_kind, "server")
 
 
