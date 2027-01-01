@@ -18,10 +18,20 @@ class CoverTests(unittest.TestCase):
         header += (1200).to_bytes(4, "big") + (800).to_bytes(4, "big")
         self.assertEqual(cover._image_dimensions(header), (1200, 800))
 
+    def test_image_dimensions_parse_webp_vp8x_header(self):
+        header = b"RIFF" + b"\x00" * 4 + b"WEBP" + b"VP8X" + b"\x00" * 4
+        header += b"\x00"  # flags
+        header += (1199).to_bytes(3, "little")  # width - 1
+        header += (799).to_bytes(3, "little")  # height - 1
+        header += b"\x00" * 4
+        self.assertEqual(cover._image_dimensions(header), (1200, 800))
+
     def test_page_images_filters_placeholder_images(self):
         page = BeautifulSoup(
             '<html><head><meta property="og:image" content="https://example.org/og.jpg"></head>'
             '<body><img src="/logo.png" class="logo">'
+            '<div class="swiper-container"><img src="/promo.jpg" width="800" height="600"></div>'
+            '<img src="/static/assets/layout/nothing.png" width="800" height="600">'
             '<div id="js_content"><img src="/photo.jpg" width="800" height="600">'
             '<img src="/icon.png" class="icon"></div></body></html>',
             "html.parser",

@@ -137,6 +137,25 @@ IMAGE_KEYWORDS = (
     "emoji",
     "sprite",
     "loading",
+    "nothing",
+    "noimage",
+    "no-image",
+    "default",
+    "empty",
+)
+IMAGE_CHROME_KEYWORDS = (
+    "nav",
+    "menu",
+    "footer",
+    "header",
+    "sidebar",
+    "swiper",
+    "carousel",
+    "banner",
+    "recommend",
+    "related",
+    "share",
+    "widget",
 )
 IMAGE_CONTENT_SELECTOR = (
     "#js_content, .article-content, .article_content, #article_content, "
@@ -158,6 +177,19 @@ def _is_placeholder_image(tag: BeautifulSoup) -> bool:
     return False
 
 
+def _in_chrome(tag: BeautifulSoup) -> bool:
+    """True when an image sits in site navigation, carousels, or other chrome."""
+    for parent in tag.parents:
+        name = getattr(parent, "name", "")
+        if name in {"header", "nav", "footer", "aside"}:
+            return True
+        classes = " ".join(parent.get("class", [])) if hasattr(parent, "get") else ""
+        marker = f"{parent.get('id', '') if hasattr(parent, 'get') else ''} {classes}".lower()
+        if any(keyword in marker for keyword in IMAGE_CHROME_KEYWORDS):
+            return True
+    return False
+
+
 def _page_images(page: BeautifulSoup, base_url: str) -> list[str]:
     images: list[str] = []
 
@@ -170,7 +202,7 @@ def _page_images(page: BeautifulSoup, base_url: str) -> list[str]:
 
     content = page.select_one(IMAGE_CONTENT_SELECTOR) or page
     for tag in content.find_all("img"):
-        if _is_placeholder_image(tag):
+        if _is_placeholder_image(tag) or _in_chrome(tag):
             continue
         for attribute in ("data-src", "data-original", "data-lazy-src", "src"):
             raw = tag.get(attribute)

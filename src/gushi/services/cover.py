@@ -26,8 +26,8 @@ def _image_dimensions(data: bytes) -> tuple[int, int] | None:
         chunk = data[12:16]
         if chunk == b"VP8X":
             return (
+                int.from_bytes(data[21:24], "little") + 1,
                 int.from_bytes(data[24:27], "little") + 1,
-                int.from_bytes(data[27:30], "little") + 1,
             )
         if chunk == b"VP8 ":
             width = int.from_bytes(data[26:28], "little") & 0x3FFF
@@ -91,6 +91,10 @@ def _download_cover(image_url: str, dest: Path) -> bool:
                 or dimensions[0] < MIN_IMAGE_WIDTH
                 or dimensions[1] < MIN_IMAGE_HEIGHT
             ):
+                return False
+            # cover.jpg is uploaded to WeChat as image/jpeg; reject other formats
+            # (e.g. WebP/PNG served by article CDNs) instead of mislabeling bytes.
+            if not bytes(data).startswith(b"\xff\xd8"):
                 return False
             atomic_write(dest, bytes(data), prefix=".cover-", suffix=".part")
             return True
