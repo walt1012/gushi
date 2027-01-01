@@ -2,6 +2,8 @@
 
 A daily local-news digest for Gushi County.
 
+It searches across multiple LLM providers with fallback chains, normalizes and deduplicates leads, drafts evidence-checked stories, selects a cover image, and exports a WeChat-ready edition automatically.
+
 ## Pipeline
 
 ![Gushi Life pipeline](assets/pipeline.svg)
