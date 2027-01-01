@@ -5,8 +5,8 @@ import re
 import unittest
 from unittest.mock import Mock, patch
 
-from gushi.infra.providers.base import BaseProvider
-from gushi.services.merged_search import MERGED_SEARCH_PROMPT, MergedSearchService
+from gushi.providers.base import BaseProvider
+from gushi.services.search.merged import MERGED_SEARCH_PROMPT, MergedSearchService
 
 
 class FakeProvider(BaseProvider):
@@ -54,7 +54,7 @@ class MergedSearchTests(unittest.TestCase):
         self.assertEqual(len(results), 1)
         self.assertRegex(results[0]["published_on"], re.compile(r"^\d{4}-\d{2}-\d{2}$"))
 
-    @patch("gushi.infra.providers.base.post_with_timeout")
+    @patch("gushi.providers.base.post_with_timeout")
     def test_retries_after_429_then_succeeds(self, post):
         provider = FakeProvider()
         content = json.dumps(

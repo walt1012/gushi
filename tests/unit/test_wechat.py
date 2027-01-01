@@ -9,11 +9,11 @@ from unittest.mock import Mock, patch
 
 import requests
 
-from gushi.infra.utils.wechat_client import WeChatProxyClient, wake_proxy
+from gushi.utils.wechat_client import WeChatProxyClient, wake_proxy
 
 
 class WeChatProxyClientTests(unittest.TestCase):
-    @patch("gushi.infra.utils.wechat_client.requests.post")
+    @patch("gushi.utils.wechat_client.requests.post")
     def test_upload_media_uses_authorization_header(self, post):
         response = Mock()
         response.json.return_value = {"media_id": "media-1"}
@@ -31,7 +31,7 @@ class WeChatProxyClientTests(unittest.TestCase):
         self.assertNotIn("secret-token", args[0])
         self.assertEqual(kwargs["headers"]["Authorization"], "Bearer secret-token")
 
-    @patch("gushi.infra.utils.wechat_client.requests.post")
+    @patch("gushi.utils.wechat_client.requests.post")
     def test_upload_media_rejects_wechat_error(self, post):
         response = Mock()
         response.json.return_value = {"errcode": 40001, "errmsg": "invalid credential"}
@@ -44,7 +44,7 @@ class WeChatProxyClientTests(unittest.TestCase):
             with self.assertRaises(RuntimeError):
                 client.upload_media(str(path))
 
-    @patch("gushi.infra.utils.wechat_client.requests.post")
+    @patch("gushi.utils.wechat_client.requests.post")
     def test_create_draft_sends_author_and_comment_fields(self, post):
         response = Mock()
         response.json.return_value = {"media_id": "draft-1"}
@@ -67,7 +67,7 @@ class WeChatProxyClientTests(unittest.TestCase):
 
 
 class WakeProxyTests(unittest.TestCase):
-    @patch("gushi.infra.utils.wechat_client.requests.get")
+    @patch("gushi.utils.wechat_client.requests.get")
     def test_sends_health_request_in_daemon_thread(self, get):
         created = []
 
@@ -77,7 +77,7 @@ class WakeProxyTests(unittest.TestCase):
             created.append((thread, target, args))
             return thread
 
-        with patch("gushi.infra.utils.wechat_client.threading.Thread", side_effect=fake_thread):
+        with patch("gushi.utils.wechat_client.threading.Thread", side_effect=fake_thread):
             wake_proxy("https://proxy.example/some/path")
 
         thread, target, args = created[0]
@@ -86,7 +86,7 @@ class WakeProxyTests(unittest.TestCase):
         target(*args)
         self.assertEqual(get.call_args.args[0], "https://proxy.example/health")
 
-    @patch("gushi.infra.utils.wechat_client.threading.Thread")
+    @patch("gushi.utils.wechat_client.threading.Thread")
     def test_skips_missing_or_invalid_url(self, thread):
         with patch.dict("os.environ", {}, clear=True):
             wake_proxy()

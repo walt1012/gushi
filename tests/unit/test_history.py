@@ -4,9 +4,9 @@ import unittest
 from datetime import date
 from unittest.mock import Mock, patch
 
-from gushi.infra.render import browser_history, render_history
-from gushi.services import on_this_day
-from gushi.services.on_this_day import OnThisDayEvent, on_this_day_event
+from gushi.render import browser_history, render_history
+from gushi.services.search import on_this_day
+from gushi.services.search.on_this_day import OnThisDayEvent, on_this_day_event
 
 DAY = date(2026, 12, 16)
 

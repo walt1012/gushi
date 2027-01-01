@@ -35,14 +35,14 @@ jobs:
         run: python -m pip install -r requirements.txt
       - name: Test editing and repeat checks
         env:
-          PYTHONPATH: src
+          PYTHONPATH: .
         run: python -m unittest discover -s tests -v
       - name: Restore previously selected stories
         env:
           GH_TOKEN: ${{ github.token }}
           DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
-          PYTHONPATH: src
-        run: python src/gushi/services/story_history.py
+          PYTHONPATH: .
+        run: python gushi/services/story_history.py
       - name: Build digest
         id: issue
         env:

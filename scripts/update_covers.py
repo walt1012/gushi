@@ -13,9 +13,9 @@ from pathlib import Path
 
 import requests
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from gushi.infra.utils import atomic_write
+from gushi.utils import atomic_write
 
 ASSETS_DIR = Path(__file__).resolve().parent.parent / "assets"
 COVERS_DIR = ASSETS_DIR / "covers"

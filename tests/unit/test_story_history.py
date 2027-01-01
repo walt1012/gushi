@@ -8,10 +8,10 @@ from io import BytesIO
 from unittest.mock import patch
 from zipfile import ZipFile
 
-from gushi.infra.utils import canonical_url
 from gushi.models.leads import model_candidates
 from gushi.models.story_index import filter_new_leads
 from gushi.services.story_history import FILENAME, StoryIndex, previous, restore
+from gushi.utils import canonical_url
 
 DAY = date(2026, 12, 16)
 BODY = "县总工会举行线上招聘会，54家企业提供1365个岗位，求职者可以在直播间咨询工资、工作地点和招聘要求。"

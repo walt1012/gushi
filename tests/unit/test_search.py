@@ -4,11 +4,11 @@ import unittest
 from datetime import date
 from unittest.mock import Mock, patch
 
-from gushi.infra.providers import CloudflareProvider, OpenAICompatProvider
-from gushi.infra.providers.registry import require_provider
-from gushi.services.fallback_search import FallbackSearch
-from gushi.services.news_discovery import find_news, news_queries
-from gushi.services.search import parse_history_results, parse_search_results, query_provider
+from gushi.providers import CloudflareProvider, OpenAICompatProvider
+from gushi.providers.registry import require_provider
+from gushi.services.search.discovery import find_news, news_queries
+from gushi.services.search.fallback import FallbackSearch
+from gushi.services.search.query import parse_history_results, parse_search_results, query_provider
 
 ROW = {
     "url": "https://example.org/news/1",
@@ -37,7 +37,7 @@ class _FakeSearch:
 
 
 class SearchTests(unittest.TestCase):
-    @patch("gushi.infra.providers.base.post_with_timeout")
+    @patch("gushi.providers.base.post_with_timeout")
     def test_groq_parses_batch_of_events_without_urls(self, post):
         provider = OpenAICompatProvider("test-key", require_provider("groq"))
         self.addCleanup(provider.session.close)
@@ -67,7 +67,7 @@ class SearchTests(unittest.TestCase):
             ],
         )
 
-    @patch("gushi.services.fallback_search.MergedSearchService")
+    @patch("gushi.services.search.fallback.MergedSearchService")
     def test_history_fallback_tries_kilo_after_empty_results(self, mock_service_cls):
         groq = Mock()
         groq.query.return_value = []
@@ -118,7 +118,7 @@ class SearchTests(unittest.TestCase):
         primary.query.assert_called_once()
         fallback.query.assert_called_once_with("history", "12月16日", system_prompt="prompt")
 
-    @patch("gushi.services.fallback_search.MergedSearchService")
+    @patch("gushi.services.search.fallback.MergedSearchService")
     def test_fallback_after_primary_stops_following_earlier_results(self, mock_service_cls):
         primary = Mock()
         primary.query.side_effect = [[{"url": "https://example.org/1"}], []]
@@ -153,7 +153,7 @@ class SearchTests(unittest.TestCase):
         first.query.assert_called_once()
         second.query.assert_called_once()
 
-    @patch("gushi.infra.providers.base.post_with_timeout")
+    @patch("gushi.providers.base.post_with_timeout")
     def test_null_response_content_does_not_crash(self, post):
         provider = OpenAICompatProvider("test-key", require_provider("groq"))
         self.addCleanup(provider.session.close)

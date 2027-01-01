@@ -3,7 +3,7 @@ import unittest
 from datetime import date
 from unittest.mock import Mock, patch
 
-from gushi.infra.providers import GEMINI_ENDPOINT, KILO_ENDPOINT, OPENROUTER_ENDPOINT
+from gushi.providers import GEMINI_ENDPOINT, KILO_ENDPOINT, OPENROUTER_ENDPOINT
 from gushi.services.editorial import prepare_drafts
 
 
@@ -16,7 +16,7 @@ def empty_reply():
 
 class EditorialOutputLimitTests(unittest.TestCase):
     @patch.dict("os.environ", {"EDITORIAL_PROVIDER_ORDER": ""})
-    @patch("gushi.infra.providers.base.post_with_timeout", return_value=empty_reply())
+    @patch("gushi.providers.base.post_with_timeout", return_value=empty_reply())
     def test_all_editorial_providers_receive_the_raised_output_cap(self, post):
         lead = {
             "title": "Local story",

@@ -3,7 +3,7 @@
 import unittest
 from unittest.mock import patch
 
-from gushi.infra import config
+from gushi import config
 
 
 class ConfigValidationTests(unittest.TestCase):

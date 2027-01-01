@@ -4,8 +4,8 @@ import time
 import unittest
 from unittest.mock import Mock
 
-from gushi.infra.utils import RequestTimeout, site_name
-from gushi.infra.utils.httptimeout import post_with_timeout
+from gushi.utils import RequestTimeout, site_name
+from gushi.utils.httptimeout import post_with_timeout
 
 
 class SiteNameTests(unittest.TestCase):

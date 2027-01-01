@@ -9,19 +9,19 @@ from unittest.mock import Mock, patch
 
 import requests
 
-from gushi.infra.providers import (
+from gushi.models.drafts import supported_details
+from gushi.models.leads import editorial_pool, model_candidates, township_of
+from gushi.pipeline import main
+from gushi.providers import (
     GEMINI_ENDPOINT,
     GEMINI_MODEL,
     KILO_ENDPOINT,
     OPENROUTER_ENDPOINT,
     QianfanProvider,
 )
-from gushi.models.drafts import supported_details
-from gushi.models.leads import editorial_pool, model_candidates, township_of
-from gushi.pipeline import main
 from gushi.services.editorial import _parse_draft_response, prepare_drafts
-from gushi.services.news_discovery import news_queries
-from gushi.services.search import query_provider
+from gushi.services.search.discovery import news_queries
+from gushi.services.search.query import query_provider
 
 DAY = date(2026, 12, 16)
 
@@ -39,10 +39,10 @@ def report(title, url, text, published="2026-12-15"):
     }
 
 
-@patch("gushi.infra.providers.base.post_with_timeout")
+@patch("gushi.providers.base.post_with_timeout")
 class EditorialProviderTests(unittest.TestCase):
     def setUp(self):
-        from gushi.infra.utils.ratelimit import reset_shared_rate_limiters
+        from gushi.utils.ratelimit import reset_shared_rate_limiters
 
         reset_shared_rate_limiters()
         self.leads = [

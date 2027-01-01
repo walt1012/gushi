@@ -26,8 +26,8 @@ jobs:
       - name: Install dependencies
         run: python -m pip install -r requirements-dev.txt
       - name: Lint
-        run: ruff check src tests scripts
+        run: ruff check gushi tests scripts
       - name: Format check
-        run: ruff format --check src tests scripts
+        run: ruff format --check gushi tests scripts
       - name: Unit tests
         run: python -m pytest -q

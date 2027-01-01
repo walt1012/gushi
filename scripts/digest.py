@@ -4,8 +4,8 @@
 import sys
 from pathlib import Path
 
-# Ensure src/ is importable when run as a script
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
+# Ensure the repository root is importable when run as a script
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from gushi.pipeline import main
 

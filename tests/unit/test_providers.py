@@ -5,17 +5,17 @@ from unittest.mock import Mock, patch
 
 import requests
 
-from gushi.infra.providers import (
+from gushi.providers import (
     CloudflareProvider,
     OpenAICompatProvider,
     QianfanProvider,
     create_provider,
     find_provider,
 )
-from gushi.infra.providers.errors import should_fallback
-from gushi.infra.providers.registry import require_provider
-from gushi.infra.providers.routing import route_specs, validate_routes
-from gushi.services.search import query_provider
+from gushi.providers.errors import should_fallback
+from gushi.providers.registry import require_provider
+from gushi.providers.routing import route_specs, validate_routes
+from gushi.services.search.query import query_provider
 
 
 class ProviderRegistryTests(unittest.TestCase):
@@ -93,7 +93,7 @@ class ProviderErrorTests(unittest.TestCase):
         provider = Mock(stopped=False, error_kind="invalid_request")
         self.assertFalse(should_fallback(provider))
 
-    @patch("gushi.infra.providers.base.post_with_timeout")
+    @patch("gushi.providers.base.post_with_timeout")
     def test_rate_limit_sets_error_kind(self, post):
         response = Mock(status_code=429, headers={"Retry-After": "5"})
         post.return_value = response
@@ -105,7 +105,7 @@ class ProviderErrorTests(unittest.TestCase):
         self.assertEqual(provider.error_kind, "rate_limit")
         self.assertTrue(provider.stopped)
 
-    @patch("gushi.infra.providers.base.post_with_timeout")
+    @patch("gushi.providers.base.post_with_timeout")
     def test_server_error_sets_error_kind(self, post):
         response = Mock(status_code=500, headers={})
         response.raise_for_status.side_effect = requests.HTTPError(response=response)

@@ -3,7 +3,7 @@
 import unittest
 from datetime import datetime
 
-from gushi.infra.config import CHINA
+from gushi.config import CHINA
 from gushi.models.notices import confirmed_notices
 
 

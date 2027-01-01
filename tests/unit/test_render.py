@@ -6,9 +6,9 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
-from gushi.infra import render
-from gushi.infra.render import browser_section, render_stories
+from gushi import render
 from gushi.models.notices import Notice
+from gushi.render import browser_section, render_stories
 
 
 class SourceLinkTests(unittest.TestCase):
