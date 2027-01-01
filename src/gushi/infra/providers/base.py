@@ -45,6 +45,7 @@ class BaseProvider:
         self.stats: dict[str, dict[str, int]] = {}
         self.last_error = ""
         self.last_finish_reason = ""
+        self.error_kind = ""
         self._rate_limited = False
         self.session = requests.Session()
         # Process-wide per-endpoint rate limiter (shared with editorial calls)
@@ -123,6 +124,7 @@ class BaseProvider:
         if channel == "history":
             return self._parse_history_results(content)
         if not isinstance(content, str):
+            self.error_kind = "empty"
             self.last_error = (
                 f"model returned non-text content (finish_reason={self.last_finish_reason or 'unknown'})"
             )
@@ -139,11 +141,13 @@ class BaseProvider:
                 f"chars={len(text)}, {error}"
             )
             if not match:
+                self.error_kind = "parse"
                 self.last_error = f"invalid model JSON ({context}): {text[:120]!r}"
                 return []
             try:
                 parsed = json.loads(match.group(0))
             except json.JSONDecodeError:
+                self.error_kind = "parse"
                 self.last_error = f"invalid model JSON ({context}): {text[:120]!r}"
                 return []
 
@@ -190,7 +194,9 @@ class BaseProvider:
         results = self._parse_results(content, channel)
         if results:
             self.last_error = ""
+            self.error_kind = ""
         elif not self.last_error:
+            self.error_kind = "empty"
             self.last_error = (
                 f"model returned no usable results (length={len(content or '')}, "
                 f"finish_reason={self.last_finish_reason or 'unknown'})"
@@ -234,6 +240,7 @@ class BaseProvider:
                 channel, payload, headers, stats, parse_success, max_total=max_total
             )
             if results:
+                self.error_kind = ""
                 return results
             if self.last_error:
                 attempt_errors.append(f"attempt {attempt + 1}/{total_attempts}: {self.last_error}")
@@ -315,6 +322,7 @@ class BaseProvider:
 
     def _handle_429(self, response, stats: dict) -> None:
         retry_after = response.headers.get("Retry-After", "")
+        self.error_kind = "rate_limit"
         self.last_error = "HTTP 429 rate limited"
         self._rate_limiter_record(success=False, retry_after=retry_after)
         self._rate_limited = True
@@ -322,6 +330,7 @@ class BaseProvider:
         stats["errors"] = stats.get("errors", 0) + 1
 
     def _handle_auth_error(self, status_code: int, stats: dict) -> None:
+        self.error_kind = "auth"
         self.last_error = f"HTTP {status_code} auth error"
         self.stopped = True
         self.failures += 1
@@ -329,6 +338,7 @@ class BaseProvider:
         self._rate_limiter_record(success=False)
 
     def _handle_timeout(self, stats: dict, reason: str = "timeout") -> None:
+        self.error_kind = "timeout"
         self.last_error = f"timeout: {reason}"
         self.failures += 1
         stats["errors"] = stats.get("errors", 0) + 1
@@ -340,6 +350,18 @@ class BaseProvider:
         stats["errors"] = stats.get("errors", 0) + 1
         response = getattr(error, "response", None)
         status = getattr(response, "status_code", None)
+        if isinstance(error, requests.ConnectionError):
+            self.error_kind = "connection"
+        elif status == 429:
+            self.error_kind = "rate_limit"
+        elif status in (401, 403):
+            self.error_kind = "auth"
+        elif isinstance(status, int) and status >= 500:
+            self.error_kind = "server"
+        elif isinstance(status, int) and 400 <= status < 500:
+            self.error_kind = "invalid_request"
+        else:
+            self.error_kind = "connection"
         self.last_error = f"{type(error).__name__} (HTTP {status})"
         self._rate_limiter_record(
             success=False,
@@ -348,29 +370,3 @@ class BaseProvider:
             else "",
         )
         self.stopped |= self.failures >= self.TIMEOUT_FAILURE_THRESHOLD
-
-
-def check_response_status(response, rate_limiter_record) -> tuple[bool, str | None]:
-    """Check HTTP response status code and record rate-limiter outcome.
-
-    Returns ``(should_continue, error_message)``.  When ``should_continue`` is
-    ``False`` the caller should abort and return its error sentinel (``[]`` or
-    ``(None, error_message)`` depending on its own convention).
-    """
-    status_code = getattr(response, "status_code", 0)
-    try:
-        status_code = int(status_code)
-    except (TypeError, ValueError):
-        status_code = 0
-    if status_code == 429:
-        retry_after = response.headers.get("Retry-After", "")
-        rate_limiter_record(success=False, retry_after=retry_after)
-        return False, "HTTP 429 rate limited"
-    if status_code in (401, 403):
-        rate_limiter_record(success=False)
-        return False, f"HTTP {status_code}"
-    if status_code >= 400:
-        rate_limiter_record(success=False)
-        return False, f"HTTP {status_code}"
-    rate_limiter_record(success=True)
-    return True, ""

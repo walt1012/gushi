@@ -19,7 +19,7 @@ from gushi.infra.config import (
     ON_THIS_DAY_MAX_TOTAL_SECONDS,
     SEARCH_MAX_TOTAL_SECONDS,
 )
-from gushi.infra.providers.factory import create_provider
+from gushi.infra.providers.routing import create_route
 from gushi.infra.render import (
     issue_date,
     preview_html,
@@ -152,13 +152,10 @@ def _run_search_phase(options, now, fixed_sources, seen_stories=None):
     history = None
     search_stats = {}
 
-    qianfan_news = create_provider("qianfan", max_total=SEARCH_MAX_TOTAL_SECONDS)
-    kilo = create_provider("kilo", max_total=SEARCH_MAX_TOTAL_SECONDS)
-    openrouter = create_provider("openrouter", max_total=SEARCH_MAX_TOTAL_SECONDS)
-    groq = create_provider("groq", max_total=ON_THIS_DAY_MAX_TOTAL_SECONDS)
-    # Keep history and news provider instances separate so a timeout/429
-    # during history search cannot stop the news fallback (and vice versa).
-    cloudflare_history = create_provider("cloudflare", max_total=ON_THIS_DAY_MAX_TOTAL_SECONDS)
+    news_providers = create_route("news", max_total=SEARCH_MAX_TOTAL_SECONDS)
+    history_providers = create_route("history", max_total=ON_THIS_DAY_MAX_TOTAL_SECONDS)
+    qianfan_news, openrouter, kilo = news_providers
+    groq, cloudflare_history = history_providers
 
     try:
         history_search = FallbackSearch(
@@ -180,7 +177,7 @@ def _run_search_phase(options, now, fixed_sources, seen_stories=None):
         )
         leads = find_news(news_search, now.date())
     finally:
-        _close_sessions([qianfan_news, groq, kilo, openrouter, cloudflare_history])
+        _close_sessions([*news_providers, *history_providers])
 
     search_stats = _collect_search_stats(qianfan_news, groq, kilo, openrouter, cloudflare_history)
 

@@ -6,13 +6,28 @@ import json
 import re
 from typing import Any, NamedTuple
 
-from gushi.infra.config import EDITORIAL_MAX_TOKENS, ISSUE_STORY_TARGET
-from gushi.infra.providers.registry import GEMINI_ENDPOINT, OPENROUTER_ENDPOINT, find_provider
-from gushi.infra.utils import get_env, story_title_key
+from gushi.infra.config import (
+    EDITORIAL_MAX_TOKENS,
+    EDITORIAL_PER_REQUEST_TOTAL_SECONDS,
+    EVIDENCE_LEN_MAX,
+    EVIDENCE_LEN_MIN,
+    HEADLINE_LEN_MAX,
+    HEADLINE_LEN_MIN,
+    ISSUE_STORY_TARGET,
+    PARAGRAPH_LEN_MAX,
+    PARAGRAPH_LEN_MIN,
+    PARAGRAPHS_MAX,
+    PARAGRAPHS_MIN,
+    STORY_LEN_MIN,
+)
+from gushi.infra.providers.factory import create_provider
+from gushi.infra.providers.registry import ProviderSpec, find_provider
+from gushi.infra.providers.routing import route_specs
+from gushi.infra.utils import clean, get_env, story_title_key, strip_code_fences
+from gushi.models.drafts import clean_draft_copy, supported_details
 from gushi.models.leads import candidate_text
 from gushi.models.notices import Notice
 from gushi.models.story_index import StoryIndex
-from gushi.services import editorial_client
 
 # Business prompt for LLM-based editorial drafting.
 EDITORIAL_INSTRUCTION_PROMPT = (
@@ -61,7 +76,7 @@ def _editorial_provider_order() -> list[str]:
     raw = get_env("EDITORIAL_PROVIDER_ORDER", "")
     if raw:
         return [provider.strip() for provider in re.split(r"[\s,，;；]+", raw) if provider.strip()]
-    return ["Google AI Studio", "OpenRouter", "Kilo"]
+    return [spec.id for spec in route_specs("editorial")]
 
 
 def editorial_models(gemini_key: str, openrouter_key: str, kilo_key: str):
@@ -74,7 +89,7 @@ def editorial_models(gemini_key: str, openrouter_key: str, kilo_key: str):
         spec = find_provider(name)
         if spec is None or spec.id not in keys:
             continue
-        yield spec.name, spec.endpoint, keys[spec.id], spec.model
+        yield spec, keys[spec.id]
 
 
 def _build_batch(
@@ -129,23 +144,131 @@ def _build_instruction(day: Any, count: int) -> str:
 
 def _build_payload(
     request: dict,
-    model: str,
-    endpoint: str,
+    spec: ProviderSpec,
     data: list[dict] | dict,
     prompt_batch: str,
 ) -> dict:
     """Build the API request payload for a single editorial call."""
     payload = {
         **request,
-        "model": model,
+        "model": spec.model,
         "messages": [
             {"role": "system", "content": prompt_batch},
             {"role": "user", "content": json.dumps(data, ensure_ascii=False)},
         ],
     }
-    if endpoint == OPENROUTER_ENDPOINT:
+    if spec.supports_provider_param:
         payload["provider"] = {"require_parameters": True}
     return payload
+
+
+def _parse_draft_response(
+    response,
+    batch: dict[int, dict],
+) -> tuple[dict[int, dict], str]:
+    """Parse and validate a draft API response."""
+    try:
+        response.raise_for_status()
+        reply = response.json()
+    except Exception as error:
+        return {}, f"Failed to read response: {type(error).__name__}"
+    if not isinstance(reply, dict):
+        return {}, "Response parse error: TypeError"
+    if reply.get("error"):
+        error_value = reply["error"]
+        error_code = error_value.get("code") if isinstance(error_value, dict) else None
+        detail = f" ({error_code})" if type(error_code) is int else ""
+        return {}, f"API error{detail}"
+    choice = {}
+    try:
+        choice = reply["choices"][0]
+        message = choice["message"]
+        content = strip_code_fences(message["content"])
+        returned = json.loads(content)["items"]
+    except (IndexError, KeyError, TypeError, ValueError, AttributeError) as error:
+        if choice.get("finish_reason") == "length":
+            return {}, "Output limit reached"
+        return {}, f"Response parse error: {type(error).__name__}"
+    if not isinstance(returned, list):
+        return {}, "Response parse error: TypeError"
+    drafts = {}
+    for row in returned:
+        if not isinstance(row, dict):
+            continue
+        index = row.get("id")
+        if type(index) is not int or index not in batch or index in drafts:
+            continue
+        evidence = clean(row.get("evidence"))
+        headline = story_title_key(row.get("headline"))
+        paragraphs = row.get("paragraphs")
+        if not isinstance(paragraphs, list):
+            continue
+        paragraphs = [clean_draft_copy(clean(p), batch[index]["body"]) for p in paragraphs]
+        paragraphs = [p for p in paragraphs if p]
+        if (
+            EVIDENCE_LEN_MIN <= len(evidence) <= EVIDENCE_LEN_MAX
+            and evidence in batch[index]["body"]
+            and HEADLINE_LEN_MIN <= len(headline) <= HEADLINE_LEN_MAX
+            and PARAGRAPHS_MIN <= len(paragraphs) <= PARAGRAPHS_MAX
+            and all(PARAGRAPH_LEN_MIN <= len(p) <= PARAGRAPH_LEN_MAX for p in paragraphs)
+            and sum(len(p) for p in paragraphs) >= STORY_LEN_MIN
+            and supported_details(headline, paragraphs, batch[index])
+        ):
+            drafts[index] = {
+                "headline": headline,
+                "paragraphs": paragraphs,
+                "evidence": evidence,
+            }
+    if not drafts:
+        return {}, "No drafts passed the format check"
+    status = f"Drafted {len(drafts)} stories with source excerpts for review"
+    if model := clean(reply.get("model")):
+        status += f" · Model used {model}"
+    return drafts, status
+
+
+def _draft_with_provider(
+    spec: ProviderSpec,
+    key: str,
+    payload: dict,
+    batch: dict[int, dict],
+) -> tuple[dict[int, dict], str]:
+    """Send one editorial request through the provider transport layer."""
+    provider = create_provider(
+        spec,
+        max_total=EDITORIAL_PER_REQUEST_TOTAL_SECONDS,
+        key=key,
+    )
+    provider.MAX_RETRIES = 0
+    captured: dict[str, str] = {}
+
+    def parse_success(response, channel, stats):
+        drafts, status = _parse_draft_response(response, batch)
+        captured["status"] = status
+        if not drafts:
+            provider.last_error = status
+            provider.error_kind = "parse"
+            return []
+        stats["hits"] += len(drafts)
+        provider.failures = 0
+        provider.last_error = ""
+        provider.error_kind = ""
+        provider._rate_limiter_record(success=True)
+        return [drafts]
+
+    try:
+        results = provider.post_query(
+            "editorial",
+            payload,
+            parse_success,
+            max_total=EDITORIAL_PER_REQUEST_TOTAL_SECONDS,
+        )
+    finally:
+        provider.session.close()
+    if results:
+        return results[0], captured.get("status", "")
+    status = captured.get("status") or provider.last_error or "no drafts"
+    return {}, re.sub(r"^attempt \d+/\d+:\s*", "", status)
 
 
 def prepare_drafts(
@@ -204,11 +327,13 @@ def prepare_drafts(
         best[index] = {**draft, "provider": provider, "model": model}
         return True
 
-    for provider, endpoint, key, model in editorial_models(
+    for spec, key in editorial_models(
         gemini_key,
         openrouter_key,
         kilo_key,
     ):
+        provider_name = spec.name
+        model = spec.model
         pending = {i: row for i, row in batch.items() if i not in best and i not in repeated}
         if not pending:
             break
@@ -216,20 +341,20 @@ def prepare_drafts(
         data = [{**row, "body": row["body"][:EDITORIAL_BODY_LIMIT]} for row in pending.values()]
         prompt_batch = prompt
         provider_request = dict(request)
-        if endpoint != GEMINI_ENDPOINT:
+        if not spec.supports_response_format:
             provider_request.pop("response_format", None)
-        payload = _build_payload(provider_request, model, endpoint, data, prompt_batch)
-        drafts_from_chat_result, status = editorial_client.drafts_from_chat(
-            pending,
-            endpoint,
+        payload = _build_payload(provider_request, spec, data, prompt_batch)
+        drafts_from_chat_result, status = _draft_with_provider(
+            spec,
             key,
             payload,
+            pending,
         )
-        attempts.append(EditorialAttempt(provider, model, status))
+        attempts.append(EditorialAttempt(provider_name, model, status))
         for index, draft in drafts_from_chat_result.items():
             if needed <= 0:
                 break
-            if accept_draft(index, draft, provider, model):
+            if accept_draft(index, draft, provider_name, model):
                 needed -= 1
         if best:
             break

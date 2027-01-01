@@ -9,7 +9,7 @@ from concurrent.futures import ThreadPoolExecutor
 from time import monotonic
 
 from gushi.infra.config import NORMALIZE_MAX_TOTAL_SECONDS
-from gushi.infra.providers.factory import create_provider
+from gushi.infra.providers.routing import create_route
 from gushi.infra.utils import canonical_url, normalize_lead_source
 from gushi.services.fetch import article_page
 
@@ -73,8 +73,8 @@ def _prepare_leads(leads: list[dict]) -> list[dict]:
 
 def _build_providers() -> list[tuple[str, object]]:
     return [
-        ("OpenRouter", create_provider("openrouter", max_total=NORMALIZE_MAX_TOTAL_SECONDS)),
-        ("Kilo", create_provider("kilo", max_total=NORMALIZE_MAX_TOTAL_SECONDS)),
+        (provider.PROVIDER_NAME, provider)
+        for provider in create_route("normalize", max_total=NORMALIZE_MAX_TOTAL_SECONDS)
     ]
 
 

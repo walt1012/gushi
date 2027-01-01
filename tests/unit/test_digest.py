@@ -19,8 +19,7 @@ from gushi.infra.providers import (
 from gushi.models.drafts import supported_details
 from gushi.models.leads import editorial_pool, model_candidates, township_of
 from gushi.pipeline import main
-from gushi.services.editorial import prepare_drafts
-from gushi.services.editorial_client import _parse_draft_response
+from gushi.services.editorial import _parse_draft_response, prepare_drafts
 from gushi.services.news_discovery import news_queries
 
 DAY = date(2026, 12, 16)
@@ -39,12 +38,12 @@ def report(title, url, text, published="2026-12-15"):
     }
 
 
-@patch("gushi.services.editorial_client.requests.post")
+@patch("gushi.infra.providers.base.post_with_timeout")
 class EditorialProviderTests(unittest.TestCase):
     def setUp(self):
-        from gushi.services.editorial_client import reset_rate_limiters
+        from gushi.infra.utils.ratelimit import reset_shared_rate_limiters
 
-        reset_rate_limiters()
+        reset_shared_rate_limiters()
         self.leads = [
             report(f"Title {i}", f"https://example.org/{i}", f"Source text for story {i}.")
             for i in range(7)
@@ -93,7 +92,7 @@ class EditorialProviderTests(unittest.TestCase):
         drafts, status = outcome.drafts, outcome.status
         self.assertEqual(len(drafts), 7)
         post.assert_called_once()
-        self.assertEqual(post.call_args.args[0], GEMINI_ENDPOINT)
+        self.assertEqual(post.call_args.args[1], GEMINI_ENDPOINT)
         self.assertEqual(post.call_args.kwargs["json"]["model"], GEMINI_MODEL)
         self.assertNotIn("OpenRouter", status)
 
@@ -105,7 +104,7 @@ class EditorialProviderTests(unittest.TestCase):
         ]
         drafts = self.generate(kilo="kilo-test-key").drafts
         self.assertEqual(
-            [call.args[0] for call in post.call_args_list],
+            [call.args[1] for call in post.call_args_list],
             [GEMINI_ENDPOINT, OPENROUTER_ENDPOINT, KILO_ENDPOINT],
         )
         self.assertEqual([d["model"] for d in drafts.values()], ["kilo-auto/free"] * 3)
@@ -120,7 +119,7 @@ class EditorialProviderTests(unittest.TestCase):
             ["gemini-3.8-flash", "openrouter/free", "kilo-auto/free"],
         )
         self.assertEqual(
-            [c.args[0] for c in calls],
+            [c.args[1] for c in calls],
             [GEMINI_ENDPOINT, OPENROUTER_ENDPOINT, KILO_ENDPOINT],
         )
 
@@ -146,7 +145,7 @@ class EditorialProviderTests(unittest.TestCase):
         post.return_value = self.reply(self.rows)
         drafts = self.generate(primary="", backup="", kilo="").drafts
         self.assertEqual(len(drafts), 7)
-        self.assertEqual(post.call_args.args[0], GEMINI_ENDPOINT)
+        self.assertEqual(post.call_args.args[1], GEMINI_ENDPOINT)
         self.assertEqual(post.call_args.kwargs["json"]["model"], GEMINI_MODEL)
 
     def edition(self, leads, **settings):

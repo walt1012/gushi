@@ -35,6 +35,10 @@ class ProviderSpec:
     model: str = ""
     backend: str = "openai_compat"
     account_env_key: str = ""
+    # Whether the endpoint accepts OpenAI's response_format=json_schema field.
+    supports_response_format: bool = False
+    # Whether the endpoint accepts a gateway-specific `provider` request hint.
+    supports_provider_param: bool = False
 
 
 PROVIDERS: tuple[ProviderSpec, ...] = (
@@ -52,6 +56,7 @@ PROVIDERS: tuple[ProviderSpec, ...] = (
         endpoint=GEMINI_ENDPOINT,
         model=GEMINI_MODEL,
         backend="gemini",
+        supports_response_format=True,
     ),
     ProviderSpec(
         id="openrouter",
@@ -60,6 +65,7 @@ PROVIDERS: tuple[ProviderSpec, ...] = (
         endpoint=OPENROUTER_ENDPOINT,
         model=OPENROUTER_MODEL,
         backend="openrouter",
+        supports_provider_param=True,
     ),
     ProviderSpec(
         id="kilo",

@@ -73,6 +73,7 @@ class MergedSearchService:
             stats["hits"] += len(results)
             self.provider.failures = 0
             self.provider.last_error = "" if results else "merged search returned no results"
+            self.provider.error_kind = "" if results else "empty"
             self.provider._rate_limiter_record(success=True)
             return results
 

@@ -7,6 +7,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from gushi.infra.providers.errors import should_fallback
 from gushi.services.merged_search import MergedSearchService
 
 
@@ -51,8 +52,9 @@ class FallbackSearch:
         self.use_merged = use_merged
 
     def _should_fallback(self) -> bool:
-        stopped = getattr(self.primary, "stopped", False) if self.primary is not None else True
-        return bool(self.fallbacks) and (self.fallback_on_empty or stopped)
+        return bool(self.fallbacks) and should_fallback(
+            self.primary, fallback_on_empty=self.fallback_on_empty
+        )
 
     def query(
         self, channel: str, query: str, system_prompt: str | None = None
