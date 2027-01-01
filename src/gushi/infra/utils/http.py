@@ -56,9 +56,7 @@ def canonical_url(url: str) -> str:
     parts = urlsplit(url)
     host = (parts.hostname or "").removeprefix("www.")
     query = parse_qsl(parts.query)
-    if host == "mp.weixin.qq.com" and any(
-        key in WECHAT_IDENTITY_PARAMS for key, _ in query
-    ):
+    if host == "mp.weixin.qq.com" and any(key in WECHAT_IDENTITY_PARAMS for key, _ in query):
         params = [(key, value) for key, value in query if key in WECHAT_IDENTITY_PARAMS]
     else:
         params = []

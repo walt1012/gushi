@@ -4,9 +4,9 @@ from typing import Any
 from urllib.parse import urlsplit
 
 from gushi.infra.config import SITES
-from gushi.infra.providers.base import BaseProvider, clean, public_url
+from gushi.infra.providers.base import BaseProvider
 from gushi.infra.providers.registry import QIANFAN_ENDPOINT
-from gushi.infra.utils import channel_for
+from gushi.infra.utils import channel_for, clean, public_url
 
 
 class QianfanProvider(BaseProvider):

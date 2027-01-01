@@ -16,7 +16,7 @@ from gushi.infra.providers import (
 )
 from gushi.infra.providers.errors import should_fallback
 from gushi.infra.providers.registry import require_provider
-from gushi.infra.providers.routing import route_specs
+from gushi.infra.providers.routing import route_specs, validate_routes
 
 
 class ProviderRegistryTests(unittest.TestCase):
@@ -80,6 +80,9 @@ class ProviderRoutingTests(unittest.TestCase):
     def test_route_override_skips_unknown_provider(self):
         specs = route_specs("editorial", ["Kilo", "missing", "Google AI Studio"])
         self.assertEqual([spec.id for spec in specs], ["kilo", "gemini"])
+
+    def test_configured_routes_are_valid(self):
+        validate_routes()
 
 
 class ProviderErrorTests(unittest.TestCase):

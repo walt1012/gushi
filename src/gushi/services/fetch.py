@@ -113,7 +113,9 @@ def _download(url: str, http_session: requests.Session, user_agent: str) -> byte
                     return b""
                 current = target
                 continue
-            if response.status_code != 200 or "html" not in response.headers.get("Content-Type", ""):
+            if response.status_code != 200 or "html" not in response.headers.get(
+                "Content-Type", ""
+            ):
                 return b""
             data = bytearray()
             for chunk in response.iter_content(32768):
@@ -143,7 +145,9 @@ IMAGE_CONTENT_SELECTOR = (
 
 
 def _is_placeholder_image(tag: BeautifulSoup) -> bool:
-    values = [str(tag.get(attribute, "")) for attribute in ("src", "data-src", "class", "alt", "id")]
+    values = [
+        str(tag.get(attribute, "")) for attribute in ("src", "data-src", "class", "alt", "id")
+    ]
     hint = " ".join(values).lower()
     if any(keyword in hint for keyword in IMAGE_KEYWORDS):
         return True
@@ -190,7 +194,9 @@ def _page_site(page: BeautifulSoup) -> str:
     return ""
 
 
-def article_page(url: str, session: requests.Session | None = None) -> tuple[str, dict[str, object]]:
+def article_page(
+    url: str, session: requests.Session | None = None
+) -> tuple[str, dict[str, object]]:
     """Fetch public HTML and return (body text, metadata)."""
     if not public_url(url):
         return "", {}

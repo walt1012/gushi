@@ -21,11 +21,12 @@ from gushi.infra.config import (
     STORY_LEN_MIN,
 )
 from gushi.infra.providers.factory import create_provider
+from gushi.infra.providers.parsing import load_model_json
 from gushi.infra.providers.registry import ProviderSpec, find_provider
 from gushi.infra.providers.routing import route_specs
-from gushi.infra.utils import clean, get_env, story_title_key, strip_code_fences
-from gushi.models.drafts import clean_draft_copy, supported_details
-from gushi.models.leads import candidate_text
+from gushi.infra.utils import clean, get_env, story_title_key
+from gushi.models.drafts import Draft, clean_draft_copy, supported_details
+from gushi.models.leads import Lead, candidate_text
 from gushi.models.notices import Notice
 from gushi.models.story_index import StoryIndex
 
@@ -63,7 +64,7 @@ class EditorialAttempt(NamedTuple):
 
 
 class EditorialOutcome(NamedTuple):
-    drafts: dict[int, dict]
+    drafts: dict[int, Draft]
     status: str
     attempts: list[EditorialAttempt]
 
@@ -93,7 +94,7 @@ def editorial_models(gemini_key: str, openrouter_key: str, kilo_key: str):
 
 
 def _build_batch(
-    leads: list[dict],
+    leads: list[Lead],
     indices: list[int],
     remaining: int,
 ) -> dict[int, dict]:
@@ -165,7 +166,7 @@ def _build_payload(
 def _parse_draft_response(
     response,
     batch: dict[int, dict],
-) -> tuple[dict[int, dict], str]:
+) -> tuple[dict[int, Draft], str]:
     """Parse and validate a draft API response."""
     try:
         response.raise_for_status()
@@ -183,15 +184,14 @@ def _parse_draft_response(
     try:
         choice = reply["choices"][0]
         message = choice["message"]
-        content = strip_code_fences(message["content"])
-        returned = json.loads(content)["items"]
+        returned = load_model_json(message["content"])["items"]
     except (IndexError, KeyError, TypeError, ValueError, AttributeError) as error:
         if choice.get("finish_reason") == "length":
             return {}, "Output limit reached"
         return {}, f"Response parse error: {type(error).__name__}"
     if not isinstance(returned, list):
         return {}, "Response parse error: TypeError"
-    drafts = {}
+    drafts: dict[int, Draft] = {}
     for row in returned:
         if not isinstance(row, dict):
             continue
@@ -232,7 +232,7 @@ def _draft_with_provider(
     key: str,
     payload: dict,
     batch: dict[int, dict],
-) -> tuple[dict[int, dict], str]:
+) -> tuple[dict[int, Draft], str]:
     """Send one editorial request through the provider transport layer."""
     provider = create_provider(
         spec,
@@ -272,7 +272,7 @@ def _draft_with_provider(
 
 
 def prepare_drafts(
-    leads: list[dict],
+    leads: list[Lead],
     confirmed: list[Notice],
     day: Any,
     indices: list[int],
@@ -304,7 +304,7 @@ def prepare_drafts(
     repeated: set[int] = set()
     accepted_index = StoryIndex()
 
-    def accept_draft(index: int, draft: dict, provider: str, model: str) -> bool:
+    def accept_draft(index: int, draft: Draft, provider: str, model: str) -> bool:
         title = story_title_key(draft["headline"])
         if not title or title in titles:
             return False
@@ -367,8 +367,8 @@ def prepare_drafts(
 
 
 def draft_stories(
-    leads: list[dict],
-    drafts: dict[int, dict],
+    leads: list[Lead],
+    drafts: dict[int, Draft],
     confirmed: list[Notice],
 ) -> tuple[list[Notice], set[int]]:
     items = []

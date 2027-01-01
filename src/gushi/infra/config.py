@@ -175,3 +175,51 @@ LEAD_DETAIL_LABELS = {
     "article_read": "正文已读取",
     "submitted_notice": "原文待核对",
 }
+
+
+def validate_config() -> None:
+    """Validate static configuration invariants and fail fast on bad values."""
+    errors: list[str] = []
+
+    positive = {
+        "ISSUE_STORY_TARGET": ISSUE_STORY_TARGET,
+        "MODEL_CANDIDATE_LIMIT": MODEL_CANDIDATE_LIMIT,
+        "MIN_LEAD_TEXT_LEN": MIN_LEAD_TEXT_LEN,
+        "MAX_WORD_SET_SIZE": MAX_WORD_SET_SIZE,
+        "STORY_LEN_MIN": STORY_LEN_MIN,
+        "TOWNSHIP_LIMIT": TOWNSHIP_LIMIT,
+        "SOURCE_LIMIT": SOURCE_LIMIT,
+        "SEARCH_MAX_TOTAL_SECONDS": SEARCH_MAX_TOTAL_SECONDS,
+        "MERGED_SEARCH_TOTAL_SECONDS": MERGED_SEARCH_TOTAL_SECONDS,
+        "ON_THIS_DAY_MAX_TOTAL_SECONDS": ON_THIS_DAY_MAX_TOTAL_SECONDS,
+        "STORY_HISTORY_WINDOW_DAYS": STORY_HISTORY_WINDOW_DAYS,
+        "NORMALIZE_MAX_TOTAL_SECONDS": NORMALIZE_MAX_TOTAL_SECONDS,
+        "EDITORIAL_MAX_TOKENS": EDITORIAL_MAX_TOKENS,
+        "EDITORIAL_PER_REQUEST_TOTAL_SECONDS": EDITORIAL_PER_REQUEST_TOTAL_SECONDS,
+        "CONNECT_TIMEOUT": CONNECT_TIMEOUT,
+        "TIMEOUT_FAILURE_THRESHOLD": TIMEOUT_FAILURE_THRESHOLD,
+        "MAX_RETRY_AFTER_SECONDS": MAX_RETRY_AFTER_SECONDS,
+    }
+    for name, value in positive.items():
+        if value <= 0:
+            errors.append(f"{name} must be positive (got {value})")
+
+    ranges = (
+        ("EVIDENCE_LEN_MIN", EVIDENCE_LEN_MIN, "EVIDENCE_LEN_MAX", EVIDENCE_LEN_MAX),
+        ("HEADLINE_LEN_MIN", HEADLINE_LEN_MIN, "HEADLINE_LEN_MAX", HEADLINE_LEN_MAX),
+        ("PARAGRAPHS_MIN", PARAGRAPHS_MIN, "PARAGRAPHS_MAX", PARAGRAPHS_MAX),
+        ("PARAGRAPH_LEN_MIN", PARAGRAPH_LEN_MIN, "PARAGRAPH_LEN_MAX", PARAGRAPH_LEN_MAX),
+    )
+    for low_name, low, high_name, high in ranges:
+        if low > high:
+            errors.append(f"{low_name} must not exceed {high_name} ({low} > {high})")
+
+    if MODEL_CANDIDATE_LIMIT < ISSUE_STORY_TARGET:
+        errors.append("MODEL_CANDIDATE_LIMIT must be at least ISSUE_STORY_TARGET")
+    if not RATE_LIMIT_BACKOFF or any(delay <= 0 for delay in RATE_LIMIT_BACKOFF):
+        errors.append("RATE_LIMIT_BACKOFF must contain positive delays")
+    if not GUSHI_TOWNSHIPS:
+        errors.append("GUSHI_TOWNSHIPS must not be empty")
+
+    if errors:
+        raise ValueError("Invalid configuration: " + "; ".join(errors))

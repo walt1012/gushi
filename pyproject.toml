@@ -25,3 +25,7 @@ fixable = ["E", "F", "I", "N", "UP", "B", "C4", "PLR", "TRY"]
 [tool.ruff.format]
 indent-style = "space"
 line-ending = "lf"
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]

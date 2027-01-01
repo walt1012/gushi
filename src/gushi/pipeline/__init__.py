@@ -18,8 +18,9 @@ from gushi.infra.config import (
     MASTHEAD,
     ON_THIS_DAY_MAX_TOTAL_SECONDS,
     SEARCH_MAX_TOTAL_SECONDS,
+    validate_config,
 )
-from gushi.infra.providers.routing import create_route
+from gushi.infra.providers.routing import create_route, validate_routes
 from gushi.infra.render import (
     issue_date,
     preview_html,
@@ -549,6 +550,8 @@ def _write_outputs(edition: EditionResult, now: datetime):
 
 
 def main():
+    validate_config()
+    validate_routes()
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
         "--date", type=date.fromisoformat, help="Build for the specified date at local midnight"

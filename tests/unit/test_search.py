@@ -5,7 +5,7 @@ from datetime import date
 from unittest.mock import Mock, patch
 
 from gushi.infra.providers import CloudflareProvider, GroqProvider
-from gushi.infra.providers.base import BaseProvider
+from gushi.infra.providers.parsing import parse_history_results, parse_search_results
 from gushi.services.fallback_search import FallbackSearch
 from gushi.services.news_discovery import find_news, news_queries
 
@@ -95,11 +95,11 @@ class SearchTests(unittest.TestCase):
         fallback.query.assert_not_called()
 
     def test_parse_results_accepts_markdown_fenced_array(self):
-        provider = GroqProvider("test-key")
-        self.addCleanup(provider.session.close)
         content = '```json\n[{"url": "https://example.org/news", "title": "固始新闻", "text": "正文"}]\n```'
-        results = provider._parse_results(content)
+        results, error, error_kind = parse_search_results(content)
 
+        self.assertEqual(error, "")
+        self.assertEqual(error_kind, "")
         self.assertEqual(len(results), 1)
         self.assertEqual(results[0]["url"], "https://example.org/news")
 
@@ -191,13 +191,7 @@ class SearchTests(unittest.TestCase):
 
 class HistoryParsingTests(unittest.TestCase):
     def test_accepts_markdown_fenced_history_json(self):
-        provider = BaseProvider("key")
-        try:
-            rows = provider._parse_history_results(
-                '```json\n[{"year": 1949, "event": "重要事件"}]\n```'
-            )
-        finally:
-            provider.session.close()
+        rows = parse_history_results('```json\n[{"year": 1949, "event": "重要事件"}]\n```')
 
         self.assertEqual(rows, [{"year": 1949, "event": "重要事件"}])
 
@@ -206,9 +200,7 @@ class CloudflareProviderTests(unittest.TestCase):
     def test_parses_chat_choices_content(self):
         provider = CloudflareProvider("key", "account")
         response = Mock()
-        response.json.return_value = {
-            "result": {"choices": [{"message": {"content": "[]"}}]}
-        }
+        response.json.return_value = {"result": {"choices": [{"message": {"content": "[]"}}]}}
         self.assertEqual(provider._parse_response(response), "[]")
 
     def test_keeps_legacy_result_response(self):

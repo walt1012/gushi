@@ -146,7 +146,9 @@ class UpdateCoversTests(unittest.TestCase):
             self.assertEqual(photo["file"], "covers/openverse-ov-123.jpg")
             self.assertEqual(photo["artist"], "Someone")
             self.assertEqual(photo["year"], "2025")
-            self.assertEqual(photo["license_url"], "https://creativecommons.org/licenses/by-sa/4.0/")
+            self.assertEqual(
+                photo["license_url"], "https://creativecommons.org/licenses/by-sa/4.0/"
+            )
             self.assertTrue((covers / "openverse-ov-123.jpg").is_file())
 
 

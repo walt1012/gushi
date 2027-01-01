@@ -3,6 +3,20 @@
 from __future__ import annotations
 
 import re
+from typing import TypedDict
+
+
+class DraftRequired(TypedDict):
+    headline: str
+    paragraphs: list[str]
+    evidence: str
+
+
+class Draft(DraftRequired, total=False):
+    """An accepted editorial draft with the provider that produced it."""
+
+    provider: str
+    model: str
 
 
 def supported_details(headline: str, paragraphs: list[str], report: dict) -> bool:
@@ -13,8 +27,7 @@ def supported_details(headline: str, paragraphs: list[str], report: dict) -> boo
     if set(re.findall(number, output)) - set(re.findall(number, source)):
         return False
     if any(
-        term in output and term not in source
-        for term in ("雪夜", "深夜", "凌晨", "昨晚", "今晨")
+        term in output and term not in source for term in ("雪夜", "深夜", "凌晨", "昨晚", "今晨")
     ):
         return False
     for name in re.findall(r"[\u4e00-\u9fff]{2}(?:镇|乡|街道)", output):
@@ -41,4 +54,4 @@ def clean_draft_copy(text: str, source: str) -> str:
     ).strip()
 
 
-__all__ = ["clean_draft_copy", "supported_details"]
+__all__ = ["Draft", "clean_draft_copy", "supported_details"]

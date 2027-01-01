@@ -10,14 +10,15 @@ The provider passed in must be a ``BaseProvider`` exposing ``post_query``,
 
 from __future__ import annotations
 
-import json
 import re
 from datetime import datetime
 from typing import Any
 from urllib.parse import urlsplit
 
 from gushi.infra.config import CHINA, MERGED_SEARCH_TOTAL_SECONDS
+from gushi.infra.providers.parsing import load_model_json
 from gushi.infra.utils import clean, public_url
+from gushi.models.leads import Lead
 
 # Business prompt for merged multi-intent search.
 MERGED_SEARCH_PROMPT = """你是一个专注于河南省固始县本地新闻的中文搜索引擎。
@@ -47,7 +48,7 @@ class MergedSearchService:
         self.provider = provider
         self.system_prompt = system_prompt
 
-    def query_merged(self, queries: list[tuple[str, str]]) -> list[dict[str, Any]]:
+    def query_merged(self, queries: list[tuple[str, str]]) -> list[Lead]:
         """Batch multiple failed queries into one chat completion request."""
         if not queries or self.provider.stopped:
             return []
@@ -67,7 +68,7 @@ class MergedSearchService:
             ],
         }
 
-        def parse_success(response, channel: str, stats: dict) -> list[dict[str, Any]]:
+        def parse_success(response, channel: str, stats: dict) -> list[Lead]:
             content = self.provider._parse_response(response)
             results = self._parse_merged_results(content, queries)
             stats["hits"] += len(results)
@@ -84,28 +85,19 @@ class MergedSearchService:
             max_total=MERGED_SEARCH_TOTAL_SECONDS,
         )
 
-    def _parse_merged_results(
-        self, content: str, queries: list[tuple[str, str]]
-    ) -> list[dict[str, Any]]:
+    def _parse_merged_results(self, content: str, queries: list[tuple[str, str]]) -> list[Lead]:
         """Parse merged-search JSON, validate URLs, and de-duplicate."""
         if not isinstance(content, str) or not content.strip():
             return []
         try:
-            parsed = json.loads(content)
-        except json.JSONDecodeError:
-            match = re.search(r"\[.*\]", content, re.DOTALL)
-            if match:
-                try:
-                    parsed = json.loads(match.group(0))
-                except json.JSONDecodeError:
-                    return []
-            else:
-                return []
+            parsed = load_model_json(content)
+        except (ValueError, TypeError):
+            return []
 
         if not isinstance(parsed, list):
             return []
 
-        results: list[dict[str, Any]] = []
+        results: list[Lead] = []
         seen_urls: set[str] = set()
 
         for item in parsed:

@@ -12,6 +12,7 @@ from gushi.infra.config import LOCAL_PATTERN as LOCAL
 from gushi.infra.config import NOISE_PATTERN as NOISE
 from gushi.infra.config import SITES
 from gushi.infra.utils import normalize_lead_source
+from gushi.models.leads import Lead
 
 # Business prompt for LLM-based search fallback providers.
 SEARCH_SYSTEM_PROMPT = """你是一个专注于河南省固始县本地新闻的中文搜索引擎。
@@ -44,7 +45,7 @@ def news_queries(day: date):
     yield "web", " OR ".join(dict.fromkeys((rotation[first], rotation[second])))
 
 
-def _add_result(results: dict, row: dict[str, Any], day: date) -> None:
+def _add_result(results: dict, row: Lead, day: date) -> None:
     """Register a search result; keep incomplete dates for normalization to fill."""
     posted = None
     if row.get("published_on"):
@@ -70,9 +71,9 @@ def _add_result(results: dict, row: dict[str, Any], day: date) -> None:
     results.setdefault(row["url"], row)
 
 
-def _run_queries(search: Any, routes: list[tuple[str, str]], day: date) -> list[dict[str, Any]]:
+def _run_queries(search: Any, routes: list[tuple[str, str]], day: date) -> list[Lead]:
     """Run all search routes in order and aggregate their results."""
-    results: list[dict[str, Any]] = []
+    results: list[Lead] = []
     for channel, question in routes:
         site_hint = f" 只返回 {SITES[channel]} 域名下的页面。" if channel in SITES else ""
         prompt = SEARCH_SYSTEM_PROMPT.format(current_date=day.isoformat(), site_hint=site_hint)
@@ -80,8 +81,8 @@ def _run_queries(search: Any, routes: list[tuple[str, str]], day: date) -> list[
     return results
 
 
-def find_news(search: Any, day: date) -> list[dict[str, Any]]:
-    records: dict[str, dict[str, Any]] = {}
+def find_news(search: Any, day: date) -> list[Lead]:
+    records: dict[str, Lead] = {}
 
     def add_results(results):
         for row in results:

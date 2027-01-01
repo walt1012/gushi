@@ -38,4 +38,25 @@ def create_route(
     return [create_provider(spec, max_total=max_total) for spec in route_specs(stage, identifiers)]
 
 
-__all__ = ["ROUTES", "create_route", "route_specs"]
+def validate_routes() -> None:
+    """Validate stage routes reference known, non-duplicated providers."""
+    errors: list[str] = []
+    for stage, identifiers in ROUTES.items():
+        if not identifiers:
+            errors.append(f"route {stage!r} is empty")
+            continue
+        seen: set[str] = set()
+        for identifier in identifiers:
+            try:
+                spec = require_provider(identifier)
+            except KeyError:
+                errors.append(f"route {stage!r} references unknown provider {identifier!r}")
+                continue
+            if spec.id in seen:
+                errors.append(f"route {stage!r} repeats provider {spec.id!r}")
+            seen.add(spec.id)
+    if errors:
+        raise ValueError("Invalid provider routes: " + "; ".join(errors))
+
+
+__all__ = ["ROUTES", "create_route", "route_specs", "validate_routes"]

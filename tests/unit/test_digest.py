@@ -234,8 +234,7 @@ class SearchTests(unittest.TestCase):
         rows = [
             report(f"杨集乡新闻{i}", f"https://example.org/{i}", "x" * 90) for i in range(4)
         ] + [
-            report(f"其他乡镇新闻{i}", f"https://example.org/other/{i}", "x" * 90)
-            for i in range(3)
+            report(f"其他乡镇新闻{i}", f"https://example.org/other/{i}", "x" * 90) for i in range(3)
         ]
 
         selected = editorial_pool(rows, list(range(len(rows))))
@@ -244,9 +243,7 @@ class SearchTests(unittest.TestCase):
         self.assertEqual(len(yangji), 2)
 
     def test_editorial_pool_limits_repeated_feed(self):
-        rows = [
-            report(f"县级新闻{i}", f"https://example.org/{i}", "x" * 90) for i in range(4)
-        ]
+        rows = [report(f"县级新闻{i}", f"https://example.org/{i}", "x" * 90) for i in range(4)]
         for row in rows:
             row["feed"] = "同一站点"
         for i in range(5):

@@ -88,9 +88,7 @@ class StoryTests(unittest.TestCase):
         )
         index = StoryIndex([{**ROW, "day": "2026-12-15", "url": old}])
 
-        kept, skipped = filter_new_leads(
-            [report("other title", new, "other text")], index, DAY
-        )
+        kept, skipped = filter_new_leads([report("other title", new, "other text")], index, DAY)
 
         self.assertEqual(skipped, 1)
         self.assertEqual(kept, [])

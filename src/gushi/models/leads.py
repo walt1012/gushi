@@ -3,7 +3,7 @@
 import re
 from collections import Counter, defaultdict
 from itertools import zip_longest
-from typing import Any
+from typing import Any, TypedDict
 
 from gushi.infra.config import (
     GUSHI_TOWNSHIPS,
@@ -36,7 +36,24 @@ _PLACE_EXCLUDE = {
 }
 
 
-def candidate_text(lead: dict) -> str:
+class LeadRequired(TypedDict):
+    url: str
+    title: str
+    text: str
+
+
+class Lead(LeadRequired, total=False):
+    """A search or feed lead passed between pipeline stages."""
+
+    host: str
+    source: str
+    published_on: str
+    feed: str
+    detail: str
+    channel: str
+
+
+def candidate_text(lead: Lead) -> str:
     """Extract distinguishing text for procurement notices with same title."""
     if "政府采购意向" in lead["title"] and "备注 1 " in lead["text"]:
         return lead["text"].split("备注 1 ", 1)[1].split("本次公开", 1)[0].strip()
@@ -44,7 +61,7 @@ def candidate_text(lead: dict) -> str:
 
 
 def model_candidates(
-    leads: list[dict],
+    leads: list[Lead],
     confirmed: list[Any],
 ) -> list[int]:
     """Select candidate indices for editorial review."""
@@ -78,7 +95,7 @@ def model_candidates(
     return mixed[:MODEL_CANDIDATE_LIMIT]
 
 
-def township_of(row: dict) -> str:
+def township_of(row: Lead) -> str:
     """Return the place a lead is mainly about (known township or generic 乡/镇/街道/村)."""
     for haystack in (row.get("title", ""), row.get("text", "")[:160]):
         for township in GUSHI_TOWNSHIPS:
@@ -91,7 +108,7 @@ def township_of(row: dict) -> str:
     return ""
 
 
-def editorial_pool(leads: list[dict], indices: list[int]) -> list[int]:
+def editorial_pool(leads: list[Lead], indices: list[int]) -> list[int]:
     """Retain different angles on local life while keeping repeated coverage out."""
 
     def rank(i: int) -> tuple:

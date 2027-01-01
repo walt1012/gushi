@@ -48,9 +48,7 @@ class CoverTests(unittest.TestCase):
         with TemporaryDirectory() as directory:
             dest_dir = Path(directory)
 
-            result = cover.build_cover(
-                ["https://example.org/story"], date(2026, 12, 29), dest_dir
-            )
+            result = cover.build_cover(["https://example.org/story"], date(2026, 12, 29), dest_dir)
 
             self.assertEqual(result["file"], "cover.jpg")
             self.assertEqual(result["source_url"], "https://example.org/story")

@@ -73,7 +73,7 @@ def render_stories(stories):
         source_url = escape(story.url, quote=True)
         link = (
             f'<a href="{source_url}" style="color:{LINK};font-size:13px;letter-spacing:.08em;'
-            'text-decoration:none;border-bottom:1px solid rgba(23,101,109,.38);'
+            "text-decoration:none;border-bottom:1px solid rgba(23,101,109,.38);"
             f'padding-bottom:2px">{_link_text(story.url)}</a>'
         )
         label = (

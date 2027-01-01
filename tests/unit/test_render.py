@@ -26,9 +26,7 @@ class SourceLinkTests(unittest.TestCase):
         for html in (render_stories([story]), browser_section(story, "news-1")):
             self.assertIn('href="https://xy.henance.com/show-91094.html"', html)
             self.assertIn("原文链接：</span><br>", html)
-            self.assertIn(
-                ">https://xy.henance.com/show-91094.html</a>", html
-            )
+            self.assertIn(">https://xy.henance.com/show-91094.html</a>", html)
             self.assertNotIn("xy.henance.com/show-91094.html</span>", html)
             self.assertIn("河南县域经济网信阳频道", html)
             self.assertIn("2026-12-25", html)

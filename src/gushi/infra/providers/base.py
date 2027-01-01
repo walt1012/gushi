@@ -2,11 +2,8 @@
 
 from __future__ import annotations
 
-import json
-import re
 from time import sleep
 from typing import Any
-from urllib.parse import urlsplit
 
 import requests
 
@@ -15,13 +12,8 @@ from gushi.infra.config import (
     TIMEOUT_FAILURE_THRESHOLD,
     USER_AGENT,
 )
-from gushi.infra.utils import (
-    RequestTimeout,
-    clean,
-    post_with_timeout,
-    public_url,
-    strip_code_fences,
-)
+from gushi.infra.providers.parsing import parse_results
+from gushi.infra.utils import RequestTimeout, post_with_timeout
 from gushi.infra.utils.ratelimit import shared_rate_limiter
 
 
@@ -89,99 +81,6 @@ class BaseProvider:
         content = message.get("content") if isinstance(message, dict) else None
         return content if isinstance(content, str) else "{}"
 
-    def _parse_history_results(self, content: str | dict | Any) -> list[dict[str, Any]]:
-        try:
-            if isinstance(content, dict):
-                parsed = content
-            elif isinstance(content, str):
-                parsed = json.loads(strip_code_fences(content))
-            else:
-                return []
-        except (json.JSONDecodeError, TypeError):
-            return []
-
-        items = parsed.get("events", []) if isinstance(parsed, dict) else parsed
-        if not isinstance(items, list):
-            return []
-
-        results: list[dict[str, Any]] = []
-        for item in items:
-            if not isinstance(item, dict):
-                continue
-            year = item.get("year")
-            if isinstance(year, bool):
-                continue
-            if isinstance(year, str) and re.fullmatch(r"-?\d{1,4}", year.strip()):
-                year = int(year)
-            if not isinstance(year, int) or year == 0:
-                continue
-            event = clean(item.get("event"))
-            if event:
-                results.append({"year": year, "event": event})
-        return results
-
-    def _parse_results(self, content: str, channel: str = "web") -> list[dict[str, Any]]:
-        if channel == "history":
-            return self._parse_history_results(content)
-        if not isinstance(content, str):
-            self.error_kind = "empty"
-            self.last_error = (
-                f"model returned non-text content (finish_reason={self.last_finish_reason or 'unknown'})"
-            )
-            return []
-
-        text = strip_code_fences(content)
-
-        try:
-            parsed = json.loads(text)
-        except json.JSONDecodeError as error:
-            match = re.search(r"[\[{].*[\]}]", text, re.DOTALL)
-            context = (
-                f"finish_reason={self.last_finish_reason or 'unknown'}, "
-                f"chars={len(text)}, {error}"
-            )
-            if not match:
-                self.error_kind = "parse"
-                self.last_error = f"invalid model JSON ({context}): {text[:120]!r}"
-                return []
-            try:
-                parsed = json.loads(match.group(0))
-            except json.JSONDecodeError:
-                self.error_kind = "parse"
-                self.last_error = f"invalid model JSON ({context}): {text[:120]!r}"
-                return []
-
-        if isinstance(parsed, list):
-            items = parsed
-        elif isinstance(parsed, dict):
-            items = parsed.get("results", parsed.get("items", []))
-        else:
-            items = []
-
-        results: list[dict[str, Any]] = []
-        if isinstance(items, list):
-            for item in items:
-                if not isinstance(item, dict):
-                    continue
-                url = public_url(item.get("url", ""))
-                if not url:
-                    continue
-                host = urlsplit(url).hostname
-                source = clean(item.get("source")) or host
-                results.append(
-                    {
-                        "url": url,
-                        "host": host,
-                        "source": source,
-                        "title": clean(item.get("title"))[:140],
-                        "text": clean(item.get("text") or item.get("snippet"))[:500],
-                        "published_on": clean(item.get("published_on"))[:10],
-                        "feed": clean(item.get("feed")) or source,
-                        "detail": clean(item.get("detail")) or "search_snippet",
-                    }
-                )
-        return results
-
     def _query_payload(self, channel: str, query: str, system_prompt: str | None) -> dict[str, Any]:
         """Build this provider's payload. Subclasses can override for custom APIs."""
         return self._make_payload(self.MODEL, system_prompt or "", query)
@@ -191,10 +90,15 @@ class BaseProvider:
     ) -> list[dict[str, Any]]:
         """Parse a successful response and update stats. Subclasses can override."""
         content = self._parse_response(response)
-        results = self._parse_results(content, channel)
+        results, error, error_kind = parse_results(
+            content, channel, finish_reason=self.last_finish_reason
+        )
         if results:
             self.last_error = ""
             self.error_kind = ""
+        elif error:
+            self.last_error = error
+            self.error_kind = error_kind or "parse"
         elif not self.last_error:
             self.error_kind = "empty"
             self.last_error = (

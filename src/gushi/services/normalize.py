@@ -11,6 +11,7 @@ from time import monotonic
 from gushi.infra.config import NORMALIZE_MAX_TOTAL_SECONDS
 from gushi.infra.providers.routing import create_route
 from gushi.infra.utils import canonical_url, normalize_lead_source
+from gushi.models.leads import Lead
 from gushi.services.fetch import article_page
 
 REQUIRED_FIELDS = ("url", "title", "text", "published_on", "source")
@@ -38,15 +39,15 @@ NORMALIZE_PROMPT = """你是一个新闻线索整理助手。用户会给你一�
 {leads_json}"""
 
 
-def _complete(lead: dict) -> bool:
+def _complete(lead: Lead) -> bool:
     return all(str(lead.get(field) or "").strip() for field in REQUIRED_FIELDS)
 
 
-def _needs_completion(lead: dict) -> bool:
+def _needs_completion(lead: Lead) -> bool:
     return not _complete(lead)
 
 
-def _enrich_lead(lead: dict) -> dict:
+def _enrich_lead(lead: Lead) -> Lead:
     if not lead.get("url"):
         return dict(lead)
     body, metadata = article_page(lead["url"])
@@ -63,8 +64,8 @@ def _enrich_lead(lead: dict) -> dict:
     return enriched
 
 
-def _prepare_leads(leads: list[dict]) -> list[dict]:
-    def prepare(lead: dict) -> dict:
+def _prepare_leads(leads: list[Lead]) -> list[Lead]:
+    def prepare(lead: Lead) -> Lead:
         return _enrich_lead(lead) if _needs_completion(lead) else dict(lead)
 
     with ThreadPoolExecutor(max_workers=6) as pool:
@@ -78,7 +79,7 @@ def _build_providers() -> list[tuple[str, object]]:
     ]
 
 
-def _normalize_batch(leads: list[dict]) -> tuple[list[dict], str, str]:
+def _normalize_batch(leads: list[Lead]) -> tuple[list[Lead], str, str]:
     prompt = NORMALIZE_PROMPT.format(leads_json=json.dumps(leads, ensure_ascii=False, indent=2))
     failures: list[str] = []
     for name, provider in _build_providers():
@@ -92,21 +93,21 @@ def _normalize_batch(leads: list[dict]) -> tuple[list[dict], str, str]:
     raise RuntimeError("Lead normalization failed: " + " | ".join(failures))
 
 
-def _normalize_with(provider, prompt: str) -> list[dict]:
+def _normalize_with(provider, prompt: str) -> list[Lead]:
     try:
         return provider.query("web", prompt)
     finally:
         provider.session.close()
 
 
-def _merge_results(results: list[dict], leads: list[dict]) -> list[dict]:
+def _merge_results(results: list[Lead], leads: list[Lead]) -> list[Lead]:
     """Restore original lead fields the model lost or shortened."""
-    originals: dict[str, dict] = {}
+    originals: dict[str, Lead] = {}
     for lead in leads:
         url = lead.get("url")
         if url:
             originals.setdefault(canonical_url(url), lead)
-    merged: list[dict] = []
+    merged: list[Lead] = []
     seen: set[str] = set()
     for row in results:
         if not isinstance(row, dict) or not row.get("url"):
@@ -135,7 +136,7 @@ def _merge_results(results: list[dict], leads: list[dict]) -> list[dict]:
     return [row for row in merged if _complete(row)]
 
 
-def normalize_leads(leads: list[dict]) -> tuple[list[dict], str, str]:
+def normalize_leads(leads: list[Lead]) -> tuple[list[Lead], str, str]:
     """Batch-normalize raw leads using OpenRouter LLM, with Kilo fallback.
 
     Tries OpenRouter first; if it fails or returns nothing, tries Kilo.
