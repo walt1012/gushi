@@ -15,7 +15,6 @@ ISSUE_STORY_TARGET = 7
 MODEL_CANDIDATE_LIMIT = 30
 
 # Validation limits
-DATE_ISO_LEN = 10
 MIN_LEAD_TEXT_LEN = 45
 MAX_WORD_SET_SIZE = 40
 EVIDENCE_LEN_MIN = 8
@@ -198,7 +197,6 @@ LEAD_DETAIL_LABELS = {
     "listing_summary": "栏目摘要",
     "article_unavailable": "正文读取失败，保留栏目原文",
     "article_read": "正文已读取",
-    "submitted_notice": "原文待核对",
 }
 
 

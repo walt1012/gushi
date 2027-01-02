@@ -26,7 +26,7 @@ from gushi.config import (
 )
 from gushi.models.drafts import Draft
 from gushi.models.leads import Lead, candidate_text, editorial_pool, model_candidates
-from gushi.models.notices import Notice
+from gushi.models.story import Story
 from gushi.models.story_index import filter_new_leads
 from gushi.providers.base import BaseProvider, ProviderStats
 from gushi.providers.errors import strip_attempt_prefix
@@ -81,7 +81,7 @@ class PipelineOptions:
 
 @dataclass
 class EditionResult:
-    items: list[Notice]
+    items: list[Story]
     selected: set[int]
     candidates: list[int]
     story_drafts: dict[int, Draft]
@@ -234,7 +234,7 @@ def _collect_search_stats(*providers: BaseProvider | None) -> SearchStats:
     return search_stats
 
 
-def _run_cover_phase(items: list[Notice], day: date, out_dir: Path) -> dict:
+def _run_cover_phase(items: list[Story], day: date, out_dir: Path) -> dict:
     urls = [item.url for item in items if item.url]
     return build_cover(urls, day, out_dir) or random_cover()
 

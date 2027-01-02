@@ -54,7 +54,7 @@ def record(day: Any, item: Any, source: dict[str, Any] | None = None) -> dict[st
         "title": source.get("title", item.title),
         "excerpt": source.get("excerpt", "")[:350],
         "copy": " ".join(item.public_paragraphs())[:350],
-        "cancelled": item.cancelled,
+        "cancelled": False,
     }
 
 

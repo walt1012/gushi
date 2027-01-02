@@ -4,8 +4,6 @@ from gushi.utils.atomic import atomic_write
 from gushi.utils.env import get_env
 from gushi.utils.exceptions import (
     DigestError,
-    InvalidCancelled,
-    InvalidLead,
     InvalidListFormat,
     InvalidParagraphs,
     InvalidUrl,
@@ -39,8 +37,6 @@ __all__ = [
     "InvalidParagraphs",
     "MissingRequiredFields",
     "InvalidUrl",
-    "InvalidCancelled",
-    "InvalidLead",
     "clean",
     "public_url",
     "site_name",

@@ -8,7 +8,7 @@ from string import Template
 from urllib.parse import urlsplit
 
 from gushi.config import INK, LINK, MASTHEAD, MASTHEAD_FONT, MUTED, PROJECT_ROOT, RULE, TEXT_FONT
-from gushi.models.notices import Notice
+from gushi.models.story import Story
 from gushi.services.search.on_this_day import OnThisDayEvent
 
 ASSETS = PROJECT_ROOT / "assets"
@@ -34,7 +34,7 @@ def _link_text(url: str) -> str:
     return escape(url)
 
 
-def _meta_line(story: Notice) -> str:
+def _meta_line(story: Story) -> str:
     parts = []
     if story.posted_on:
         parts.append(story.posted_on.isoformat())
@@ -43,7 +43,7 @@ def _meta_line(story: Notice) -> str:
     return " · ".join(parts)
 
 
-def render_stories(stories: list[Notice]) -> str:
+def render_stories(stories: list[Story]) -> str:
     if not stories:
         return f'<p style="color:{MUTED}">本期暂无可入稿的消息。</p>'
 
@@ -111,7 +111,7 @@ def render_history(day: date, event: OnThisDayEvent) -> str:
     )
 
 
-def browser_section(story: Notice, anchor: str, number: int | None = None) -> str:
+def browser_section(story: Story, anchor: str, number: int | None = None) -> str:
     meta_line = _meta_line(story)
     number_html = f'<span class="story-number">{number:02d}</span>' if number else ""
     meta_html = (
@@ -144,7 +144,7 @@ def browser_history(day: date, history: OnThisDayEvent) -> str:
 
 
 def preview_html(
-    day: date, stories: list[Notice], history: OnThisDayEvent | None, cover: dict
+    day: date, stories: list[Story], history: OnThisDayEvent | None, cover: dict
 ) -> str:
     sections = []
     links = []

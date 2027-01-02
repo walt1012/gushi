@@ -23,7 +23,7 @@ from gushi.config import (
 )
 from gushi.models.drafts import Draft, clean_draft_copy, supported_details
 from gushi.models.leads import Lead, candidate_text
-from gushi.models.notices import Notice
+from gushi.models.story import Story
 from gushi.models.story_index import StoryIndex
 from gushi.providers.errors import strip_attempt_prefix
 from gushi.providers.factory import create_provider
@@ -346,7 +346,7 @@ def prepare_drafts(
 def draft_stories(
     leads: list[Lead],
     drafts: dict[int, Draft],
-) -> tuple[list[Notice], set[int]]:
+) -> tuple[list[Story], set[int]]:
     items = []
     selected = set()
     titles: set[str] = set()
@@ -357,7 +357,7 @@ def draft_stories(
         title = story_title_key(draft["headline"])
         if title in titles:
             continue
-        item = Notice.from_input(
+        item = Story.from_input(
             {
                 "title": draft["headline"],
                 "paragraphs": draft["paragraphs"],

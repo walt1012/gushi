@@ -31,17 +31,3 @@ class InvalidUrl(DigestError):
 
     def __init__(self) -> None:
         super().__init__("An HTTPS link to the original report is required")
-
-
-class InvalidCancelled(DigestError):
-    """cancelled 字段不是布尔值。"""
-
-    def __init__(self) -> None:
-        super().__init__("cancelled must be true or false")
-
-
-class InvalidLead(DigestError):
-    """lead 字段不是布尔值。"""
-
-    def __init__(self) -> None:
-        super().__init__("lead must be true or false")

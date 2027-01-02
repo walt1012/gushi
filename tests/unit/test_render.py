@@ -7,13 +7,13 @@ from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
 from gushi import render
-from gushi.models.notices import Notice
+from gushi.models.story import Story
 from gushi.render import browser_section, render_stories
 
 
 class SourceLinkTests(unittest.TestCase):
     def test_source_footer_links_to_original_report(self):
-        story = Notice.from_input(
+        story = Story.from_input(
             {
                 "title": "固始举行招聘会",
                 "source": "河南县域经济网信阳频道",
@@ -32,7 +32,7 @@ class SourceLinkTests(unittest.TestCase):
             self.assertIn("2026-12-25", html)
 
     def test_wechat_source_uses_short_link_label(self):
-        story = Notice.from_input(
+        story = Story.from_input(
             {
                 "title": "固始新闻",
                 "source": "固始发布",
