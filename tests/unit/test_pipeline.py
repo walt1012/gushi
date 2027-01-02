@@ -64,7 +64,6 @@ class PipelineOutputTests(unittest.TestCase):
                 edition = build_edition(options, DAY)
 
             self.assertEqual([item.title for item in edition.items], [DRAFT["headline"]])
-            self.assertFalse(edition.editorial_failed)
 
             _write_outputs(edition, DAY)
 

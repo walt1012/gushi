@@ -8,6 +8,7 @@ fixed IP that can be whitelisted.
 import argparse
 import hashlib
 import json
+import logging
 import os
 import random
 import sys
@@ -20,7 +21,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from gushi.config import PROJECT_ROOT
 from gushi.utils import atomic_write
-from gushi.utils.logging import get_logger
+from gushi.utils.logging import get_logger, log_event
 from gushi.utils.wechat_client import WeChatProxyClient
 
 ASSETS_DIR = PROJECT_ROOT / "assets"
@@ -80,10 +81,12 @@ def create_draft(
             break
         if attempt < 3:
             wait = 30 * (attempt + 1)
-            logger.warning(
-                "Proxy health check failed (attempt %d/4), waiting %ds before retry",
-                attempt + 1,
-                wait,
+            log_event(
+                logger,
+                logging.WARNING,
+                "wechat.proxy_retry",
+                attempt=attempt + 1,
+                wait_s=wait,
             )
             time.sleep(wait)
     if not healthy:
@@ -117,17 +120,19 @@ def create_draft(
                 # already have created the draft, so never retry them.
                 raise RuntimeError(f"Create draft failed: {error}") from error
             wait = 10 * (attempt + 1)
-            logger.warning(
-                "Create draft failed (attempt %d/3): %s, waiting %ds before retry",
-                attempt + 1,
-                error,
-                wait,
+            log_event(
+                logger,
+                logging.WARNING,
+                "wechat.draft_retry",
+                attempt=attempt + 1,
+                wait_s=wait,
+                error=error,
             )
             time.sleep(wait)
     if result is None:
         raise RuntimeError(f"Failed to create WeChat draft after 3 attempts: {last_error}")
     _save_receipt(path, raw, result, "proxy")
-    logger.info("Edition synced to the WeChat draft box via proxy.")
+    log_event(logger, logging.INFO, "wechat.draft_synced", date=edition.get("date"))
 
 
 def _save_receipt(path: Path, raw: bytes, result: dict, mode: str) -> None:

@@ -83,7 +83,7 @@ class EditorialProviderTests(unittest.TestCase):
             "KILO_API_KEY": kilo,
         }
         with patch.dict("os.environ", keys):
-            return prepare_drafts(self.leads, [], DAY, list(range(7)))
+            return prepare_drafts(self.leads, DAY, list(range(7)))
 
     def test_gemini_only_when_complete(self, post):
         post.return_value = self.reply(self.rows)
@@ -163,7 +163,6 @@ class EditorialProviderTests(unittest.TestCase):
                 "gushi.pipeline._run_search_phase",
                 return_value=([], leads, None, {}, 0),
             ),
-            patch("gushi.models.notices.confirmed_notices", return_value=([], [])),
         ):
             main()
             return json.loads((Path(out) / "edition.json").read_text(encoding="utf-8"))
@@ -197,7 +196,7 @@ class SearchTests(unittest.TestCase):
             report("First", "https://example.org/1", text),
             report("Reprint", "https://example.org/2", text),
         ]
-        self.assertEqual(model_candidates(leads, []), [0])
+        self.assertEqual(model_candidates(leads), [0])
 
     def test_douyin_leads_are_eligible_but_capped_in_pool(self):
         lead = report(
@@ -206,7 +205,7 @@ class SearchTests(unittest.TestCase):
             "固始县今天举行现场活动，市民参与积极，现场气氛热烈，活动持续四天，吸引众多当地居民前来参加。",
         )
         lead["channel"] = "douyin"
-        self.assertEqual(model_candidates([lead], []), [0])
+        self.assertEqual(model_candidates([lead]), [0])
 
         leads = [
             report(
@@ -270,7 +269,7 @@ class SearchTests(unittest.TestCase):
 
     def test_candidate_cap(self):
         leads = [report(f"Title {i}", f"https://example.org/{i}", str(i) * 55) for i in range(35)]
-        self.assertEqual(len(model_candidates(leads, [])), 30)
+        self.assertEqual(len(model_candidates(leads)), 30)
 
     def test_supported_details(self):
         source = {"headline": "就业", "body": "12月15日，54家企业提供1365个岗位。"}

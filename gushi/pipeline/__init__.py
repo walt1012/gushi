@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import logging
 import shutil
 from collections import Counter
 from collections.abc import Callable
@@ -16,7 +17,6 @@ from typing import Any
 
 from gushi.config import (
     CHINA,
-    ISSUE_STORY_TARGET,
     LEAD_DETAIL_LABELS,
     MASTHEAD,
     ON_THIS_DAY_MAX_TOTAL_SECONDS,
@@ -26,7 +26,7 @@ from gushi.config import (
 )
 from gushi.models.drafts import Draft
 from gushi.models.leads import Lead, candidate_text, editorial_pool, model_candidates
-from gushi.models.notices import Notice, confirmed_notices
+from gushi.models.notices import Notice
 from gushi.models.story_index import filter_new_leads
 from gushi.providers.base import BaseProvider, ProviderStats
 from gushi.providers.errors import strip_attempt_prefix
@@ -54,7 +54,7 @@ from gushi.services.search.on_this_day import OnThisDayEvent, on_this_day_event
 from gushi.services.sources import SourceCheck, collect, load_list, load_sources
 from gushi.services.story_history import FILENAME, StoryIndex, previous, record, write_history_file
 from gushi.utils import canonical_url
-from gushi.utils.logging import get_logger
+from gushi.utils.logging import get_logger, log_event
 from gushi.utils.wechat_client import wake_proxy
 
 SearchStats = dict[tuple[str, str], ProviderStats]
@@ -82,24 +82,20 @@ class PipelineOptions:
 @dataclass
 class EditionResult:
     items: list[Notice]
-    model_items: list[Notice]
     selected: set[int]
     candidates: list[int]
     story_drafts: dict[int, Draft]
     search_stats: SearchStats
     checks: list[SourceCheck]
     leads: list[Lead]
-    problems: list[str]
     history: OnThisDayEvent | None
     cover: dict
     headline: str
     article: str
     providers: Counter
-    editorial_failed: bool
     duplicate_count: int
     records: list[dict]
     prior: list[dict]
-    skipped_notices: int
     model_status: str
     audit: list[dict]
     out_dir: Path
@@ -108,7 +104,6 @@ class EditionResult:
 def review_text(
     checks: list[SourceCheck],
     leads: list[Lead],
-    problems: list[str],
     model_status: str,
     story_drafts: dict[int, Draft],
     selected: set[int],
@@ -141,33 +136,18 @@ def review_text(
         if lead["url"]:
             parts.append(f"<{lead['url']}>")
         lines.extend([" · ".join(parts), ""])
-    for problem in problems:
-        lines.extend([escape(problem), ""])
-    if not leads and not problems:
+    if not leads:
         lines.append("当前没有待核实条目。")
     return "\n".join(lines) + "\n"
 
 
-def _load_confirmed(
+def _load_story_state(
     options: PipelineOptions, now: datetime
-) -> tuple[list[Notice], list[str], StoryIndex, list[dict], int, list[dict]]:
-    confirmed, problems = confirmed_notices(load_list(PROJECT_ROOT / "assets" / "inbox.json"), now)
-
+) -> tuple[StoryIndex, list[dict], list[dict]]:
     archive = options.story_history or options.out / FILENAME
     records = [] if not options.story_history and not archive.exists() else load_list(archive)
     prior = previous(records, now.date())
-    seen_stories = StoryIndex(prior)
-
-    items = []
-    skipped_notices = 0
-    for item in confirmed:
-        if seen_stories.match(item.url, item.title, item.text, item.cancelled, today=now.date()):
-            skipped_notices += 1
-            continue
-        items.append(item)
-        if len(items) == ISSUE_STORY_TARGET:
-            break
-    return items, problems, seen_stories, prior, skipped_notices, records
+    return StoryIndex(prior), prior, records
 
 
 def _close_sessions(providers: list[BaseProvider | None]) -> None:
@@ -260,12 +240,12 @@ def _run_cover_phase(items: list[Notice], day: date, out_dir: Path) -> dict:
 
 
 def _run_editorial_phase(
-    leads: list[Lead], items: list[Notice], now: datetime
+    leads: list[Lead], now: datetime
 ) -> tuple[EditorialOutcome, list[int], list[int]]:
-    indices = model_candidates(leads, items)
+    indices = model_candidates(leads)
     candidates = list(indices)
     pool = editorial_pool(leads, indices)
-    outcome = prepare_drafts(leads, items, now.date(), pool)
+    outcome = prepare_drafts(leads, now.date(), pool)
     return outcome, pool, candidates
 
 
@@ -275,15 +255,27 @@ def _stage(name: str, func: Callable[..., Any], *args: Any, **kwargs: Any) -> An
     try:
         return func(*args, **kwargs)
     except Exception as error:
-        logger.exception("%s phase | duration=%.2fs | failed", name, monotonic() - started)
+        log_event(
+            logger,
+            logging.ERROR,
+            "phase.failed",
+            exc_info=True,
+            stage=name.lower(),
+            duration_s=round(monotonic() - started, 2),
+        )
         raise StageFailure(name, error) from error
 
 
 def _log_phase(name: str, started: float, metrics: dict, detail: str = "") -> None:
-    summary = " ".join(f"{key}={value}" for key, value in metrics.items())
-    if detail:
-        summary = f"{summary} | {detail}" if summary else detail
-    logger.info("%s phase | duration=%.2fs | %s", name, monotonic() - started, summary)
+    log_event(
+        logger,
+        logging.INFO,
+        "phase.finish",
+        stage=name.lower(),
+        duration_s=round(monotonic() - started, 2),
+        detail=detail or None,
+        **metrics,
+    )
 
 
 def _short_error(error: str) -> str:
@@ -354,7 +346,7 @@ def _editorial_summary(drafts: dict[int, Draft], attempts: list[EditorialAttempt
 
 def build_edition(options: PipelineOptions, now: datetime) -> EditionResult:
     fixed_sources = load_sources()
-    items, problems, seen_stories, prior, skipped_notices, records = _load_confirmed(options, now)
+    seen_stories, prior, records = _load_story_state(options, now)
     search_started = monotonic()
     checks, leads, history, search_stats, search_repeats = _stage(
         "Search", _run_search_phase, now, fixed_sources, seen_stories
@@ -367,7 +359,7 @@ def build_edition(options: PipelineOptions, now: datetime) -> EditionResult:
         s.get("hits", 0) for (_, channel), s in search_stats.items() if channel == "history"
     )
     source_leads = sum(check.leads for check in checks)
-    duplicate_count = skipped_notices + search_repeats
+    duplicate_count = search_repeats
     _log_phase(
         "Search",
         search_started,
@@ -402,7 +394,7 @@ def build_edition(options: PipelineOptions, now: datetime) -> EditionResult:
     )
 
     editorial_started = monotonic()
-    outcome, pool, candidates = _stage("Editorial", _run_editorial_phase, leads, items, now)
+    outcome, pool, candidates = _stage("Editorial", _run_editorial_phase, leads, now)
     drafts, model_status = outcome.drafts, outcome.status
     draft_summary = _editorial_summary(drafts, outcome.attempts)
     _log_phase(
@@ -411,20 +403,19 @@ def build_edition(options: PipelineOptions, now: datetime) -> EditionResult:
         {"candidates": len(candidates), "pool": len(pool), "story_drafts": len(drafts)},
         draft_summary,
     )
-    model_items, selected = draft_stories(leads, drafts, items)
+    items, selected = draft_stories(leads, drafts)
 
-    if not items and not model_items:
+    if not items:
         raise RuntimeError("Editorial drafting produced no stories")
 
-    editorial_failed = bool(len(items) < ISSUE_STORY_TARGET and not model_items and pool)
-    items.extend(model_items)
     cover_started = monotonic()
     cover = _stage("Cover", _run_cover_phase, items, now.date(), options.out)
     if cover["file"] == "cover.jpg":
         cover_source = cover.get("source_url") or "article"
-        _log_phase("Cover", cover_started, {"origin": "article", "source": cover_source})
+        cover_metrics = {"origin": "article", "source": cover_source}
     else:
-        _log_phase("Cover", cover_started, {"origin": "catalog", "source": cover["file"]})
+        cover_metrics = {"origin": "catalog", "source": cover["file"]}
+    _log_phase("Cover", cover_started, cover_metrics)
     providers = Counter(drafts[i]["provider"] for i in sorted(selected))
     headline = f"{MASTHEAD} · {issue_date(now.date())}"
     article = render_stories(items)
@@ -432,7 +423,7 @@ def build_edition(options: PipelineOptions, now: datetime) -> EditionResult:
     if history:
         article += "\n" + render_history(now.date(), history)
     else:
-        problems.append("No historical events were returned for On This Day.")
+        log_event(logger, logging.WARNING, "history.missing", date=now.date())
 
     audit = [
         {
@@ -451,24 +442,20 @@ def build_edition(options: PipelineOptions, now: datetime) -> EditionResult:
 
     return EditionResult(
         items=items,
-        model_items=model_items,
         selected=selected,
         candidates=candidates,
         story_drafts=drafts,
         search_stats=search_stats,
         checks=checks,
         leads=leads,
-        problems=problems,
         history=history,
         cover=cover,
         headline=headline,
         article=article,
         providers=providers,
-        editorial_failed=editorial_failed,
         duplicate_count=duplicate_count,
         records=records,
         prior=prior,
-        skipped_notices=skipped_notices,
         model_status=model_status,
         audit=audit,
         out_dir=options.out,
@@ -494,7 +481,6 @@ def _write_outputs(edition: EditionResult, now: datetime) -> None:
         review_text(
             edition.checks,
             edition.leads,
-            edition.problems,
             edition.model_status,
             edition.story_drafts,
             edition.selected,
@@ -506,7 +492,7 @@ def _write_outputs(edition: EditionResult, now: datetime) -> None:
         json.dumps(edition.audit, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
     )
 
-    if edition.items and not edition.editorial_failed:
+    if edition.items:
         sources = {
             edition.leads[i]["url"]: {
                 "title": edition.leads[i]["title"],
@@ -533,11 +519,10 @@ def _write_outputs(edition: EditionResult, now: datetime) -> None:
                 "content": edition.article,
                 "date": str(now.date()),
                 "entries": len(edition.items),
-                "modeled": len(edition.model_items),
+                "modeled": len(edition.items),
                 "history": bool(edition.history),
                 "candidates": len(edition.candidates),
                 "leads": len(edition.leads),
-                "editorial_failed": edition.editorial_failed,
                 "story_history": len(edition.prior),
                 "duplicates": edition.duplicate_count,
                 "search": {
@@ -588,18 +573,24 @@ def main() -> None:
     except StageFailure:
         raise SystemExit(1) from None
     except Exception:
-        logger.exception(
-            "Pipeline | failed | date=%s | duration=%.2fs",
-            now.date(),
-            monotonic() - pipeline_started,
+        log_event(
+            logger,
+            logging.ERROR,
+            "pipeline.failed",
+            exc_info=True,
+            date=now.date(),
+            duration_s=round(monotonic() - pipeline_started, 2),
         )
         raise SystemExit(1) from None
-    logger.info(
-        "Pipeline | done | date=%s | duration=%.2fs | out=%s | problems=%d",
-        now.date(),
-        monotonic() - pipeline_started,
-        options.out,
-        len(edition.problems),
+    log_event(
+        logger,
+        logging.INFO,
+        "pipeline.done",
+        date=now.date(),
+        duration_s=round(monotonic() - pipeline_started, 2),
+        out=options.out,
+        stories=len(edition.items),
+        providers=dict(edition.providers),
     )
 
 

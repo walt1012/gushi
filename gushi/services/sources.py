@@ -1,4 +1,4 @@
-"""Load source lists and inbox data from JSON files."""
+"""Load source lists and JSON records from files."""
 
 import json
 import re

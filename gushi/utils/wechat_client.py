@@ -1,5 +1,6 @@
 """WeChat API client for draft and media operations."""
 
+import logging
 import mimetypes
 import os
 import threading
@@ -8,7 +9,7 @@ from urllib.parse import urlsplit
 
 import requests
 
-from gushi.utils.logging import get_logger
+from gushi.utils.logging import get_logger, log_event
 
 logger = get_logger("wechat")
 
@@ -103,9 +104,14 @@ class WeChatProxyClient:
         try:
             resp = requests.get(health_url, timeout=30)
         except requests.RequestException as error:
-            logger.warning("Proxy health check error: %s", error)
+            log_event(logger, logging.WARNING, "wechat.proxy_unreachable", error=error)
             return False
         if resp.status_code != 200:
-            logger.warning("Proxy health check returned HTTP %s", resp.status_code)
+            log_event(
+                logger,
+                logging.WARNING,
+                "wechat.proxy_unhealthy",
+                status_code=resp.status_code,
+            )
             return False
         return True

@@ -3,7 +3,7 @@
 import re
 from collections import Counter, defaultdict
 from itertools import zip_longest
-from typing import Any, TypedDict
+from typing import TypedDict
 
 from gushi.config import (
     GUSHI_TOWNSHIPS,
@@ -48,13 +48,10 @@ def candidate_text(lead: Lead) -> str:
     return lead["text"]
 
 
-def model_candidates(
-    leads: list[Lead],
-    confirmed: list[Any],
-) -> list[int]:
+def model_candidates(leads: list[Lead]) -> list[int]:
     """Select candidate indices for editorial review."""
-    seen_urls = {canonical_url(item.url) for item in confirmed}
-    seen_titles = {story_title_key(item.title) for item in confirmed}
+    seen_urls: set[str] = set()
+    seen_titles: set[str] = set()
     feeds = defaultdict(list)
     seen = []
     for index, lead in enumerate(leads):

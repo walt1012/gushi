@@ -6,7 +6,6 @@ from datetime import date, datetime, time, timedelta
 from gushi.config import CHINA, DATE_ISO_LEN
 from gushi.utils import clean, local_headline, public_url
 from gushi.utils.exceptions import (
-    DigestError,
     InvalidCancelled,
     InvalidLead,
     InvalidParagraphs,
@@ -17,7 +16,7 @@ from gushi.utils.exceptions import (
 
 @dataclass(frozen=True)
 class Notice:
-    """A confirmed notice from official sources (inbox.json)."""
+    """A rendered story in an edition."""
 
     category: str
     title: str
@@ -109,40 +108,6 @@ def boundary(value: date | datetime, inclusive: bool = False) -> datetime:
         return value
     day = value + timedelta(days=int(inclusive))
     return datetime.combine(day, time.min, CHINA)
-
-
-def in_edition(notice: Notice, now: datetime) -> bool:
-    day = now.date()
-    if notice.posted_on > day:
-        return False
-    if notice.cancelled or notice.category == "good_news":
-        return notice.posted_on in {day, day - timedelta(days=1)}
-    if not notice.start and not notice.end and notice.category not in {"water", "power", "sale"}:
-        return day - notice.posted_on <= timedelta(days=6)
-    if notice.end and boundary(notice.end, inclusive=True) <= now:
-        return False
-    start_day = boundary(notice.start).date() if notice.start else notice.posted_on
-    if not notice.end and start_day < day:
-        return False
-    return start_day <= day + timedelta(days=2)
-
-
-def confirmed_notices(rows: list[dict], now: datetime) -> tuple[list[Notice], list[str]]:
-    latest = {}
-    problems = []
-    for index, row in enumerate(rows, 1):
-        try:
-            item = Notice.from_input(row)
-            identity = clean(row.get("id")) or (clean(row.get("title")), item.area, item.start)
-            key = (item.category, identity)
-            current = latest.get(key)
-            if current is None or item.posted_on >= current.posted_on:
-                latest[key] = item
-        except (DigestError, KeyError, ValueError, TypeError) as error:
-            problems.append(f"Submission {index} needs review ({error})")
-    active = [item for item in latest.values() if in_edition(item, now)]
-    active.sort(key=lambda item: (item.lead, item.posted_on), reverse=True)
-    return active, problems
 
 
 def format_local_time(value: date | datetime) -> str:

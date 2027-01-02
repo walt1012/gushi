@@ -22,7 +22,6 @@ jobs:
       artifact: ${{ steps.issue.outputs.artifact }}
       entries: ${{ steps.issue.outputs.entries }}
       history: ${{ steps.issue.outputs.history }}
-      editorial_failed: ${{ steps.issue.outputs.editorial_failed }}
       failure_reason: ${{ steps.issue.outputs.failure_reason }}
     steps:
       - uses: actions/checkout@v6
@@ -86,13 +85,10 @@ jobs:
               print(f"artifact={artifact}", file=output)
               print(f"entries={edition['entries']}", file=output)
               print(f"history={str(edition['history']).lower()}", file=output)
-              print(f"editorial_failed={str(edition['editorial_failed']).lower()}", file=output)
               print("failure_reason=", file=output)
           history = "ready" if edition["history"] else "missing"
           with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as summary:
               print(f"## Gushi Life - {edition['date']}\n", file=summary)
-              if edition["editorial_failed"]:
-                  print("**URGENT** · Editorial providers produced no usable stories. WeChat sync blocked.\n", file=summary)
               print(f"Selection · {edition['leads']} leads · {edition['candidates']} candidates", file=summary)
               print(f"Repeat check · {edition['story_history']} previous stories · {edition['duplicates']} repeats skipped", file=summary)
               for label, totals in edition["search"].items():
@@ -114,26 +110,19 @@ jobs:
           retention-days: 7
       - name: Keep the rolling history of selected stories
         if: >-
-          ${{ steps.issue.outputs.editorial_failed == 'false' &&
-              steps.issue.outputs.entries != '0' && github.ref_name == github.event.repository.default_branch }}
+          ${{ steps.issue.outputs.entries != '0' && github.ref_name == github.event.repository.default_branch }}
         uses: actions/upload-artifact@v7
         with:
           name: gushi-stories-${{ github.run_id }}-${{ github.run_attempt }}
           path: dist/story-history.json
           if-no-files-found: error
           retention-days: 30
-      - name: Fail the build if editorial providers were exhausted
-        if: always() && steps.issue.outputs.editorial_failed == 'true'
-        run: |
-          echo "::error::No usable stories from Kilo, Google AI Studio, or OpenRouter. Check review.md."
-          exit 1
 
   draft:
     name: Sync to WeChat draft box
     needs: build
     if: >-
-      ${{ needs.build.outputs.editorial_failed == 'false' &&
-          needs.build.outputs.entries != '0' &&
+      ${{ needs.build.outputs.entries != '0' &&
           needs.build.outputs.history == 'true' &&
           (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') }}
     runs-on: ${{ vars.WECHAT_RUNNER_LABEL != '' && vars.WECHAT_RUNNER_LABEL || 'ubuntu-latest' }}

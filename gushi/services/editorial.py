@@ -258,11 +258,10 @@ def _draft_with_provider(
 
 def prepare_drafts(
     leads: list[Lead],
-    confirmed: list[Notice],
     day: Any,
     indices: list[int],
 ) -> EditorialOutcome:
-    remaining = ISSUE_STORY_TARGET - len(confirmed)
+    remaining = ISSUE_STORY_TARGET
     batch = _build_batch(leads, indices, remaining)
     if not batch:
         return EditorialOutcome(
@@ -280,7 +279,7 @@ def prepare_drafts(
     }
     attempts: list[EditorialAttempt] = []
     best: dict[int, dict] = {}
-    titles = {story_title_key(item.title) for item in confirmed}
+    titles: set[str] = set()
     needed = min(remaining, len(batch))
     repeated: set[int] = set()
     accepted_index = StoryIndex()
@@ -347,13 +346,12 @@ def prepare_drafts(
 def draft_stories(
     leads: list[Lead],
     drafts: dict[int, Draft],
-    confirmed: list[Notice],
 ) -> tuple[list[Notice], set[int]]:
     items = []
     selected = set()
-    titles = {story_title_key(item.title) for item in confirmed}
+    titles: set[str] = set()
     for index, draft in drafts.items():
-        if len(confirmed) + len(items) >= ISSUE_STORY_TARGET:
+        if len(items) >= ISSUE_STORY_TARGET:
             break
         lead = leads[index]
         title = story_title_key(draft["headline"])

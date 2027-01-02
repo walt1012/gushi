@@ -56,7 +56,7 @@ class StoryTests(unittest.TestCase):
         ]
         kept, skipped = filter_new_leads(rows, index, DAY)
         self.assertEqual(skipped, 3)
-        self.assertEqual(model_candidates(kept, []), [0])
+        self.assertEqual(model_candidates(kept), [0])
         self.assertIsNone(index.match(ROW["url"], ROW["title"], BODY, cancelled=True))
         self.assertEqual(
             canonical_url("https://mp.weixin.qq.com/s/abc?scene=10"),

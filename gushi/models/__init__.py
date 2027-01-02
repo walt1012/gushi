@@ -5,9 +5,7 @@ from gushi.models.leads import candidate_text, editorial_pool, model_candidates
 from gushi.models.notices import (
     Notice,
     boundary,
-    confirmed_notices,
     format_local_time,
-    in_edition,
     local_headline,
     parse_time,
 )
@@ -17,8 +15,6 @@ __all__ = [
     "Notice",
     "parse_time",
     "boundary",
-    "in_edition",
-    "confirmed_notices",
     "format_local_time",
     "local_headline",
     "candidate_text",
