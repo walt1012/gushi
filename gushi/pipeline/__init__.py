@@ -543,7 +543,6 @@ def _write_outputs(edition: EditionResult, now: datetime) -> None:
         "Export",
         output_started,
         {
-            "date": now.date(),
             "stories": len(edition.items),
         },
     )
@@ -588,9 +587,6 @@ def main() -> None:
         "pipeline.done",
         date=now.date(),
         duration_s=round(monotonic() - pipeline_started, 2),
-        out=options.out,
-        stories=len(edition.items),
-        providers=dict(edition.providers),
     )
 
 

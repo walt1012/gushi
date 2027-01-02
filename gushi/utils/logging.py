@@ -15,7 +15,7 @@ import logging
 import os
 from typing import Any
 
-_DEFAULT_FORMAT = "%(asctime)s %(levelname)-8s %(name)s | %(message)s"
+_DEFAULT_FORMAT = "%(asctime)s %(levelname)s %(name)s | %(message)s"
 _DEFAULT_DATEFMT = "%Y-%m-%dT%H:%M:%S%z"
 _QUOTE_CHARS = set(" \t\r\n|=")
 _LEVEL_MAP = {
