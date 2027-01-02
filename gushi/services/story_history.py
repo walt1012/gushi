@@ -58,34 +58,6 @@ def record(day: Any, item: Any, source: dict[str, Any] | None = None) -> dict[st
     }
 
 
-def legacy_records(edition: dict, candidates: list[dict]) -> list[dict]:
-    from bs4 import BeautifulSoup
-
-    selected = {row["url"]: row for row in candidates if row.get("selected")}
-    result = []
-    soup = BeautifulSoup(edition.get("content", ""), "html.parser")
-    for section in soup.select("section.story"):
-        anchor = section.select_one("a[href]")
-        if anchor is None:
-            continue
-        url = anchor.get("href", "")
-        h2 = section.find("h2")
-        title = h2.get_text(strip=True) if h2 else ""
-        source = selected.get(url, {})
-        result.append(
-            {
-                "day": edition.get("date", ""),
-                "url": url,
-                "headline": title,
-                "title": source.get("title", title),
-                "excerpt": source.get("excerpt", ""),
-                "copy": " ".join(p.get_text() for p in section.select("p:not(.source)"))[:350],
-                "cancelled": False,
-            }
-        )
-    return result
-
-
 def _gh(*args: str) -> bytes:
     return subprocess.check_output(["gh", *args], timeout=90)
 
@@ -118,24 +90,6 @@ def _stories_from_artifact(api: str, artifact_id: int) -> list[dict[str, Any]]:
     if FILENAME not in members:
         raise DigestError(f"Artifact {artifact_id} missing member {FILENAME!r}")
     return members[FILENAME]
-
-
-def _legacy_from_artifact(
-    api: str, artifact_id: int, by_date: dict[str, list[dict]]
-) -> list[dict[str, Any]] | None:
-    """Return story rows from a legacy edition artifact, or None when it is not usable."""
-    members = _read_artifact_members(api, artifact_id, ("edition.json", "candidates.json"))
-    edition = members.get("edition.json")
-    if not isinstance(edition, dict):
-        raise DigestError(f"Artifact {artifact_id} missing member 'edition.json'")
-    if (
-        edition.get("demo", True)
-        or not edition.get("entries")
-        or "story_history" in edition
-        or edition.get("date") in by_date
-    ):
-        return None
-    return legacy_records(edition, members.get("candidates.json", []))
 
 
 def restore(day: date, branch: str) -> list[dict]:
@@ -198,26 +152,21 @@ def restore(day: date, branch: str) -> list[dict]:
         ):
             continue
         available = [a for a in artifacts if not a.get("expired")]
-        for prefix, reader in (
-            ("gushi-stories-", lambda artifact_id: _stories_from_artifact(api, artifact_id)),
-            ("gushi-digest-", lambda artifact_id: _legacy_from_artifact(api, artifact_id, by_date)),
+        matches = [a for a in available if a.get("name", "").startswith(f"gushi-stories-{run_id}-")]
+        if not matches:
+            continue
+        artifact_id = max(matches, key=lambda a: a.get("id", 0)).get("id")
+        if artifact_id is None:
+            continue
+        try:
+            rows = _stories_from_artifact(api, artifact_id)
+        except (
+            DigestError,
+            subprocess.CalledProcessError,
+            subprocess.TimeoutExpired,
         ):
-            matches = [a for a in available if a.get("name", "").startswith(f"{prefix}{run_id}-")]
-            if not matches:
-                continue
-            artifact_id = max(matches, key=lambda a: a.get("id", 0)).get("id")
-            if artifact_id is None:
-                continue
-            try:
-                rows = reader(artifact_id)
-            except (
-                DigestError,
-                subprocess.CalledProcessError,
-                subprocess.TimeoutExpired,
-            ):
-                continue
-            if rows is not None:
-                by_date[date_str] = rows
+            continue
+        by_date[date_str] = rows
 
     return _dedupe_rows([row for day_rows in by_date.values() for row in day_rows])
 
@@ -238,7 +187,6 @@ if __name__ == "__main__":
 __all__ = [
     "FILENAME",
     "StoryIndex",
-    "legacy_records",
     "previous",
     "record",
     "restore",

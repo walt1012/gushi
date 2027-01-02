@@ -110,7 +110,6 @@ class StoryTests(unittest.TestCase):
         gh.side_effect = [
             json.dumps(runs),
             json.dumps({"artifacts": [{"id": 22, "name": "gushi-digest-2-1", "expired": False}]}),
-            zipped("edition.json", {"demo": True}),
             json.dumps({"artifacts": [{"id": 11, "name": "gushi-stories-1-1", "expired": False}]}),
             zipped(FILENAME, [ROW]),
         ]

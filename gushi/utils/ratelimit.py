@@ -25,12 +25,6 @@ def shared_rate_limiter(key: str) -> RateLimiter:
         return limiter
 
 
-def reset_shared_rate_limiters() -> None:
-    """Clear all shared rate limiters (for testing)."""
-    with _SHARED_LOCK:
-        _SHARED_LIMITERS.clear()
-
-
 class RateLimiter:
     """Cooldown tracker for a single endpoint."""
 

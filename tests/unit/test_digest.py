@@ -42,9 +42,9 @@ def report(title, url, text, published="2026-12-15"):
 @patch("gushi.providers.base.post_with_timeout")
 class EditorialProviderTests(unittest.TestCase):
     def setUp(self):
-        from gushi.utils.ratelimit import reset_shared_rate_limiters
-
-        reset_shared_rate_limiters()
+        sleep_patch = patch("gushi.providers.base.sleep")
+        sleep_patch.start()
+        self.addCleanup(sleep_patch.stop)
         self.leads = [
             report(f"Title {i}", f"https://example.org/{i}", f"Source text for story {i}.")
             for i in range(7)
@@ -152,7 +152,6 @@ class EditorialProviderTests(unittest.TestCase):
             "GEMINI_API_KEY": "primary",
             "OPENROUTER_API_KEY": "backup",
             "KILO_API_KEY": "kilo-key",
-            "DIGEST_NOTICE_TEXT": "",
             **settings,
         }
         with (
